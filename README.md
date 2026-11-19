@@ -226,7 +226,7 @@ played directly returns `415 Unsupported Media Type`.
   - HTTP Range Request streaming for native media (Direct Play).
   - FFmpeg VideoToolbox pipeline for on-demand HLS segmented streaming.
   - Subtitle conversion to WebVTT.
-- [ ] **Phase 4: Playback Session & State Tracking**
+- [x] **Phase 4: Playback Session & State Tracking**
   - Progress tracking endpoints (`PUT /api/v1/history/{media_id}`).
   - Dynamic decision endpoint for `direct` vs `hls`.
 - [ ] **Phase 5: Networking & Packaging**
