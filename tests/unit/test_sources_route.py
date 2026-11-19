@@ -108,6 +108,47 @@ async def test_browse_source_returns_not_found_for_unknown_source(
     assert str(tmp_path) not in response.text
 
 
+@pytest.mark.asyncio
+async def test_browse_directory_supports_nested_navigation(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    nested_path = source_path / "collection"
+    nested_path.mkdir(parents=True)
+    (nested_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        root_response = await client.get("/api/v1/sources/films/browse")
+        directory_id = root_response.json()["entries"][0]["id"]
+        response = await client.get(f"/api/v1/browse/{directory_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_id"] == "films"
+    assert body["directory_id"] == directory_id
+    assert [entry["name"] for entry in body["entries"]] == ["clip.mp4"]
+    assert str(source_path) not in response.text
+
+
+@pytest.mark.asyncio
+async def test_browse_directory_rejects_unknown_identifier(tmp_path: Path) -> None:
+    app = create_app(
+        AppConfig(network=NetworkConfig(require_pairing=False)),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/browse/not-an-id")
+
+    assert response.status_code == 404
+    assert str(tmp_path) not in response.text
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
