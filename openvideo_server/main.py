@@ -21,6 +21,7 @@ def create_app(
     database_path: str | Path | None = None,
     transcode_root: str | Path | None = None,
     subtitle_cache_directory: str | Path | None = None,
+    thumbnail_cache_directory: str | Path | None = None,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
@@ -54,6 +55,8 @@ def create_app(
         create_media_router(
             browser,
             require_pairing=config.network.require_pairing,
+            thumbnail_cache_directory=thumbnail_cache_directory,
+            thumbnail_max_dimension=config.cache.thumbnail_max_dimension,
         )
     )
     app.include_router(

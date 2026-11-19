@@ -15,6 +15,10 @@ class ThumbnailError(Exception):
     """Raised when a thumbnail cannot be generated or cached."""
 
 
+class ThumbnailFfmpegUnavailableError(ThumbnailError):
+    """Raised when the FFmpeg executable is unavailable."""
+
+
 def default_thumbnail_cache_path() -> Path:
     """Return the standard macOS thumbnail cache directory."""
     return Path.home() / "Library/Application Support/OpenVideo/cache/thumbnails"
@@ -106,7 +110,9 @@ async def get_or_create_thumbnail(
                 stderr=asyncio.subprocess.PIPE,
             )
         except FileNotFoundError as exc:
-            raise ThumbnailError("ffmpeg executable was not found") from exc
+            raise ThumbnailFfmpegUnavailableError(
+                "ffmpeg executable was not found"
+            ) from exc
 
         _, stderr = await process.communicate()
         if process.returncode != 0:

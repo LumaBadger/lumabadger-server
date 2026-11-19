@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 from openvideo_server.core.browser import (
     AUDIO_EXTENSIONS,
@@ -22,6 +22,11 @@ from openvideo_server.media.probe import (
     ProbeError,
     ProbeExecutableUnavailableError,
     probe_media,
+)
+from openvideo_server.media.thumbnails import (
+    ThumbnailError,
+    ThumbnailFfmpegUnavailableError,
+    get_or_create_thumbnail,
 )
 
 _RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
@@ -87,6 +92,8 @@ def create_media_router(
     browser: Browser,
     *,
     require_pairing: bool,
+    thumbnail_cache_directory: str | Path | None = None,
+    thumbnail_max_dimension: int = 480,
 ) -> APIRouter:
     """Create routes for streaming media from configured sources."""
     router = APIRouter()
@@ -120,6 +127,43 @@ def create_media_router(
                 status_code=422,
                 detail="Could not inspect media",
             ) from exc
+
+    @router.get("/api/v1/thumbnails/{media_id}.jpg")
+    async def get_thumbnail(media_id: str) -> FileResponse:
+        require_access()
+        try:
+            media_path = browser.get_media_path(media_id)
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Media path is outside the configured source",
+            ) from exc
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        if media_path.suffix.lower() not in VIDEO_EXTENSIONS:
+            raise HTTPException(
+                status_code=415,
+                detail="Thumbnails are only available for video files",
+            )
+        try:
+            thumbnail_path = await get_or_create_thumbnail(
+                media_id,
+                media_path,
+                cache_directory=thumbnail_cache_directory,
+                max_dimension=thumbnail_max_dimension,
+            )
+        except ThumbnailFfmpegUnavailableError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Thumbnail generation is unavailable",
+            ) from exc
+        except ThumbnailError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Could not generate thumbnail",
+            ) from exc
+        return FileResponse(thumbnail_path, media_type="image/jpeg")
 
     @router.get("/api/v1/media/{media_id}/stream")
     def stream_media(media_id: str, request: Request) -> StreamingResponse:

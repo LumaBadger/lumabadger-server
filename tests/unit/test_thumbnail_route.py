@@ -1,0 +1,93 @@
+"""Tests for the cached thumbnail endpoint."""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from openvideo_server.config import AppConfig, CacheConfig, NetworkConfig, SourceConfig
+from openvideo_server.main import create_app
+
+
+class _FakeProcess:
+    returncode = 0
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        return b"", b""
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_route_returns_cached_jpeg_and_uses_configured_dimension(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    cache_path = tmp_path / "thumbnails"
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            cache=CacheConfig(thumbnail_max_dimension=320),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        thumbnail_cache_directory=cache_path,
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        Path(args[-1]).write_bytes(b"\xff\xd8jpeg")
+        return _FakeProcess()
+
+    create_process = AsyncMock(side_effect=fake_create_process)
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            first = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
+            second = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
+
+    assert first.status_code == 200
+    assert first.headers["content-type"] == "image/jpeg"
+    assert first.content == b"\xff\xd8jpeg"
+    assert second.content == first.content
+    assert create_process.await_count == 1
+    call = create_process.await_args
+    assert call is not None
+    assert "min(320,iw)" in call.args[call.args.index("-vf") + 1]
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_route_requires_pairing(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=True),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        thumbnail_cache_directory=tmp_path / "thumbnails",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    create_process = AsyncMock()
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
+
+    assert response.status_code == 403
+    create_process.assert_not_awaited()
+
+
+@asynccontextmanager
+async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            yield client
