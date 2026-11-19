@@ -121,6 +121,26 @@ cache:
   cache_retention_days: 30
 ```
 
+### Local setup and startup
+
+Create the virtual environment and install the project:
+
+```bash
+uv venv
+uv sync
+```
+
+Save the server settings shown above as `config.yaml`, then start the server:
+
+```bash
+uv run openvideo-server --config config.yaml
+```
+
+On startup, the server initializes its SQLite schema at
+`~/Library/Application Support/OpenVideo/database/openvideo.db`. Configuration
+fields may be omitted to use the documented defaults; configured source paths
+must be absolute.
+
 ---
 
 ## 4. Database Schema (SQLite)
@@ -177,8 +197,8 @@ All path parameters refer to opaque IDs to prevent path leakage.
 
 ## 6. MVP Implementation Roadmap
 
-- [ ] **Phase 1: Foundation & Config**
-  - Setup Python 3.12+ project with `pyproject.toml` and `uv` or `poetry`.
+- [x] **Phase 1: Foundation & Config**
+  - Setup Python 3.12+ project with `pyproject.toml` and `uv`.
   - Implement YAML configuration loader and SQLite schema initialization.
   - Implement CLI entry point: `openvideo-server --config <path>`.
 - [ ] **Phase 2: Virtual File Browser & Media Probing**

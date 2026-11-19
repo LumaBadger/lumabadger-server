@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openvideo-server"
+version = "0.1.0"
+description = "A lightweight personal media streaming server"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiosqlite>=0.20",
+    "click>=8.1",
+    "fastapi>=0.115",
+    "pydantic>=2.9",
+    "PyYAML>=6.0",
+    "uvicorn[standard]>=0.32",
+]
+
+[project.scripts]
+openvideo-server = "openvideo_server.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "ty>=0.0.1a7",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["openvideo_server"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

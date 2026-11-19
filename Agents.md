@@ -24,6 +24,7 @@ This repository houses the server component of **OpenVideo**, an open-source, li
 - **Linter & Formatter:** `ruff`
 - **Type Checker:** `ty` (or `mypy --strict`)
 - **Test Runner:** `pytest` with `pytest-asyncio`
+- **CLI Framework:** `click`
 
 ### Deterministic Commands for Agents
 
