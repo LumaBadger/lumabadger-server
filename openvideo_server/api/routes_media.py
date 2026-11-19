@@ -17,6 +17,12 @@ from openvideo_server.core.browser import (
     PathOutsideSourceError,
     SourceUnavailableError,
 )
+from openvideo_server.media.probe import (
+    MediaProbeResult,
+    ProbeError,
+    ProbeExecutableUnavailableError,
+    probe_media,
+)
 
 _RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
 _SUPPORTED_MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
@@ -85,10 +91,39 @@ def create_media_router(
     """Create routes for streaming media from configured sources."""
     router = APIRouter()
 
-    @router.get("/api/v1/media/{media_id}/stream")
-    def stream_media(media_id: str, request: Request) -> StreamingResponse:
+    def require_access() -> None:
         if require_pairing:
             raise HTTPException(status_code=403, detail="Pairing is required")
+
+    @router.get("/api/v1/media/{media_id}", response_model=MediaProbeResult)
+    async def get_media_metadata(media_id: str) -> MediaProbeResult:
+        require_access()
+        try:
+            media_path = browser.get_media_path(media_id)
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Media path is outside the configured source",
+            ) from exc
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        try:
+            return await probe_media(media_path)
+        except ProbeExecutableUnavailableError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Media inspection is unavailable",
+            ) from exc
+        except ProbeError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Could not inspect media",
+            ) from exc
+
+    @router.get("/api/v1/media/{media_id}/stream")
+    def stream_media(media_id: str, request: Request) -> StreamingResponse:
+        require_access()
 
         try:
             media_path = browser.get_media_path(media_id)

@@ -15,6 +15,10 @@ class ProbeError(Exception):
     """Raised when ffprobe cannot inspect a media file."""
 
 
+class ProbeExecutableUnavailableError(ProbeError):
+    """Raised when the ffprobe executable is unavailable."""
+
+
 class MediaStreamInfo(BaseModel):
     index: int
     codec_type: str
@@ -119,7 +123,9 @@ async def probe_media(
             stderr=asyncio.subprocess.PIPE,
         )
     except FileNotFoundError as exc:
-        raise ProbeError("ffprobe executable was not found") from exc
+        raise ProbeExecutableUnavailableError(
+            "ffprobe executable was not found"
+        ) from exc
 
     stdout, stderr = await process.communicate()
     if process.returncode != 0:
