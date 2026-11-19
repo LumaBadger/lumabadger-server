@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from openvideo_server.api.routes_media import create_media_router
 from openvideo_server.api.routes_playback import create_playback_router
+from openvideo_server.api.routes_server import create_server_router
 from openvideo_server.api.routes_sources import create_sources_router
 from openvideo_server.api.routes_subtitles import create_subtitle_router
 from openvideo_server.config import AppConfig
@@ -45,6 +46,7 @@ def create_app(
     )
     app.state.browser = browser
     app.state.session_manager = session_manager
+    app.include_router(create_server_router(config))
     app.include_router(
         create_sources_router(
             browser,
