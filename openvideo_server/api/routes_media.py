@@ -1,0 +1,147 @@
+"""HTTP media streaming routes."""
+
+import mimetypes
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+
+from openvideo_server.core.browser import (
+    AUDIO_EXTENSIONS,
+    VIDEO_EXTENSIONS,
+    Browser,
+    InvalidIdentifierError,
+    PathOutsideSourceError,
+    SourceUnavailableError,
+)
+
+_RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
+_SUPPORTED_MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
+_CHUNK_SIZE = 64 * 1024
+
+
+class RangeNotSatisfiable(ValueError):
+    """Raised when an HTTP byte range cannot be served."""
+
+
+@dataclass(frozen=True)
+class ByteRange:
+    start: int
+    end: int
+
+
+def parse_range_header(range_header: str | None, file_size: int) -> ByteRange | None:
+    """Parse one RFC-style byte range, including open-ended and suffix ranges."""
+    if file_size < 0:
+        raise ValueError("file_size cannot be negative")
+    if range_header is None:
+        return None
+
+    match = _RANGE_PATTERN.fullmatch(range_header.strip())
+    if match is None or file_size == 0:
+        raise RangeNotSatisfiable("Requested byte range is not satisfiable")
+
+    first, last = match.groups()
+    if not first and not last:
+        raise RangeNotSatisfiable("Requested byte range is not satisfiable")
+    try:
+        if not first:
+            suffix_length = int(last)
+            if suffix_length == 0:
+                raise RangeNotSatisfiable("Requested byte range is not satisfiable")
+            start = max(file_size - suffix_length, 0)
+            end = file_size - 1
+        else:
+            start = int(first)
+            end = file_size - 1 if not last else min(int(last), file_size - 1)
+    except ValueError as exc:
+        raise RangeNotSatisfiable("Requested byte range is not satisfiable") from exc
+
+    if start >= file_size or end < start:
+        raise RangeNotSatisfiable("Requested byte range is not satisfiable")
+    return ByteRange(start=start, end=end)
+
+
+def _file_chunks(path: Path, start: int, end: int) -> Iterator[bytes]:
+    with path.open("rb") as media_file:
+        media_file.seek(start)
+        remaining = end - start + 1
+        while remaining > 0:
+            chunk = media_file.read(min(_CHUNK_SIZE, remaining))
+            if not chunk:
+                return
+            yield chunk
+            remaining -= len(chunk)
+
+
+def create_media_router(
+    browser: Browser,
+    *,
+    require_pairing: bool,
+) -> APIRouter:
+    """Create routes for streaming media from configured sources."""
+    router = APIRouter()
+
+    @router.get("/api/v1/media/{media_id}/stream")
+    def stream_media(media_id: str, request: Request) -> StreamingResponse:
+        if require_pairing:
+            raise HTTPException(status_code=403, detail="Pairing is required")
+
+        try:
+            media_path = browser.get_media_path(media_id)
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Media path is outside the configured source",
+            ) from exc
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        if media_path.suffix.lower() not in _SUPPORTED_MEDIA_EXTENSIONS:
+            raise HTTPException(
+                status_code=415,
+                detail="Direct play is not supported for this file type",
+            )
+        try:
+            file_size = media_path.stat().st_size
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        try:
+            selected_range = parse_range_header(
+                request.headers.get("range"),
+                file_size,
+            )
+        except RangeNotSatisfiable as exc:
+            raise HTTPException(
+                status_code=416,
+                detail="Requested byte range is not satisfiable",
+                headers={"Content-Range": f"bytes */{file_size}"},
+            ) from exc
+
+        start = 0 if selected_range is None else selected_range.start
+        end = file_size - 1 if selected_range is None else selected_range.end
+        content_length = max(0, end - start + 1)
+        headers = {
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(content_length),
+        }
+        status_code = 200
+        if selected_range is not None:
+            status_code = 206
+            headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
+
+        media_type = (
+            mimetypes.guess_type(media_path.name)[0] or "application/octet-stream"
+        )
+        return StreamingResponse(
+            _file_chunks(media_path, start, end),
+            status_code=status_code,
+            media_type=media_type,
+            headers=headers,
+        )
+
+    return router
