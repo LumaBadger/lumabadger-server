@@ -1,0 +1,89 @@
+"""HTTP routes for playback progress."""
+
+import time
+from pathlib import Path
+from typing import Self
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from openvideo_server.core.browser import (
+    Browser,
+    InvalidIdentifierError,
+    PathOutsideSourceError,
+    SourceUnavailableError,
+)
+from openvideo_server.storage.db import connect_database
+from openvideo_server.storage.repository import upsert_playback_progress
+
+
+class PlaybackProgressUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    position_seconds: float = Field(ge=0, allow_inf_nan=False)
+    duration_seconds: float = Field(gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def position_does_not_exceed_duration(self) -> Self:
+        if self.position_seconds > self.duration_seconds:
+            raise ValueError("position_seconds cannot exceed duration_seconds")
+        return self
+
+
+class PlaybackProgressResponse(BaseModel):
+    media_id: str
+    position_seconds: float
+    duration_seconds: float
+    completed: bool
+    updated_at: int
+
+
+def create_history_router(
+    browser: Browser,
+    database_path: str | Path,
+    *,
+    require_pairing: bool,
+) -> APIRouter:
+    """Create routes for updating playback progress."""
+    router = APIRouter()
+
+    @router.put(
+        "/api/v1/history/{media_id}",
+        response_model=PlaybackProgressResponse,
+    )
+    async def update_progress(
+        media_id: str,
+        update: PlaybackProgressUpdate,
+    ) -> PlaybackProgressResponse:
+        if require_pairing:
+            raise HTTPException(status_code=403, detail="Pairing is required")
+        try:
+            browser.get_media_path(media_id)
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Media path is outside the configured source",
+            ) from exc
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        updated_at = int(time.time())
+        completed = update.position_seconds >= update.duration_seconds * 0.9
+        async with connect_database(database_path) as database:
+            await upsert_playback_progress(
+                database,
+                media_id,
+                update.position_seconds,
+                update.duration_seconds,
+                completed,
+                updated_at,
+            )
+        return PlaybackProgressResponse(
+            media_id=media_id,
+            position_seconds=update.position_seconds,
+            duration_seconds=update.duration_seconds,
+            completed=completed,
+            updated_at=updated_at,
+        )
+
+    return router

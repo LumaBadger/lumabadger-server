@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from openvideo_server.api.routes_history import create_history_router
 from openvideo_server.api.routes_media import create_media_router
 from openvideo_server.api.routes_playback import create_playback_router
 from openvideo_server.api.routes_server import create_server_router
@@ -47,6 +48,13 @@ def create_app(
     app.state.browser = browser
     app.state.session_manager = session_manager
     app.include_router(create_server_router(config))
+    app.include_router(
+        create_history_router(
+            browser,
+            resolved_database_path,
+            require_pairing=config.network.require_pairing,
+        )
+    )
     app.include_router(
         create_sources_router(
             browser,
