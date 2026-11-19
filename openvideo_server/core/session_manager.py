@@ -102,11 +102,11 @@ class HlsSessionManager:
     def get_playlist(self, session_id: str) -> str:
         """Read a ready playlist without exposing the session directory."""
         session = self._get_session(session_id)
+        if session.error is not None:
+            raise TranscodeError("HLS transcoding failed")
         try:
             return session.playlist_path.read_text(encoding="utf-8")
         except FileNotFoundError as exc:
-            if session.error is not None:
-                raise TranscodeError("HLS transcoding failed") from exc
             if not session.finished:
                 raise SessionNotReadyError("HLS playlist is not ready") from exc
             raise SessionNotFoundError("HLS playlist is unavailable") from exc
@@ -118,11 +118,11 @@ class HlsSessionManager:
         if _SEGMENT_NAME_PATTERN.fullmatch(segment_name) is None:
             raise SessionNotFoundError("HLS segment is unavailable")
         session = self._get_session(session_id)
+        if session.error is not None:
+            raise TranscodeError("HLS transcoding failed")
         segment_path = session.directory / segment_name
         if segment_path.is_file():
             return segment_path
-        if session.error is not None:
-            raise TranscodeError("HLS transcoding failed")
         if not session.finished:
             raise SessionNotReadyError("HLS segment is not ready")
         raise SessionNotFoundError("HLS segment is unavailable")

@@ -216,7 +216,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
   - Implement sandboxed directory navigation (returning directory entries with opaque IDs).
   - Integrate `ffprobe` to inspect media properties, aspect ratios, and orientations.
   - On-demand thumbnail extraction pipeline with filesystem caching.
-- [ ] **Phase 3: Streaming Engine**
+- [x] **Phase 3: Streaming Engine**
   - HTTP Range Request streaming for native media (Direct Play).
   - FFmpeg VideoToolbox pipeline for on-demand HLS segmented streaming.
   - Subtitle conversion to WebVTT.

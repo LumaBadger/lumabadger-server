@@ -11,6 +11,7 @@ from openvideo_server.core.session_manager import (
     HlsSessionManager,
     SessionNotFoundError,
     SessionNotReadyError,
+    TranscodeError,
 )
 
 
@@ -146,4 +147,38 @@ async def test_hls_session_reports_not_ready_and_invalid_segment(
             manager.get_playlist(session.id)
         with pytest.raises(SessionNotFoundError):
             manager.get_segment_path(session.id, "../secret.ts")
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_session_does_not_serve_partial_output_after_failure(
+    tmp_path: Path,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "master.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        (session_directory / "segment_00000.ts").write_bytes(b"partial")
+        return _FakeProcess(stderr=b"transcode failed", returncode=1)
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        assert session.monitor_task is not None
+        await session.monitor_task
+        with pytest.raises(TranscodeError):
+            manager.get_playlist(session.id)
+        with pytest.raises(TranscodeError):
+            manager.get_segment_path(session.id, "segment_00000.ts")
         await manager.close_all()
