@@ -229,6 +229,27 @@ played directly returns `415 Unsupported Media Type`.
 - [x] **Phase 4: Playback Session & State Tracking**
   - Progress tracking endpoints (`PUT /api/v1/history/{media_id}`).
   - Dynamic decision endpoint for `direct` vs `hls`.
-- [ ] **Phase 5: Networking & Packaging**
-  - Bonjour (`zeroconf`) advertisement service (`_openvideo._tcp.local`).
-  - macOS LaunchAgent template (`launchd.plist`) and PyInstaller `.app` bundle.
+- [ ] **Phase 5: Networking, Discovery & Device Pairing**
+  - Bonjour (`zeroconf`) local service advertisement (`_openvideo._tcp.local`) with metadata TXT records (`server_id`, `version`, `requires_auth`).
+  - Ephemeral 6-digit PIN pairing flow:
+    - CLI/log emission and loopback endpoint (`POST /api/v1/auth/pin`) for generating short-lived PINs.
+    - Public pairing endpoint (`POST /api/v1/auth/pair`) returning a cryptographically secure client token.
+    - Device persistence table (`paired_devices`) in SQLite.
+  - FastAPI authentication dependency (`get_current_device`) enforcing `Authorization: Bearer <token>` on all protected media and browsing endpoints.
+  - Session revocation and device management endpoints (`GET /api/v1/auth/devices`, `DELETE /api/v1/auth/devices/{id}`).
+- [ ] **Phase 6: CI & Automated Quality Gate**
+  - GitHub Actions workflow (`ci.yml`) running on pull requests and main branch:
+    - Linting and format checking with `ruff`.
+    - Static type checking with `ty`.
+    - Unit tests with `pytest` (mocked subprocesses, in-memory SQLite).
+  - Dependabot configuration (`.github/dependabot.yml`) for tracking GitHub Actions and Python dependencies.
+  - Automated `uv.lock` validation and sync workflow for Dependabot PRs.
+- [ ] **Phase 7: Packaging, Standalone Distribution & macOS Automation**
+  - PyInstaller configuration (`openvideo.spec`) with explicit hidden imports for Uvicorn, FastAPI, and Pydantic.
+  - Downloader script for bundling static Apple Silicon (`arm64`) `ffmpeg` and `ffprobe` binaries inside `Contents/MacOS/bin/`.
+  - Process path resolver to prioritize bundled binaries over system `$PATH`.
+  - Tag-triggered GitHub Actions release workflow (`release.yml`) on `macos-14` runner:
+    - Builds standalone `.app` bundle.
+    - Applies ad-hoc / Developer ID code signing.
+    - Packages zipped artifact / DMG and publishes a GitHub Release.
+  - macOS `launchd` LaunchAgent generator (`openvideo-server install-agent`) for background auto-start on login.
