@@ -142,12 +142,12 @@ On startup, the server initializes its SQLite schema at
 fields may be omitted to use the documented defaults; configured source paths
 must be absolute.
 
-The Phase 2 browser, probe, and thumbnail components are currently core
-services. Their HTTP routes are deferred until pairing and authentication are
-available. Streaming and subtitle routes require `network.require_pairing`;
-pairing verification is not yet implemented. Setting it to `false` enables
-these routes without authentication and should only be used on a trusted
-network.
+Source browsing, media metadata, thumbnails, streaming, HLS, and subtitle
+routes are implemented. They return 403 while `network.require_pairing` is
+enabled because pairing verification is not yet implemented. Setting it to
+`false` enables these routes without authentication and should only be used on
+a trusted network. `/api/v1/server/info` remains public and reports pairing
+availability.
 
 ---
 
@@ -187,7 +187,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/v1/server/info` | Server name, version, pairing status, supported capabilities |
+| `GET` | `/api/v1/server/info` | Server name/version, pairing requirement and availability, supported capabilities |
 | `POST` | `/api/v1/auth/pair` | Pair a new client using PIN or temporary local pairing token |
 | `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`) |
 | `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
