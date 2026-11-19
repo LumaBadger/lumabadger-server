@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from openvideo_server.api.routes_media import create_media_router
 from openvideo_server.api.routes_playback import create_playback_router
+from openvideo_server.api.routes_subtitles import create_subtitle_router
 from openvideo_server.config import AppConfig
 from openvideo_server.core.browser import Browser
 from openvideo_server.core.session_manager import HlsSessionManager
@@ -18,6 +19,7 @@ def create_app(
     config: AppConfig,
     database_path: str | Path | None = None,
     transcode_root: str | Path | None = None,
+    subtitle_cache_directory: str | Path | None = None,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
@@ -52,6 +54,13 @@ def create_app(
             browser,
             session_manager,
             require_pairing=config.network.require_pairing,
+        )
+    )
+    app.include_router(
+        create_subtitle_router(
+            browser,
+            require_pairing=config.network.require_pairing,
+            cache_directory=subtitle_cache_directory,
         )
     )
     return app

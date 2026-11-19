@@ -79,6 +79,7 @@ On macOS, OpenVideo isolates runtime, cache, and operational state inside `~/Lib
 │   └── openvideo.db         # SQLite: pairing keys, playback history, resume positions
 ├── cache/
 │   ├── thumbnails/          # Hash-partitioned JPEG frame previews (e.g., ab/c123.jpg)
+│   ├── subtitles/            # Hash-partitioned extracted WebVTT subtitle tracks
 │   └── metadata/            # Temporary JSON cache of ffprobe inspections
 ├── transcode/
 │   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
@@ -143,7 +144,10 @@ must be absolute.
 
 The Phase 2 browser, probe, and thumbnail components are currently core
 services. Their HTTP routes are deferred until pairing and authentication are
-available.
+available. Streaming and subtitle routes require `network.require_pairing`;
+pairing verification is not yet implemented. Setting it to `false` enables
+these routes without authentication and should only be used on a trusted
+network.
 
 ---
 
@@ -190,9 +194,12 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
 | `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
 | `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached thumbnail preview |
+| `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
 | `POST` | `/api/v1/playback/session` | Create playback session (returns playback mode: `direct` or `hls`) |
 | `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS adaptive master playlist for transcoded streams |
-| `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Return WebVTT subtitle track |
+| `GET` | `/api/v1/playback/{session_id}/{segment_name}` | HLS transport-stream segment |
+| `DELETE` | `/api/v1/playback/{session_id}` | Stop a playback session and remove its transcode files |
+| `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
 | `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
 | `GET` | `/api/v1/history` | List recently played media and resume timestamps |
 | `GET` | `/api/v1/download/{media_id}` | Download file (original or compatible MP4 export) |
