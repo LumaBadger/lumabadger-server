@@ -195,7 +195,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
 | `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached thumbnail preview |
 | `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
-| `POST` | `/api/v1/playback/session` | Create playback session (returns playback mode: `direct` or `hls`) |
+| `POST` | `/api/v1/playback/session` | Select Direct Play when client capabilities match the media; otherwise create an HLS session |
 | `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS adaptive master playlist for transcoded streams |
 | `GET` | `/api/v1/playback/{session_id}/{segment_name}` | HLS transport-stream segment |
 | `DELETE` | `/api/v1/playback/{session_id}` | Stop a playback session and remove its transcode files |
@@ -203,6 +203,12 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
 | `GET` | `/api/v1/history` | List recently played media and resume timestamps |
 | `GET` | `/api/v1/download/{media_id}` | Download file (original or compatible MP4 export) |
+
+Playback session requests may include `client_capabilities` with `video_codecs`,
+`audio_codecs`, and `containers` arrays. Direct Play is selected only when the
+container and every audio/video codec are supported. If capabilities are omitted
+or incompatible, video media falls back to HLS; audio-only media that cannot be
+played directly returns `415 Unsupported Media Type`.
 
 ---
 

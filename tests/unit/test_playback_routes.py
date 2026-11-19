@@ -33,6 +33,26 @@ class _FakeProcess:
         return self.returncode
 
 
+_PROBE_OUTPUT = b"""
+{
+  "format": {"format_name": "mov,mp4,m4a", "duration": "14.25"},
+  "streams": [
+    {"index": 0, "codec_type": "video", "codec_name": "h264"},
+    {"index": 1, "codec_type": "audio", "codec_name": "aac"}
+  ]
+}
+"""
+
+_AUDIO_ONLY_PROBE_OUTPUT = b"""
+{
+  "format": {"format_name": "mov,mp4,m4a", "duration": "14.25"},
+  "streams": [
+    {"index": 0, "codec_type": "audio", "codec_name": "aac"}
+  ]
+}
+"""
+
+
 @pytest.mark.asyncio
 async def test_playback_routes_start_serve_and_delete_hls_session(
     tmp_path: Path,
@@ -54,6 +74,8 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
         *args: str,
         **kwargs: object,
     ) -> _FakeProcess:
+        if args[0] == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
         if "-encoders" in args:
             return _FakeProcess(stdout=b"libx264")
         session_directory = kwargs["cwd"]
@@ -76,6 +98,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
             )
             assert created.status_code == 201
             session = created.json()
+            assert session["mode"] == "hls"
 
             playlist = await client.get(session["playlist_url"])
             segment = await client.get(
@@ -114,6 +137,124 @@ async def test_playback_routes_require_pairing_when_configured(tmp_path: Path) -
         )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_playback_session_selects_direct_when_client_supports_media(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    create_process = AsyncMock(return_value=_FakeProcess(stdout=_PROBE_OUTPUT))
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "client_capabilities": {
+                        "video_codecs": ["H264"],
+                        "audio_codecs": ["AAC"],
+                        "containers": [".MP4"],
+                    },
+                },
+            )
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "mode": "direct",
+        "stream_url": f"/api/v1/media/{media_id}/stream",
+    }
+    create_process.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_playback_session_falls_back_to_hls_for_unsupported_codec(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        if args[0] == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "client_capabilities": {
+                        "video_codecs": ["hevc"],
+                        "audio_codecs": ["aac"],
+                        "containers": ["mp4"],
+                    },
+                },
+            )
+
+    assert response.status_code == 201
+    assert response.json()["mode"] == "hls"
+    assert response.json()["playlist_url"].endswith("/master.m3u8")
+
+
+@pytest.mark.asyncio
+async def test_audio_only_media_is_not_sent_to_hls(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "audio.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    create_process = AsyncMock(
+        return_value=_FakeProcess(stdout=_AUDIO_ONLY_PROBE_OUTPUT)
+    )
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={"media_id": media_id},
+            )
+
+    assert response.status_code == 415
+    assert (
+        response.json()["detail"] == "HLS transcoding is only available for video files"
+    )
+    create_process.assert_awaited_once()
 
 
 @asynccontextmanager
