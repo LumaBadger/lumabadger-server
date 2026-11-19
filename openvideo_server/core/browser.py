@@ -61,9 +61,15 @@ class DirectoryListing(BaseModel):
     entries: list[DirectoryEntry]
 
 
+class SourceSummary(BaseModel):
+    id: str
+    name: str
+
+
 @dataclass(frozen=True)
 class _Source:
     id: str
+    name: str
     root: Path
 
 
@@ -81,13 +87,24 @@ class Browser:
         for source in sources:
             if not source.enabled:
                 continue
-            configured_source = _Source(source.id, source.path.resolve())
+            configured_source = _Source(
+                source.id,
+                source.name,
+                source.path.resolve(),
+            )
             self._sources[source.id] = configured_source
             self._register_identifier(
                 configured_source.id,
                 PurePosixPath(),
                 is_directory=True,
             )
+
+    def list_sources(self) -> list[SourceSummary]:
+        """Return enabled source identifiers and display names only."""
+        return [
+            SourceSummary(id=source.id, name=source.name)
+            for source in self._sources.values()
+        ]
 
     def browse_source(self, source_id: str) -> DirectoryListing:
         """List the root of an enabled configured source."""
