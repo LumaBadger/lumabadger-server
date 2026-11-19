@@ -141,6 +141,10 @@ On startup, the server initializes its SQLite schema at
 fields may be omitted to use the documented defaults; configured source paths
 must be absolute.
 
+The Phase 2 browser, probe, and thumbnail components are currently core
+services. Their HTTP routes are deferred until pairing and authentication are
+available.
+
 ---
 
 ## 4. Database Schema (SQLite)
@@ -201,7 +205,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
   - Setup Python 3.12+ project with `pyproject.toml` and `uv`.
   - Implement YAML configuration loader and SQLite schema initialization.
   - Implement CLI entry point: `openvideo-server --config <path>`.
-- [ ] **Phase 2: Virtual File Browser & Media Probing**
+- [x] **Phase 2: Virtual File Browser & Media Probing**
   - Implement sandboxed directory navigation (returning directory entries with opaque IDs).
   - Integrate `ffprobe` to inspect media properties, aspect ratios, and orientations.
   - On-demand thumbnail extraction pipeline with filesystem caching.
