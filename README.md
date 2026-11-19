@@ -1,0 +1,197 @@
+# OpenVideo Server (`openvideo-server`)
+
+An open-source, lightweight personal media streaming server designed as a modern alternative to Air Video HD. Tailored specifically for macOS (Apple Silicon first), OpenVideo Server indexes local media directories on demand, orchestrates FFmpeg/VideoToolbox transcoding, serves adaptive HLS and Direct Play streams, extracts thumbnails, and maintains playback state for client apps.
+
+---
+
+## 1. Product Philosophy & Goals
+
+- **No Media Center Bloat:** Not an all-in-one catalog manager like Plex or Jellyfin. No forced web scrapers, TVDB/TMDB dependencies, or complex user-management tiers.
+- **File-System First:** Acts as a specialized virtual file server. Directory contents are browsed live on demand; files are not constantly ingested into a massive catalog database.
+- **Direct Play First:** Stream original files whenever compatible. Remux containers when codecs match (Direct Stream), and fall back to on-demand transcoding only when strictly necessary.
+- **Hardware-Accelerated:** Leverage Apple Silicon’s `VideoToolbox` framework via FFmpeg to achieve low-latency, energy-efficient hardware encoding.
+- **Local Sovereignty:** No mandatory cloud accounts or external relays. Operates locally via Bonjour/mDNS, and remotely via direct HTTPS/port forwarding or private VPN overlays (e.g., Tailscale).
+
+---
+
+## 2. System Architecture
+
+The server is implemented in **Python 3 (AsyncIO) + FastAPI + Uvicorn**, interacting with the macOS filesystem, SQLite for persistent operational data, and child processes executing `ffmpeg` and `ffprobe`.
+
+```
+                    +----------------------------------------+
+                    |             iOS Client App             |
+                    +----------------------------------------+
+                                        |
+                         HTTP/JSON API  |  HLS / Byte-Range Stream
+                                        v
++--------------------------------------------------------------------------+
+| OpenVideo Server (FastAPI / Uvicorn Runtime)                             |
+|                                                                          |
+|  +--------------------+   +--------------------+   +------------------+  |
+|  |   API Layer        |   | Virtual File       |   | Playback         |  |
+|  |   (Auth, CORS,     |-->| Browser            |-->| Orchestrator     |  |
+|  |    OpenAPI Docs)   |   | (Sources Sandboxed)|   | (Direct vs HLS)  |  |
+|  +--------------------+   +--------------------+   +------------------+  |
+|            |                                                |            |
+|            v                                                v            |
+|  +--------------------+   +--------------------+   +------------------+  |
+|  | SQLite Storage     |   | Thumbnail Engine   |   | FFmpeg Engine    |  |
+|  | (History, Devices, |   | (Async FFmpeg      |   | (VideoToolbox /  |  |
+|  |  Sessions)         |   |  Frame Capture)    |   |  Subtitles / VTT)|  |
+|  +--------------------+   +--------------------+   +------------------+  |
++--------------------------------------------------------------------------+
+             |                                                |
+             v                                                v
++-----------------------------+               +----------------------------+
+| Configuration & Cache       |               | Local Media Storage        |
+| ~/Library/Application Support|               | /Volumes/Media/...         |
+|   ├── config/config.yaml    |               | /Users/.../Movies          |
+|   ├── database/openvideo.db |               | (Configured Sources)       |
+|   ├── cache/thumbnails/     |               +----------------------------+
+|   └── transcode/<session_id>|
++-----------------------------+
+```
+
+### Core Components
+1. **FastAPI Application:** Serves REST endpoints, OpenAPI documentation, and asynchronous byte-range video streaming.
+2. **Virtual File Browser:** Traverses configured source directories on demand, validating and sandboxing paths against path-traversal attacks (`..`).
+3. **Media Inspector (`ffprobe`):** Probes duration, container, video/audio codecs, display dimensions, orientation/rotation tags, and subtitle tracks. Results are cached by file size + modification time.
+4. **Transcoding Pipeline (`ffmpeg`):**
+   - Direct Play: Serves native MP4/M4V/MOV/MP3/AAC directly via HTTP Byte-Range requests.
+   - Remuxing: Repackages compatible video/audio streams into an MPEG-TS / fragmented MP4 container.
+   - Transcoding: Converts incompatible streams to H.264 (`h264_videotoolbox`) + AAC stereo in an HLS (`.m3u8` + `.ts`) pipeline.
+5. **Thumbnail Generator:** Grabs a keyframe frame (~10% into the media) asynchronously, scales it (max 480px), and persists it into the filesystem cache.
+6. **Subtitle Processor:** Extracts embedded SRT/SSA/ASS tracks or locates external sidecar files, converting text tracks into WebVTT for native iOS rendering.
+7. **Discovery Service:** Broadcasts local service advertisements via Bonjour (`_openvideo._tcp.local`) using `zeroconf`.
+
+---
+
+## 3. Directory Layout & File Storage Conventions
+
+On macOS, OpenVideo isolates runtime, cache, and operational state inside `~/Library/Application Support/OpenVideo/`:
+
+```
+~/Library/Application Support/OpenVideo/
+├── config/
+│   └── config.yaml          # Static server definitions, configured sources, port
+├── database/
+│   └── openvideo.db         # SQLite: pairing keys, playback history, resume positions
+├── cache/
+│   ├── thumbnails/          # Hash-partitioned JPEG frame previews (e.g., ab/c123.jpg)
+│   └── metadata/            # Temporary JSON cache of ffprobe inspections
+├── transcode/
+│   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
+└── logs/
+    └── openvideo.log        # Rolling server diagnostic logs
+```
+
+### Configuration (`config.yaml`) Specification
+```yaml
+server:
+  name: "Jesse's Mac Studio"
+  port: 8080
+  bind_address: "0.0.0.0"
+
+network:
+  local_discovery: true
+  remote_access_enabled: true
+  require_pairing: true
+
+playback:
+  max_simultaneous_transcodes: 2
+  hardware_acceleration: true # VideoToolbox (Apple Silicon)
+  preferred_video_codec: "h264"
+  preferred_audio_codec: "aac"
+
+sources:
+  - id: "src-movies"
+    name: "Movies"
+    path: "/Volumes/Media/Movies"
+    enabled: true
+    read_only: true
+  - id: "src-home-videos"
+    name: "Family & iPhone Clips"
+    path: "/Users/jesse/Movies/Family"
+    enabled: true
+    read_only: true
+
+cache:
+  thumbnail_max_dimension: 480
+  cache_retention_days: 30
+```
+
+---
+
+## 4. Database Schema (SQLite)
+
+```sql
+-- Devices paired to access this server
+CREATE TABLE paired_devices (
+    id TEXT PRIMARY KEY,            -- UUID
+    device_name TEXT NOT NULL,
+    client_token TEXT NOT NULL UNIQUE,
+    paired_at INTEGER NOT NULL,     -- Unix timestamp
+    last_seen_at INTEGER NOT NULL
+);
+
+-- Authoritative playback progress and watched status
+CREATE TABLE playback_history (
+    id TEXT PRIMARY KEY,            -- UUID
+    media_id TEXT NOT NULL,         -- SHA-256 hash of (source_id + relative_path)
+    device_id TEXT,
+    position_seconds REAL DEFAULT 0.0,
+    duration_seconds REAL NOT NULL,
+    completed INTEGER DEFAULT 0,    -- 1 if watched >= 90%
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY(device_id) REFERENCES paired_devices(id)
+);
+
+CREATE INDEX idx_playback_media ON playback_history(media_id);
+CREATE INDEX idx_playback_device ON playback_history(device_id);
+```
+
+---
+
+## 5. API Specification (v1 REST)
+
+All path parameters refer to opaque IDs to prevent path leakage.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/v1/server/info` | Server name, version, pairing status, supported capabilities |
+| `POST` | `/api/v1/auth/pair` | Pair a new client using PIN or temporary local pairing token |
+| `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`) |
+| `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
+| `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
+| `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
+| `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached thumbnail preview |
+| `POST` | `/api/v1/playback/session` | Create playback session (returns playback mode: `direct` or `hls`) |
+| `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS adaptive master playlist for transcoded streams |
+| `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Return WebVTT subtitle track |
+| `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
+| `GET` | `/api/v1/history` | List recently played media and resume timestamps |
+| `GET` | `/api/v1/download/{media_id}` | Download file (original or compatible MP4 export) |
+
+---
+
+## 6. MVP Implementation Roadmap
+
+- [ ] **Phase 1: Foundation & Config**
+  - Setup Python 3.12+ project with `pyproject.toml` and `uv` or `poetry`.
+  - Implement YAML configuration loader and SQLite schema initialization.
+  - Implement CLI entry point: `openvideo-server --config <path>`.
+- [ ] **Phase 2: Virtual File Browser & Media Probing**
+  - Implement sandboxed directory navigation (returning directory entries with opaque IDs).
+  - Integrate `ffprobe` to inspect media properties, aspect ratios, and orientations.
+  - On-demand thumbnail extraction pipeline with filesystem caching.
+- [ ] **Phase 3: Streaming Engine**
+  - HTTP Range Request streaming for native media (Direct Play).
+  - FFmpeg VideoToolbox pipeline for on-demand HLS segmented streaming.
+  - Subtitle conversion to WebVTT.
+- [ ] **Phase 4: Playback Session & State Tracking**
+  - Progress tracking endpoints (`PUT /api/v1/history/{media_id}`).
+  - Dynamic decision endpoint for `direct` vs `hls`.
+- [ ] **Phase 5: Networking & Packaging**
+  - Bonjour (`zeroconf`) advertisement service (`_openvideo._tcp.local`).
+  - macOS LaunchAgent template (`launchd.plist`) and PyInstaller `.app` bundle.

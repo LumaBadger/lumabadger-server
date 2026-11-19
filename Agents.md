@@ -1,0 +1,152 @@
+# AGENTS.md — Guidelines for AI Coding Agents (`openvideo-server`)
+
+This repository houses the server component of **OpenVideo**, an open-source, lightweight personal media server tailored for macOS (Apple Silicon). It exposes a sandboxed virtual file browser, on-demand FFmpeg/VideoToolbox streaming, and SQLite-backed state tracking via a FastAPI asynchronous REST API.
+
+---
+
+## 1. Core Architectural Tenets (Do Not Deviate)
+
+1. **No Heavyweight Media Catalog:** Do not crawl or index whole directory trees into a database on startup. Directory contents are inspected on demand when a client navigates into them.
+2. **Zero ORM:** Do not introduce SQLAlchemy, SQLModel, Tortoise, or Peewee. Use raw, parameterized SQL queries executed via `aiosqlite`. Keep database code isolated in the storage layer.
+3. **No Heavy Task Queues:** Do not introduce Celery, Redis, RQ, or RabbitMQ. All background work (thumbnail extraction, FFmpeg process spawning, session cleanup) must run via Python's built-in `asyncio` primitives (`asyncio.create_subprocess_exec`, `asyncio.TaskGroup`, or `asyncio.create_task`).
+4. **Sandboxed Filesystem Security:** Clients must NEVER be allowed to traverse arbitrary Mac paths. All filesystem operations MUST enforce strict containment within the designated `path` of a configured source. Validate that `os.path.realpath(target)` begins with `os.path.realpath(source_root)`. Reject any path containing `..` or leading outside the source root.
+5. **Opaque Identifiers:** The REST API must never expose raw Mac filesystem paths. Use stable, deterministic opaque hashes (e.g., URL-safe base64 or SHA-256 hex of `source_id:relative_path`) for IDs.
+
+---
+
+## 2. Technology Stack & Tooling Commands
+
+- **Python Version:** 3.12+
+- **Package & Environment Manager:** `uv`
+- **Web Framework:** `fastapi` with `uvicorn` (ASGI)
+- **Data Validation:** `pydantic` v2
+- **Database:** `aiosqlite` (SQLite 3 with WAL mode enabled)
+- **Linter & Formatter:** `ruff`
+- **Type Checker:** `ty` (or `mypy --strict`)
+- **Test Runner:** `pytest` with `pytest-asyncio`
+
+### Deterministic Commands for Agents
+
+Run these commands to verify code changes before finalizing work:
+
+```bash
+# Install dependencies
+uv sync
+
+# Run formatters and linters
+uv run ruff format .
+uv run ruff check --fix .
+
+# Run type checker
+uv run ty .
+
+# Run unit tests (with FFmpeg mocked)
+uv run pytest tests/unit -v
+
+# Run integration tests (requires local ffmpeg / ffprobe)
+uv run pytest tests/integration -v
+
+# Run the local development server
+uv run uvicorn openvideo_server.main:app --host 127.0.0.1 --port 8080 --reload
+
+3. Directory Layout & Module Responsibilities
+
+Agents must place new files in the appropriate layer according to this structure:
+
+openvideo-server/
+├── pyproject.toml               # Dependencies, Ruff, and pytest configs
+├── AGENTS.md                    # This instruction file
+├── README.md                    # Architecture and product summary
+├── openvideo_server/
+│   ├── __init__.py
+│   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
+│   ├── config.py                # Pydantic Settings & YAML configuration loader
+│   ├── api/                     # REST API routers (FastAPI endpoints)
+│   │   ├── __init__.py
+│   │   ├── dependencies.py      # Dependency injection (db connection, auth context)
+│   │   ├── routes_server.py     # /server/info, /auth/pair
+│   │   ├── routes_sources.py    # /sources, /sources/{id}/browse
+│   │   ├── routes_media.py      # /media/{id}, /thumbnails/{id}.jpg
+│   │   ├── routes_playback.py   # /playback/session, HLS manifests, stream endpoints
+│   │   └── routes_history.py    # /history, /progress
+│   ├── core/                    # Core business logic
+│   │   ├── browser.py           # Sandboxed directory reader & opaque ID encoder
+│   │   ├── security.py          # Device pairing token validation and path containment
+│   │   └── session_manager.py   # Active HLS transcoding processes & cleanup
+│   ├── media/                   # Media inspection & manipulation
+│   │   ├── probe.py             # ffprobe wrapper (JSON output, aspect ratio, duration)
+│   │   ├── transcoder.py        # FFmpeg subprocess management (VideoToolbox / HLS)
+│   │   ├── thumbnails.py        # Async frame extraction & JPEG caching
+│   │   └── subtitles.py         # Subtitle extraction & WebVTT conversion
+│   ├── storage/                 # Database & filesystem storage
+│   │   ├── db.py                # aiosqlite connection pool and migration runner
+│   │   ├── migrations.py        # Raw SQL DDL scripts and table initialization
+│   │   └── repository.py        # Raw SQL query methods (devices, playback history)
+│   └── discovery/
+│       └── bonjour.py           # Zeroconf advertisement (_openvideo._tcp.local)
+└── tests/
+    ├── conftest.py              # Shared fixtures (temp dirs, in-memory DB, mock FFmpeg)
+    ├── unit/                    # Unit tests (Mocked subprocesses, pure functions)
+    └── integration/             # Integration tests (Real filesystem, real FFmpeg/ffprobe)
+
+4. Coding Standards & Conventions
+
+4.1. Typing & Signatures
+
+- Every function, method, and route handler must include explicit Python type annotations for all parameters and return values.
+- Never use untyped dict or bare Any unless wrapping arbitrary dynamic JSON. Use Pydantic models for request/response payloads.
+
+4.2. Database & SQL Rules
+
+- All SQL queries must be parameterized (? placeholders). Never concatenate strings into SQL queries.
+- Open SQLite connections with PRAGMA journal_mode = WAL; and PRAGMA foreign_keys = ON;.
+- Keep table schema migrations idempotent (CREATE TABLE IF NOT EXISTS).
+
+Example database pattern:
+
+async with db.execute(
+    """
+    INSERT INTO playback_history (id, media_id, device_id, position_seconds, duration_seconds, completed, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        position_seconds = excluded.position_seconds,
+        completed = excluded.completed,
+        updated_at = excluded.updated_at
+    """,
+    (history_id, media_id, device_id, position, duration, 1 if completed else 0, now_ts)
+) as cursor:
+    await db.commit()
+
+4.3. FFmpeg & Subprocess Rules
+
+- Never use blocking subprocess.run or os.system.
+- Always use await asyncio.create_subprocess_exec(*args, stdout=..., stderr=...).
+- Capture stderr on failure and log the tail of the FFmpeg output for debugging.
+- Use h264_videotoolbox when hardware acceleration is enabled; fall back to software libx264 if unavailable.
+- Always isolate HLS segments into unique per-session directories (~/Library/Application Support/OpenVideo/transcode//). Clean up these directories when sessions terminate.
+
+4.4. Error Handling & HTTP Responses
+
+- Use FastAPI's HTTPException with explicit status codes:
+  - 400 Bad Request for malformed path requests.
+  - 403 Forbidden for path traversal attempts or unauthorized pairing.
+  - 404 Not Found for missing files, directories, or sessions.
+  - 422 Unprocessable Entity for invalid query parameters or unparseable media.
+- Never leak absolute Mac filesystem paths in HTTP error bodies.
+
+5. Testing Requirements for Agents
+
+1. Unit Tests (tests/unit/):
+  - Must run completely offline without depending on external binaries (ffmpeg, ffprobe).
+  - Mock subprocess calls using unittest.mock.patch("asyncio.create_subprocess_exec").
+  - Test directory containment rigorously: supply paths like ../../etc/passwd or /System and assert that the browser raises a security exception.
+  - Test database queries using an in-memory SQLite database (:memory:).
+
+2. Integration Tests (tests/integration/):
+  - Marked with @pytest.mark.integration.
+  - Only run when real ffmpeg is available on the machine.
+  - Use small synthetic media fixtures (e.g., 2-second generated test MP4 clips).
+
+3. Coverage Expectations:
+  - Any new endpoint or service method added by an agent must be accompanied by corresponding unit tests.
+  - Both successful operations and failure edge cases (invalid tokens, file not found, unreadable media) must be verified.
