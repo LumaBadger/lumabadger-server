@@ -1,0 +1,109 @@
+"""Tests for sandboxed directory browsing."""
+
+from pathlib import Path
+
+import pytest
+
+from openvideo_server.config import SourceConfig
+from openvideo_server.core.browser import (
+    Browser,
+    EntryKind,
+    InvalidIdentifierError,
+    PathOutsideSourceError,
+    resolve_source_path,
+)
+
+
+def test_browse_source_returns_sorted_entries_with_opaque_ids(
+    tmp_path: Path,
+) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    (source_root / "Zebra.mp4").write_bytes(b"video")
+    (source_root / "album").mkdir()
+    (source_root / "track.mp3").write_bytes(b"audio")
+    (source_root / "notes.txt").write_text("notes", encoding="utf-8")
+    outside_file = tmp_path / "outside.mp4"
+    outside_file.write_bytes(b"not browsable")
+    (source_root / "outside-link.mp4").symlink_to(outside_file)
+
+    browser = Browser([_source(source_root)])
+    listing = browser.browse_source("films")
+
+    assert [entry.name for entry in listing.entries] == [
+        "album",
+        "notes.txt",
+        "track.mp3",
+        "Zebra.mp4",
+    ]
+    assert [entry.kind for entry in listing.entries] == [
+        EntryKind.DIRECTORY,
+        EntryKind.FILE,
+        EntryKind.AUDIO,
+        EntryKind.VIDEO,
+    ]
+    assert all(str(source_root) not in entry.id for entry in listing.entries)
+    assert browser.get_media_path(listing.entries[-1].id) == source_root / "Zebra.mp4"
+
+
+def test_browse_nested_directory_and_ids_are_deterministic(tmp_path: Path) -> None:
+    source_root = tmp_path / "media"
+    nested = source_root / "Collections" / "Clips"
+    nested.mkdir(parents=True)
+    (nested / "clip.mov").write_bytes(b"clip")
+
+    first_browser = Browser([_source(source_root)])
+    first_root = first_browser.browse_source("films")
+    nested_entry = first_root.entries[0]
+    collection_listing = first_browser.browse_directory(nested_entry.id)
+    clips_entry = collection_listing.entries[0]
+    nested_listing = first_browser.browse_directory(clips_entry.id)
+
+    second_browser = Browser([_source(source_root)])
+    second_root = second_browser.browse_source("films")
+
+    assert nested_listing.entries[0].name == "clip.mov"
+    assert second_root.entries[0].id == nested_entry.id
+    assert len(nested_entry.id) == 64
+
+
+@pytest.mark.parametrize("relative_path", ["../../etc/passwd", "/System"])
+def test_resolve_source_path_rejects_traversal(
+    tmp_path: Path,
+    relative_path: str,
+) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+
+    with pytest.raises(PathOutsideSourceError):
+        resolve_source_path(source_root, relative_path)
+
+
+def test_resolve_source_path_rejects_symlink_escape(tmp_path: Path) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    outside_root = tmp_path / "outside"
+    outside_root.mkdir()
+    (outside_root / "secret.mp4").write_bytes(b"secret")
+    (source_root / "external").symlink_to(outside_root)
+
+    with pytest.raises(PathOutsideSourceError):
+        resolve_source_path(source_root, "external/secret.mp4")
+
+
+def test_browser_rejects_unknown_and_non_directory_ids(tmp_path: Path) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    (source_root / "clip.mp4").write_bytes(b"clip")
+    browser = Browser([_source(source_root)])
+    listing = browser.browse_source("films")
+    media_entry = listing.entries[0]
+
+    with pytest.raises(InvalidIdentifierError):
+        browser.browse_directory("not-a-valid-id")
+    with pytest.raises(InvalidIdentifierError):
+        browser.browse_directory(media_entry.id)
+
+
+def _source(path: Path) -> SourceConfig:
+    return SourceConfig(id="films", name="Films", path=path)

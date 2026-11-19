@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from openvideo_server.config import AppConfig
+from openvideo_server.core.browser import Browser
 from openvideo_server.storage.db import default_database_path, initialize_database
 
 
@@ -24,8 +25,10 @@ def create_app(
         await initialize_database(resolved_database_path)
         yield
 
-    return FastAPI(
+    app = FastAPI(
         title=config.server.name,
         version="0.1.0",
         lifespan=lifespan,
     )
+    app.state.browser = Browser(config.sources)
+    return app
