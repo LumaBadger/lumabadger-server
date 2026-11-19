@@ -1,0 +1,149 @@
+"""Tests for HLS transcode session lifecycle."""
+
+import asyncio
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from openvideo_server.config import PlaybackConfig
+from openvideo_server.core.session_manager import (
+    HlsSessionManager,
+    SessionNotFoundError,
+    SessionNotReadyError,
+)
+
+
+class _FakeProcess:
+    def __init__(
+        self,
+        stdout: bytes = b"",
+        stderr: bytes = b"",
+        returncode: int | None = 0,
+    ) -> None:
+        self._stdout = stdout
+        self._stderr = stderr
+        self.returncode = returncode
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        return self._stdout, self._stderr
+
+    def terminate(self) -> None:
+        self.returncode = -15
+
+    def kill(self) -> None:
+        self.returncode = -9
+
+    async def wait(self) -> int:
+        if self.returncode is None:
+            self.returncode = -15
+        return self.returncode
+
+
+@pytest.mark.asyncio
+async def test_hls_session_uses_videotoolbox_and_cleans_output(
+    tmp_path: Path,
+) -> None:
+    transcode_root = tmp_path / "transcode"
+    commands: list[tuple[tuple[str, ...], dict[str, object]]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append((args, kwargs))
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"h264_videotoolbox libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "master.m3u8").write_text(
+            "#EXTM3U\nsegment_00000.ts\n",
+            encoding="utf-8",
+        )
+        (session_directory / "segment_00000.ts").write_bytes(b"segment")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(PlaybackConfig(), transcode_root)
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        await asyncio.sleep(0)
+
+        assert session.video_encoder == "h264_videotoolbox"
+        assert session.directory.is_dir()
+        assert manager.get_playlist(session.id).startswith("#EXTM3U")
+        assert manager.get_segment_path(
+            session.id, "segment_00000.ts"
+        ).read_bytes() == (b"segment")
+        transcode_arguments = commands[1][0]
+        assert (
+            transcode_arguments[transcode_arguments.index("-c:v") + 1]
+            == "h264_videotoolbox"
+        )
+        assert "-hls_playlist_type" in transcode_arguments
+
+        await manager.close_session(session.id)
+
+    assert not session.directory.exists()
+    with pytest.raises(SessionNotFoundError):
+        manager.get_playlist(session.id)
+
+
+@pytest.mark.asyncio
+async def test_hls_session_falls_back_to_libx264_when_videotoolbox_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "master.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(PlaybackConfig(), tmp_path / "transcode")
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        await asyncio.sleep(0)
+        assert session.video_encoder == "libx264"
+        assert commands[1][commands[1].index("-c:v") + 1] == "libx264"
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_session_reports_not_ready_and_invalid_segment(
+    tmp_path: Path,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        return _FakeProcess(returncode=None)
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        with pytest.raises(SessionNotReadyError):
+            manager.get_playlist(session.id)
+        with pytest.raises(SessionNotFoundError):
+            manager.get_segment_path(session.id, "../secret.ts")
+        await manager.close_all()

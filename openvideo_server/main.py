@@ -7,34 +7,50 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from openvideo_server.api.routes_media import create_media_router
+from openvideo_server.api.routes_playback import create_playback_router
 from openvideo_server.config import AppConfig
 from openvideo_server.core.browser import Browser
+from openvideo_server.core.session_manager import HlsSessionManager
 from openvideo_server.storage.db import default_database_path, initialize_database
 
 
 def create_app(
     config: AppConfig,
     database_path: str | Path | None = None,
+    transcode_root: str | Path | None = None,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
         default_database_path() if database_path is None else database_path
     )
+    browser = Browser(config.sources)
+    session_manager = HlsSessionManager(config.playback, transcode_root)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         await initialize_database(resolved_database_path)
-        yield
+        try:
+            yield
+        finally:
+            await session_manager.close_all()
 
     app = FastAPI(
         title=config.server.name,
         version="0.1.0",
         lifespan=lifespan,
     )
-    app.state.browser = Browser(config.sources)
+    app.state.browser = browser
+    app.state.session_manager = session_manager
     app.include_router(
         create_media_router(
-            app.state.browser,
+            browser,
+            require_pairing=config.network.require_pairing,
+        )
+    )
+    app.include_router(
+        create_playback_router(
+            browser,
+            session_manager,
             require_pairing=config.network.require_pairing,
         )
     )

@@ -1,0 +1,126 @@
+"""Tests for HLS playback HTTP routes."""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
+from openvideo_server.main import create_app
+
+
+class _FakeProcess:
+    def __init__(self, stdout: bytes = b"", returncode: int = 0) -> None:
+        self._stdout = stdout
+        self.returncode = returncode
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        return self._stdout, b""
+
+    def terminate(self) -> None:
+        self.returncode = -15
+
+    def kill(self) -> None:
+        self.returncode = -9
+
+    async def wait(self) -> int:
+        if self.returncode is None:
+            self.returncode = -15
+        return self.returncode
+
+
+@pytest.mark.asyncio
+async def test_playback_routes_start_serve_and_delete_hls_session(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "master.m3u8").write_text(
+            "#EXTM3U\nsegment_00000.ts\n",
+            encoding="utf-8",
+        )
+        (session_directory / "segment_00000.ts").write_bytes(b"segment-data")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            created = await client.post(
+                "/api/v1/playback/session",
+                json={"media_id": media_id},
+            )
+            assert created.status_code == 201
+            session = created.json()
+
+            playlist = await client.get(session["playlist_url"])
+            segment = await client.get(
+                f"/api/v1/playback/{session['session_id']}/segment_00000.ts"
+            )
+            deleted = await client.delete(f"/api/v1/playback/{session['session_id']}")
+
+    assert playlist.status_code == 200
+    assert playlist.headers["content-type"].startswith("application/vnd.apple.mpegurl")
+    assert "segment_00000.ts" in playlist.text
+    assert segment.status_code == 200
+    assert segment.content == b"segment-data"
+    assert deleted.status_code == 204
+    assert not (tmp_path / "transcode" / session["session_id"]).exists()
+
+
+@pytest.mark.asyncio
+async def test_playback_routes_require_pairing_when_configured(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=True),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async with _client_for(app) as client:
+        response = await client.post(
+            "/api/v1/playback/session",
+            json={"media_id": media_id},
+        )
+
+    assert response.status_code == 403
+
+
+@asynccontextmanager
+async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            yield client
