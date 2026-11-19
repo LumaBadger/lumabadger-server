@@ -65,6 +65,49 @@ async def test_list_sources_requires_pairing_when_configured(tmp_path: Path) -> 
     assert response.status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_browse_source_returns_opaque_entries_without_paths(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    (source_path / "collection").mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/sources/films/browse")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_id"] == "films"
+    assert [entry["name"] for entry in body["entries"]] == ["clip.mp4", "collection"]
+    assert all(len(entry["id"]) == 64 for entry in body["entries"])
+    assert str(source_path) not in response.text
+
+
+@pytest.mark.asyncio
+async def test_browse_source_returns_not_found_for_unknown_source(
+    tmp_path: Path,
+) -> None:
+    app = create_app(
+        AppConfig(network=NetworkConfig(require_pairing=False)),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/sources/missing/browse")
+
+    assert response.status_code == 404
+    assert str(tmp_path) not in response.text
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
