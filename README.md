@@ -236,6 +236,8 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
 | `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
 | `GET` | `/api/v1/history` | List recently played media and resume timestamps |
+| `DELETE` | `/api/v1/history/{media_id}` | Delete one media's playback history for the current device |
+| `DELETE` | `/api/v1/history` | Clear playback history for the current device |
 | `GET` | `/api/v1/media/{media_id}/download` | Download the original media file |
 | `GET` | `/api/v1/download/{media_id}` | Legacy download alias |
 

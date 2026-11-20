@@ -228,6 +228,98 @@ async def test_history_listing_obeys_pairing_gate(tmp_path: Path) -> None:
     assert response.status_code == 401
 
 
+@pytest.mark.asyncio
+async def test_delete_history_item_removes_only_that_media(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    (source_path / "song.mp3").write_bytes(b"audio")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+    entries = {
+        entry.name: entry.id
+        for entry in app.state.browser.browse_source("films").entries
+    }
+    clip_id = entries["clip.mp4"]
+    song_id = entries["song.mp3"]
+
+    async with _client_for(app) as client:
+        await client.put(
+            f"/api/v1/history/{clip_id}",
+            json={"position_seconds": 10, "duration_seconds": 100},
+        )
+        await client.put(
+            f"/api/v1/history/{song_id}",
+            json={"position_seconds": 20, "duration_seconds": 100},
+        )
+
+        deleted = await client.delete(f"/api/v1/history/{clip_id}")
+        listing = await client.get("/api/v1/history")
+        missing = await client.delete(f"/api/v1/history/{clip_id}")
+
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+    assert [item["media_id"] for item in listing.json()["items"]] == [song_id]
+    assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_clear_history_removes_all_items(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    (source_path / "song.mp3").write_bytes(b"audio")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+    entries = [entry.id for entry in app.state.browser.browse_source("films").entries]
+
+    async with _client_for(app) as client:
+        for media_id in entries:
+            await client.put(
+                f"/api/v1/history/{media_id}",
+                json={"position_seconds": 10, "duration_seconds": 100},
+            )
+
+        cleared = await client.delete("/api/v1/history")
+        listing = await client.get("/api/v1/history")
+
+    assert cleared.status_code == 204
+    assert cleared.content == b""
+    assert listing.json() == {"items": []}
+
+
+@pytest.mark.asyncio
+async def test_history_deletion_obeys_pairing_gate(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=True),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async with _client_for(app) as client:
+        item = await client.delete(f"/api/v1/history/{media_id}")
+        everything = await client.delete("/api/v1/history")
+
+    assert item.status_code == 401
+    assert everything.status_code == 401
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):

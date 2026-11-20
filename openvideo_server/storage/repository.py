@@ -141,6 +141,47 @@ async def get_playback_progress(
     )
 
 
+async def delete_playback_progress(
+    database: aiosqlite.Connection,
+    media_id: str,
+    device_id: str | None = None,
+) -> bool:
+    """Delete one media's progress for a device or global scope."""
+    history_id = str(
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"openvideo:playback-history:{media_id}:{device_id or 'global'}",
+        )
+    )
+    async with database.execute(
+        "DELETE FROM playback_history WHERE id = ?",
+        (history_id,),
+    ) as cursor:
+        await database.commit()
+        return cursor.rowcount > 0
+
+
+async def clear_playback_history(
+    database: aiosqlite.Connection,
+    device_id: str | None = None,
+    *,
+    global_only: bool = False,
+) -> int:
+    """Delete playback progress records in a device or global scope."""
+    if global_only:
+        query = "DELETE FROM playback_history WHERE device_id IS NULL"
+        parameters: tuple[object, ...] = ()
+    elif device_id is not None:
+        query = "DELETE FROM playback_history WHERE device_id = ?"
+        parameters = (device_id,)
+    else:
+        query = "DELETE FROM playback_history"
+        parameters = ()
+    async with database.execute(query, parameters) as cursor:
+        await database.commit()
+        return cursor.rowcount
+
+
 async def create_paired_device(
     database: aiosqlite.Connection,
     *,

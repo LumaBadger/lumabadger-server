@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openvideo_server.api.dependencies import AuthContext, AuthDependency
@@ -19,6 +19,8 @@ from openvideo_server.core.browser import (
 )
 from openvideo_server.storage.db import connect_database
 from openvideo_server.storage.repository import (
+    clear_playback_history,
+    delete_playback_progress,
     list_playback_history,
     upsert_playback_progress,
 )
@@ -133,6 +135,43 @@ def create_history_router(
                 )
             )
         return HistoryListing(items=items)
+
+    @router.delete(
+        "/api/v1/history/{media_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        response_class=Response,
+    )
+    async def delete_history_item(
+        media_id: str,
+        device: Annotated[AuthContext | None, Depends(auth_dependency)],
+    ) -> Response:
+        async with connect_database(database_path) as database:
+            deleted = await delete_playback_progress(
+                database,
+                media_id,
+                device_id=device.device_id if device is not None else None,
+            )
+        if not deleted:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="History entry not found",
+            )
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @router.delete(
+        "/api/v1/history",
+        status_code=status.HTTP_204_NO_CONTENT,
+        response_class=Response,
+    )
+    async def clear_history(
+        device: Annotated[AuthContext | None, Depends(auth_dependency)],
+    ) -> Response:
+        async with connect_database(database_path) as database:
+            if device is None:
+                await clear_playback_history(database, global_only=True)
+            else:
+                await clear_playback_history(database, device_id=device.device_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router
 
