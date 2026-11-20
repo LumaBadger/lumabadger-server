@@ -1,5 +1,6 @@
 """Command-line entry point."""
 
+import logging
 from pathlib import Path
 
 import click
@@ -19,9 +20,17 @@ from openvideo_server.main import create_app
 )
 def main(config_path: Path) -> None:
     """Load configuration and start the OpenVideo ASGI server."""
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    logging.getLogger("openvideo_server").setLevel(logging.INFO)
     config = load_config(config_path)
     uvicorn.run(
-        create_app(config),
+        create_app(
+            config,
+            enable_local_discovery=config.network.local_discovery,
+        ),
         host=config.server.bind_address,
         port=config.server.port,
     )

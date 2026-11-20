@@ -136,7 +136,7 @@ async def test_playback_routes_require_pairing_when_configured(tmp_path: Path) -
             json={"media_id": media_id},
         )
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio

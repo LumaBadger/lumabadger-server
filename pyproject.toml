@@ -15,6 +15,7 @@ dependencies = [
     "pydantic>=2.9",
     "PyYAML>=6.0",
     "uvicorn[standard]>=0.32",
+    "zeroconf>=0.132",
 ]
 
 [project.scripts]

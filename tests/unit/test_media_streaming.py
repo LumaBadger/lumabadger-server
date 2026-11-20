@@ -116,7 +116,7 @@ async def test_stream_rejects_unsatisfiable_range_and_requires_pairing(
     )
     async with _client_for(protected_app) as client:
         protected = await client.get(f"/api/v1/media/{protected_media_id}/stream")
-    assert protected.status_code == 403
+    assert protected.status_code == 401
 
 
 @asynccontextmanager

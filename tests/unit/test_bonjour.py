@@ -1,0 +1,150 @@
+"""Tests for Bonjour service advertisement helpers."""
+
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import UUID
+
+import pytest
+
+from openvideo_server.discovery.bonjour import (
+    SERVICE_TYPE,
+    BonjourAdvertiser,
+    build_txt_records,
+    server_id_for,
+)
+
+
+class FakeServiceInfo:
+    service_type: str
+    name: str
+    kwargs: dict[str, object]
+
+    def __init__(self, service_type: str, name: str, **kwargs: object) -> None:
+        self.service_type = service_type
+        self.name = name
+        self.kwargs = kwargs
+
+
+class FakeZeroconf:
+    instances: list["FakeZeroconf"] = []
+
+    def __init__(self) -> None:
+        self.registered: list[FakeServiceInfo] = []
+        self.unregistered: list[FakeServiceInfo] = []
+        self.closed = False
+        FakeZeroconf.instances.append(self)
+
+    async def async_register_service(self, service_info: FakeServiceInfo) -> None:
+        self.registered.append(service_info)
+
+    async def async_unregister_service(self, service_info: FakeServiceInfo) -> None:
+        self.unregistered.append(service_info)
+
+    async def async_close(self) -> None:
+        self.closed = True
+
+
+def test_server_id_is_stable_and_sensitive_to_name_and_host() -> None:
+    first = server_id_for("Living Room Mac", hostname="studio.local")
+
+    assert first == server_id_for("Living Room Mac", hostname="studio.local")
+    assert first != server_id_for("Office Mac", hostname="studio.local")
+    assert first != server_id_for("Living Room Mac", hostname="other.local")
+    assert UUID(first)
+
+
+def test_build_txt_records_marks_pairing_requirement() -> None:
+    assert build_txt_records(
+        server_id="server-1",
+        version="0.1.0",
+        requires_auth=True,
+    ) == {
+        "server_id": "server-1",
+        "version": "0.1.0",
+        "requires_auth": "true",
+    }
+    assert build_txt_records(
+        server_id="server-1",
+        version="0.1.0",
+        requires_auth=False,
+    ) == {
+        "server_id": "server-1",
+        "version": "0.1.0",
+        "requires_auth": "false",
+    }
+
+
+def test_advertiser_exposes_service_name_and_txt_records() -> None:
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=False,
+        version="9.9.9",
+        server_id="server-1",
+    )
+
+    assert advertiser.server_id == "server-1"
+    assert advertiser.service_name() == f"Living Room.{SERVICE_TYPE}"
+    assert advertiser.txt_records() == {
+        "server_id": "server-1",
+        "version": "9.9.9",
+        "requires_auth": "false",
+    }
+    assert advertiser.is_running is False
+
+
+@pytest.mark.asyncio
+async def test_start_is_a_noop_when_zeroconf_is_unavailable() -> None:
+    advertiser = BonjourAdvertiser(
+        name="OpenVideo",
+        port=8080,
+        requires_auth=True,
+    )
+
+    with patch("importlib.import_module", side_effect=ImportError("missing")):
+        await advertiser.start()
+
+    assert advertiser.is_running is False
+    await advertiser.stop()
+    assert advertiser.is_running is False
+
+
+@pytest.mark.asyncio
+async def test_start_registers_and_stop_unregisters_service() -> None:
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FakeZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+    )
+
+    with patch("importlib.import_module", return_value=fake_module) as importer:
+        await advertiser.start()
+
+    importer.assert_called_once_with("zeroconf.asyncio")
+    assert advertiser.is_running is True
+    responder = FakeZeroconf.instances[0]
+    assert len(responder.registered) == 1
+    service_info = responder.registered[0]
+    assert service_info.service_type == SERVICE_TYPE
+    assert service_info.name == f"Living Room.{SERVICE_TYPE}"
+    assert service_info.kwargs["port"] == 8080
+    assert service_info.kwargs["properties"] == {
+        "server_id": "server-1",
+        "version": "0.1.0",
+        "requires_auth": "true",
+    }
+
+    await advertiser.stop()
+
+    assert advertiser.is_running is False
+    assert responder.unregistered == [service_info]
+    assert responder.closed is True
+
+    await advertiser.stop()

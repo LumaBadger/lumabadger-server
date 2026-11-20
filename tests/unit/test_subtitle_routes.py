@@ -116,7 +116,7 @@ async def test_subtitle_route_respects_pairing_requirement(tmp_path: Path) -> No
     async with _client_for(app) as client:
         response = await client.get(f"/api/v1/subtitles/{media_id}/1.vtt")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @asynccontextmanager

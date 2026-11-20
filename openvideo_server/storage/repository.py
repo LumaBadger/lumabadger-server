@@ -1,8 +1,19 @@
-"""Parameterized playback-history queries."""
+"""Parameterized playback-history and paired-device queries."""
 
 import uuid
+from dataclasses import dataclass
 
 import aiosqlite
+
+
+@dataclass(frozen=True)
+class PairedDevice:
+    """A device authorized to access this server."""
+
+    id: str
+    device_name: str
+    paired_at: int
+    last_seen_at: int
 
 
 async def upsert_playback_progress(
@@ -12,6 +23,7 @@ async def upsert_playback_progress(
     duration_seconds: float,
     completed: bool,
     updated_at: int,
+    device_id: str | None = None,
 ) -> None:
     """Insert or update the progress record for one media item."""
     history_id = str(
@@ -23,8 +35,9 @@ async def upsert_playback_progress(
             id, media_id, device_id, position_seconds, duration_seconds, completed,
             updated_at
         )
-        VALUES (?, ?, NULL, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
+            device_id = excluded.device_id,
             position_seconds = excluded.position_seconds,
             duration_seconds = excluded.duration_seconds,
             completed = excluded.completed,
@@ -33,6 +46,7 @@ async def upsert_playback_progress(
         (
             history_id,
             media_id,
+            device_id,
             position_seconds,
             duration_seconds,
             int(completed),
@@ -40,4 +54,102 @@ async def upsert_playback_progress(
         ),
     ):
         pass
+    await database.commit()
+
+
+async def create_paired_device(
+    database: aiosqlite.Connection,
+    *,
+    device_id: str,
+    device_name: str,
+    client_token_hash: str,
+    paired_at: int,
+) -> PairedDevice:
+    """Persist a newly paired device and return its public record."""
+    await database.execute(
+        """
+        INSERT INTO paired_devices (
+            id, device_name, client_token, paired_at, last_seen_at
+        )
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (device_id, device_name, client_token_hash, paired_at, paired_at),
+    )
+    await database.commit()
+    return PairedDevice(
+        id=device_id,
+        device_name=device_name,
+        paired_at=paired_at,
+        last_seen_at=paired_at,
+    )
+
+
+async def get_device_by_token_hash(
+    database: aiosqlite.Connection,
+    client_token_hash: str,
+) -> PairedDevice | None:
+    """Look up a paired device by a bearer-token digest."""
+    async with database.execute(
+        """
+        SELECT id, device_name, paired_at, last_seen_at
+        FROM paired_devices
+        WHERE client_token = ?
+        """,
+        (client_token_hash,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return None
+    return PairedDevice(
+        id=row[0],
+        device_name=row[1],
+        paired_at=row[2],
+        last_seen_at=row[3],
+    )
+
+
+async def list_paired_devices(database: aiosqlite.Connection) -> list[PairedDevice]:
+    """List every paired device ordered by pairing time."""
+    async with database.execute(
+        """
+        SELECT id, device_name, paired_at, last_seen_at
+        FROM paired_devices
+        ORDER BY paired_at ASC, id ASC
+        """
+    ) as cursor:
+        rows = await cursor.fetchall()
+    return [
+        PairedDevice(
+            id=row[0],
+            device_name=row[1],
+            paired_at=row[2],
+            last_seen_at=row[3],
+        )
+        for row in rows
+    ]
+
+
+async def delete_paired_device(
+    database: aiosqlite.Connection,
+    device_id: str,
+) -> bool:
+    """Revoke a paired device, returning whether it existed."""
+    async with database.execute(
+        "DELETE FROM paired_devices WHERE id = ?",
+        (device_id,),
+    ) as cursor:
+        await database.commit()
+        return cursor.rowcount > 0
+
+
+async def touch_device_last_seen(
+    database: aiosqlite.Connection,
+    device_id: str,
+    last_seen_at: int,
+) -> None:
+    """Record activity from an authenticated device."""
+    await database.execute(
+        "UPDATE paired_devices SET last_seen_at = ? WHERE id = ?",
+        (last_seen_at, device_id),
+    )
     await database.commit()

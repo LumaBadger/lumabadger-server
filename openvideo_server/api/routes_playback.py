@@ -4,10 +4,11 @@ import mimetypes
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
     VIDEO_EXTENSIONS,
     Browser,
@@ -80,14 +81,10 @@ def create_playback_router(
     browser: Browser,
     session_manager: HlsSessionManager,
     *,
-    require_pairing: bool,
+    auth_dependency: AuthDependency,
 ) -> APIRouter:
     """Create routes for starting and serving isolated HLS sessions."""
-    router = APIRouter()
-
-    def require_access() -> None:
-        if require_pairing:
-            raise HTTPException(status_code=403, detail="Pairing is required")
+    router = APIRouter(dependencies=[Depends(auth_dependency)])
 
     @router.post(
         "/api/v1/playback/session",
@@ -97,7 +94,6 @@ def create_playback_router(
     async def create_session(
         request: PlaybackSessionRequest,
     ) -> PlaybackSessionResponse:
-        require_access()
         try:
             media_path = browser.get_media_path(request.media_id)
         except PathOutsideSourceError as exc:
@@ -157,7 +153,6 @@ def create_playback_router(
         response_class=Response,
     )
     def get_playlist(session_id: str) -> Response:
-        require_access()
         try:
             playlist = session_manager.get_playlist(session_id)
         except SessionNotReadyError as exc:
@@ -185,7 +180,6 @@ def create_playback_router(
         response_class=FileResponse,
     )
     def get_segment(session_id: str, segment_name: str) -> FileResponse:
-        require_access()
         try:
             segment_path = session_manager.get_segment_path(session_id, segment_name)
         except SessionNotReadyError as exc:
@@ -213,7 +207,6 @@ def create_playback_router(
         response_class=Response,
     )
     async def delete_session(session_id: str) -> Response:
-        require_access()
         try:
             await session_manager.close_session(session_id)
         except SessionNotFoundError as exc:

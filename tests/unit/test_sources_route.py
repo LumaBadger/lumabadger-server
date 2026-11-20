@@ -62,7 +62,7 @@ async def test_list_sources_requires_pairing_when_configured(tmp_path: Path) -> 
     async with _client_for(app) as client:
         response = await client.get("/api/v1/sources")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio

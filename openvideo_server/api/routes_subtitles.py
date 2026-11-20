@@ -2,10 +2,11 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse
 
+from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
     Browser,
     InvalidIdentifierError,
@@ -23,19 +24,17 @@ from openvideo_server.media.subtitles import (
 def create_subtitle_router(
     browser: Browser,
     *,
-    require_pairing: bool,
+    auth_dependency: AuthDependency,
     cache_directory: str | Path | None = None,
 ) -> APIRouter:
     """Create routes that return embedded subtitle tracks as WebVTT."""
-    router = APIRouter()
+    router = APIRouter(dependencies=[Depends(auth_dependency)])
 
     @router.get("/api/v1/subtitles/{media_id}/{track_id}.vtt")
     async def get_subtitle(
         media_id: str,
         track_id: int = PathParameter(ge=0),
     ) -> FileResponse:
-        if require_pairing:
-            raise HTTPException(status_code=403, detail="Pairing is required")
         try:
             media_path = browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:

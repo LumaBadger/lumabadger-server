@@ -2,11 +2,12 @@
 
 import time
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from openvideo_server.api.dependencies import AuthContext, AuthDependency
 from openvideo_server.core.browser import (
     Browser,
     InvalidIdentifierError,
@@ -42,7 +43,7 @@ def create_history_router(
     browser: Browser,
     database_path: str | Path,
     *,
-    require_pairing: bool,
+    auth_dependency: AuthDependency,
 ) -> APIRouter:
     """Create routes for updating playback progress."""
     router = APIRouter()
@@ -54,9 +55,8 @@ def create_history_router(
     async def update_progress(
         media_id: str,
         update: PlaybackProgressUpdate,
+        device: Annotated[AuthContext | None, Depends(auth_dependency)],
     ) -> PlaybackProgressResponse:
-        if require_pairing:
-            raise HTTPException(status_code=403, detail="Pairing is required")
         try:
             browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:
@@ -77,6 +77,7 @@ def create_history_router(
                 update.duration_seconds,
                 completed,
                 updated_at,
+                device_id=device.device_id if device is not None else None,
             )
         return PlaybackProgressResponse(
             media_id=media_id,

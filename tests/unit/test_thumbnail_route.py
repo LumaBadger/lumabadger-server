@@ -79,7 +79,7 @@ async def test_thumbnail_route_requires_pairing(tmp_path: Path) -> None:
         async with _client_for(app) as client:
             response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
 
-    assert response.status_code == 403
+    assert response.status_code == 401
     create_process.assert_not_awaited()
 
 

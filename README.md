@@ -142,12 +142,22 @@ On startup, the server initializes its SQLite schema at
 fields may be omitted to use the documented defaults; configured source paths
 must be absolute.
 
-Source browsing, media metadata, thumbnails, streaming, HLS, and subtitle
-routes are implemented. They return 403 while `network.require_pairing` is
-enabled because pairing verification is not yet implemented. Setting it to
-`false` enables these routes without authentication and should only be used on
-a trusted network. `/api/v1/server/info` remains public and reports pairing
-availability.
+Source browsing, media metadata, thumbnails, streaming, HLS, subtitles, and
+playback-history routes are protected when `network.require_pairing` is enabled.
+Request a short-lived six-digit PIN from the server host itself via
+`POST /api/v1/auth/pin` (the PIN is also written to the server log), then
+exchange it once at the public `POST /api/v1/auth/pair` endpoint for a device
+bearer token. Only the token's SHA-256 digest is persisted. Clients send the
+token as `Authorization: Bearer <token>`; missing or invalid tokens receive
+`401 Unauthorized`. Paired devices can be listed and
+revoked via `GET /api/v1/auth/devices` and
+`DELETE /api/v1/auth/devices/{device_id}`. Setting `require_pairing` to `false`
+disables token checks on media and browsing routes for trusted networks.
+`/api/v1/server/info` remains public and reports pairing availability.
+
+When `network.local_discovery` is enabled and the `zeroconf` dependency is
+available, the server advertises `_openvideo._tcp.local` via Bonjour with
+`server_id`, `version`, and `requires_auth` TXT records.
 
 ---
 
@@ -158,7 +168,7 @@ availability.
 CREATE TABLE paired_devices (
     id TEXT PRIMARY KEY,            -- UUID
     device_name TEXT NOT NULL,
-    client_token TEXT NOT NULL UNIQUE,
+    client_token TEXT NOT NULL UNIQUE, -- SHA-256 digest of the bearer token
     paired_at INTEGER NOT NULL,     -- Unix timestamp
     last_seen_at INTEGER NOT NULL
 );
@@ -188,7 +198,10 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/v1/server/info` | Server name/version, pairing requirement and availability, supported capabilities |
-| `POST` | `/api/v1/auth/pair` | Pair a new client using PIN or temporary local pairing token |
+| `POST` | `/api/v1/auth/pin` | Issue a short-lived pairing PIN (loopback requests only) |
+| `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token |
+| `GET` | `/api/v1/auth/devices` | List paired devices (requires bearer token) |
+| `DELETE` | `/api/v1/auth/devices/{device_id}` | Revoke a paired device (requires bearer token) |
 | `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`) |
 | `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
 | `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
@@ -203,6 +216,10 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
 | `GET` | `/api/v1/history` | List recently played media and resume timestamps |
 | `GET` | `/api/v1/download/{media_id}` | Download file (original or compatible MP4 export) |
+
+Media, browsing, thumbnail, streaming, subtitle, playback, and history routes
+require `Authorization: Bearer <token>` when `network.require_pairing` is
+enabled. Device-management routes always require a bearer token.
 
 Playback session requests may include `client_capabilities` with `video_codecs`,
 `audio_codecs`, and `containers` arrays. Direct Play is selected only when the
@@ -229,7 +246,7 @@ played directly returns `415 Unsupported Media Type`.
 - [x] **Phase 4: Playback Session & State Tracking**
   - Progress tracking endpoints (`PUT /api/v1/history/{media_id}`).
   - Dynamic decision endpoint for `direct` vs `hls`.
-- [ ] **Phase 5: Networking, Discovery & Device Pairing**
+- [x] **Phase 5: Networking, Discovery & Device Pairing**
   - Bonjour (`zeroconf`) local service advertisement (`_openvideo._tcp.local`) with metadata TXT records (`server_id`, `version`, `requires_auth`).
   - Ephemeral 6-digit PIN pairing flow:
     - CLI/log emission and loopback endpoint (`POST /api/v1/auth/pin`) for generating short-lived PINs.

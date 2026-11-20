@@ -41,6 +41,7 @@ async def test_server_info_reports_version_pairing_and_capabilities(
             "direct_play",
             "hls_transcoding",
             "webvtt_subtitles",
+            "device_pairing",
         ],
     }
 

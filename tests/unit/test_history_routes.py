@@ -118,7 +118,7 @@ async def test_progress_update_obeys_pairing_gate(tmp_path: Path) -> None:
             json={"position_seconds": 50, "duration_seconds": 100},
         )
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @asynccontextmanager

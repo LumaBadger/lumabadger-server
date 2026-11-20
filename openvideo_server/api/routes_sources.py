@@ -1,7 +1,8 @@
 """HTTP routes for configured media sources."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
     Browser,
     DirectoryListing,
@@ -16,18 +17,13 @@ from openvideo_server.core.browser import (
 def create_sources_router(
     browser: Browser,
     *,
-    require_pairing: bool,
+    auth_dependency: AuthDependency,
 ) -> APIRouter:
     """Create routes for listing configured sources."""
-    router = APIRouter()
-
-    def require_access() -> None:
-        if require_pairing:
-            raise HTTPException(status_code=403, detail="Pairing is required")
+    router = APIRouter(dependencies=[Depends(auth_dependency)])
 
     @router.get("/api/v1/sources", response_model=list[SourceSummary])
     def list_sources() -> list[SourceSummary]:
-        require_access()
         return browser.list_sources()
 
     @router.get(
@@ -35,7 +31,6 @@ def create_sources_router(
         response_model=DirectoryListing,
     )
     def browse_source(source_id: str) -> DirectoryListing:
-        require_access()
         try:
             return browser.browse_source(source_id)
         except SourceUnavailableError as exc:
@@ -48,7 +43,6 @@ def create_sources_router(
 
     @router.get("/api/v1/browse/{directory_id}", response_model=DirectoryListing)
     def browse_directory(directory_id: str) -> DirectoryListing:
-        require_access()
         try:
             return browser.browse_directory(directory_id)
         except InvalidIdentifierError as exc:

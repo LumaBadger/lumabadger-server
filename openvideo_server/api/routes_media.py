@@ -6,9 +6,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 
+from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
     AUDIO_EXTENSIONS,
     VIDEO_EXTENSIONS,
@@ -91,20 +92,15 @@ def _file_chunks(path: Path, start: int, end: int) -> Iterator[bytes]:
 def create_media_router(
     browser: Browser,
     *,
-    require_pairing: bool,
+    auth_dependency: AuthDependency,
     thumbnail_cache_directory: str | Path | None = None,
     thumbnail_max_dimension: int = 480,
 ) -> APIRouter:
     """Create routes for streaming media from configured sources."""
-    router = APIRouter()
-
-    def require_access() -> None:
-        if require_pairing:
-            raise HTTPException(status_code=403, detail="Pairing is required")
+    router = APIRouter(dependencies=[Depends(auth_dependency)])
 
     @router.get("/api/v1/media/{media_id}", response_model=MediaProbeResult)
     async def get_media_metadata(media_id: str) -> MediaProbeResult:
-        require_access()
         try:
             media_path = browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:
@@ -130,7 +126,6 @@ def create_media_router(
 
     @router.get("/api/v1/thumbnails/{media_id}.jpg")
     async def get_thumbnail(media_id: str) -> FileResponse:
-        require_access()
         try:
             media_path = browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:
@@ -167,8 +162,6 @@ def create_media_router(
 
     @router.get("/api/v1/media/{media_id}/stream")
     def stream_media(media_id: str, request: Request) -> StreamingResponse:
-        require_access()
-
         try:
             media_path = browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:
