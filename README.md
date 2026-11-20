@@ -320,3 +320,8 @@ played directly returns `415 Unsupported Media Type`.
     - [x] Return the stable Bonjour `server_id` from `/api/v1/server/info` for server and token deduplication.
     - [x] Throttle `last_seen_at` writes to roughly once per minute per device.
     - [x] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
+- [ ] **Phase 9: Audio Playback & Artwork**
+  - Support streaming and playback for audio files, including M4A, MP3, and WAV.
+  - Provide a generic audio thumbnail when no embedded artwork is available.
+  - Declare ADTS AAC, CAF, and AIFF big-endian PCM capabilities, and verify direct and HLS playback across native audio formats.
+  - Keep FLAC and Opus server-transcoded when the client cannot play them natively.
