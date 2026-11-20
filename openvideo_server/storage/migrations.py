@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS playback_history (
     duration_seconds REAL NOT NULL,
     completed INTEGER DEFAULT 0,
     updated_at INTEGER NOT NULL,
-    FOREIGN KEY(device_id) REFERENCES paired_devices(id)
+    FOREIGN KEY(device_id) REFERENCES paired_devices(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_playback_media

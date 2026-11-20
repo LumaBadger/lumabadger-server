@@ -241,7 +241,7 @@ async def test_paired_token_digest_is_stored_instead_of_raw_token(
 async def test_devices_endpoint_lists_and_revokes_paired_devices(
     tmp_path: Path,
 ) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, database_path = _make_app(tmp_path, require_pairing=True)
 
     async with _client_for(app) as client:
         unauthorized = await client.get("/api/v1/auth/devices")
@@ -267,12 +267,38 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
         )
         assert missing.status_code == 404
 
+        async with connect_database(database_path) as database:
+            await database.execute(
+                "INSERT INTO playback_history "
+                "(id, media_id, device_id, position_seconds, duration_seconds, "
+                "completed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "history-1",
+                    "media-1",
+                    paired["device_id"],
+                    5.0,
+                    10.0,
+                    0,
+                    paired["paired_at"],
+                ),
+            )
+            await database.commit()
+
         revoked = await client.delete(
             f"/api/v1/auth/devices/{paired['device_id']}",
             headers=headers,
         )
         assert revoked.status_code == 204
         assert revoked.content == b""
+
+        async with connect_database(database_path) as database:
+            cursor = await database.execute(
+                "SELECT COUNT(*) FROM playback_history WHERE device_id = ?",
+                (paired["device_id"],),
+            )
+            history_count = await cursor.fetchone()
+        assert history_count is not None
+        assert history_count[0] == 0
 
         assert (await client.get("/api/v1/sources", headers=headers)).status_code == 401
         assert (

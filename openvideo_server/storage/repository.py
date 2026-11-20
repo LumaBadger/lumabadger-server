@@ -217,7 +217,11 @@ async def delete_paired_device(
     database: aiosqlite.Connection,
     device_id: str,
 ) -> bool:
-    """Revoke a paired device, returning whether it existed."""
+    """Revoke a paired device and its device-scoped history."""
+    await database.execute(
+        "DELETE FROM playback_history WHERE device_id = ?",
+        (device_id,),
+    )
     async with database.execute(
         "DELETE FROM paired_devices WHERE id = ?",
         (device_id,),
