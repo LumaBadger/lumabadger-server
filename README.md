@@ -273,3 +273,23 @@ played directly returns `415 Unsupported Media Type`.
     - Applies ad-hoc / Developer ID code signing.
     - Packages zipped artifact / DMG and publishes a GitHub Release.
   - macOS `launchd` LaunchAgent generator (`openvideo-server install-agent`) for background auto-start on login.
+- [ ] **Phase 8: Server Gap Remediation (Prioritized)**
+  - **P0: Correctness**
+    - [ ] Return `resume_position_seconds`, `duration_seconds`, and subtitle track metadata from `/api/v1/playback/session`.
+    - [ ] Make opaque media IDs resolvable after restart so history entries and existing download, playback, and thumbnail links do not disappear.
+  - **P1: High-impact gaps**
+    - [ ] Honor the client `quality` request and expose HLS variants instead of a fixed 4 Mbps rendition.
+    - [ ] Add an audio-only transcoding fallback so incompatible audio does not return `415`.
+    - [ ] Support HLS start offsets and forward seeking.
+    - [ ] Add image classification and image thumbnail generation.
+    - [ ] Add idle-session cleanup and return `429` or `503` when transcode slots are exhausted.
+    - [ ] Add pairing rate limiting and lockout.
+  - **P2: Completeness and hardening**
+    - [ ] Paginate large directory listings.
+    - [ ] Add remuxing for compatible codecs in unsupported containers.
+    - [ ] Discover and convert sidecar subtitle files.
+    - [ ] Cache `ffprobe` results by file size and modification time.
+    - [ ] Define per-device history behavior and filter history by device where appropriate.
+    - [ ] Add TLS termination or document the supported reverse-proxy/VPN deployment path.
+    - [ ] Wire `remote_access_enabled`, cache retention, preferred video/audio codecs, and `read_only`.
+    - [ ] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
