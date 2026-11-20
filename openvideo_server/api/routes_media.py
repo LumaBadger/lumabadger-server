@@ -171,6 +171,39 @@ def create_media_router(
         del size
         return await _thumbnail_for(media_id)
 
+    def _download_for(media_id: str) -> FileResponse:
+        try:
+            media_path = browser.get_media_path(media_id)
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Media path is outside the configured source",
+            ) from exc
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        try:
+            media_path.stat()
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        media_type = (
+            mimetypes.guess_type(media_path.name)[0] or "application/octet-stream"
+        )
+        return FileResponse(
+            media_path,
+            media_type=media_type,
+            filename=media_path.name,
+        )
+
+    @router.get("/api/v1/media/{media_id}/download")
+    async def download_media(media_id: str) -> FileResponse:
+        return _download_for(media_id)
+
+    @router.get("/api/v1/download/{media_id}", include_in_schema=False)
+    async def download_media_legacy(media_id: str) -> FileResponse:
+        return _download_for(media_id)
+
     @router.get("/api/v1/media/{media_id}/stream")
     def stream_media(media_id: str, request: Request) -> StreamingResponse:
         try:

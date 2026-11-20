@@ -217,7 +217,8 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
 | `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
 | `GET` | `/api/v1/history` | List recently played media and resume timestamps |
-| `GET` | `/api/v1/download/{media_id}` | Download file (original or compatible MP4 export) |
+| `GET` | `/api/v1/media/{media_id}/download` | Download the original media file |
+| `GET` | `/api/v1/download/{media_id}` | Legacy download alias |
 
 Media, browsing, thumbnail, streaming, subtitle, playback, and history routes
 require `Authorization: Bearer <token>` when `network.require_pairing` is

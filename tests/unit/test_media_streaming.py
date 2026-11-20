@@ -119,6 +119,58 @@ async def test_stream_rejects_unsatisfiable_range_and_requires_pairing(
     assert protected.status_code == 401
 
 
+@pytest.mark.asyncio
+async def test_download_route_serves_original_file(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        _config(source_path, require_pairing=False),
+        database_path=tmp_path / "database.db",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async with _client_for(app) as client:
+        primary = await client.get(f"/api/v1/media/{media_id}/download")
+        legacy = await client.get(f"/api/v1/download/{media_id}")
+
+    for response in (primary, legacy):
+        assert response.status_code == 200
+        assert response.content == b"video"
+        assert response.headers["content-type"] == "video/mp4"
+        assert response.headers["content-disposition"] == (
+            'attachment; filename="clip.mp4"'
+        )
+
+
+@pytest.mark.asyncio
+async def test_download_route_rejects_unknown_media_and_requires_pairing(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    public_app = create_app(
+        _config(source_path, require_pairing=False),
+        database_path=tmp_path / "public.db",
+    )
+
+    async with _client_for(public_app) as client:
+        unknown = await client.get("/api/v1/media/unknown/download")
+    assert unknown.status_code == 404
+
+    protected_app = create_app(
+        _config(source_path, require_pairing=True),
+        database_path=tmp_path / "protected.db",
+    )
+    protected_media_id = (
+        protected_app.state.browser.browse_source("films").entries[0].id
+    )
+    async with _client_for(protected_app) as client:
+        protected = await client.get(f"/api/v1/media/{protected_media_id}/download")
+    assert protected.status_code == 401
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
