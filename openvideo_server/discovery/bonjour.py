@@ -10,7 +10,7 @@ from typing import Any
 from openvideo_server import __version__
 
 SERVICE_TYPE = "_openvideo._tcp.local."
-DEFAULT_SERVICE_NAME = "OpenVideo Server"
+DEFAULT_SERVICE_NAME = "OpenVideo-Server"
 LOGGER = logging.getLogger(__name__)
 
 

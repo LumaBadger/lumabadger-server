@@ -80,7 +80,7 @@ def test_normalize_service_name_replaces_whitespace_with_hyphens() -> None:
     assert normalize_service_name("Living Room Mac") == "Living-Room-Mac"
     assert normalize_service_name("  Living   Room  ") == "Living-Room"
     assert normalize_service_name("OpenVideo") == "OpenVideo"
-    assert normalize_service_name("   ") == "OpenVideo Server"
+    assert normalize_service_name("   ") == "OpenVideo-Server"
 
 
 def test_advertiser_exposes_service_name_and_txt_records() -> None:
