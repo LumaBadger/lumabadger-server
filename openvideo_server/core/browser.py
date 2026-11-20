@@ -114,6 +114,34 @@ class Browser:
         directory_id = self._identifier(source.id, PurePosixPath())
         return self.browse_directory(directory_id)
 
+    def browse_source_path(
+        self,
+        source_id: str,
+        relative_path: str,
+    ) -> DirectoryListing:
+        """List a source-relative directory addressed by a logical client path."""
+        source = self._sources.get(source_id)
+        if source is None:
+            raise SourceUnavailableError("Configured source is unavailable")
+
+        relative = PurePosixPath(relative_path)
+        if relative.is_absolute() or ".." in relative.parts or "\x00" in relative_path:
+            raise PathOutsideSourceError("Requested path is outside configured source")
+
+        directory_path = resolve_source_path(source.root, relative)
+        try:
+            if not directory_path.is_dir():
+                raise SourceUnavailableError("Directory is unavailable")
+        except OSError as exc:
+            raise SourceUnavailableError("Directory is unavailable") from exc
+
+        directory_id = self._register_identifier(
+            source.id,
+            relative,
+            is_directory=True,
+        )
+        return self.browse_directory(directory_id)
+
     def browse_directory(self, directory_id: str) -> DirectoryListing:
         """List one previously returned directory identifier."""
         source_id, relative_path, is_directory = self._resolve_identifier(directory_id)

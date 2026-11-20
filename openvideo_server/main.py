@@ -56,6 +56,7 @@ def create_app(
                 port=config.server.port,
                 requires_auth=config.network.require_pairing,
                 version=__version__,
+                state_path=_discovery_state_path(resolved_database_path),
             )
             try:
                 await advertiser.start()
@@ -119,3 +120,10 @@ def create_app(
         )
     )
     return app
+
+
+def _discovery_state_path(database_path: str | Path) -> Path | None:
+    raw_path = str(database_path)
+    if raw_path == ":memory:" or raw_path.startswith("file:"):
+        return None
+    return Path(raw_path).expanduser().parent / "bonjour_service_name"

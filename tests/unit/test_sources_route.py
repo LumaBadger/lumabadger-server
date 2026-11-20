@@ -149,6 +149,132 @@ async def test_browse_directory_rejects_unknown_identifier(tmp_path: Path) -> No
     assert str(tmp_path) not in response.text
 
 
+@pytest.mark.asyncio
+async def test_browse_path_lists_sources_at_root(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/browse", params={"path": "/"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "path": "/",
+        "parent_path": None,
+        "items": [
+            {
+                "id": "films",
+                "name": "Films",
+                "path": "/films",
+                "kind": "folder",
+                "size_bytes": None,
+                "modified_at": None,
+            }
+        ],
+    }
+    assert str(source_path) not in response.text
+
+
+@pytest.mark.asyncio
+async def test_browse_path_lists_source_contents_and_supports_navigation(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    collection_path = source_path / "collection"
+    collection_path.mkdir(parents=True)
+    (source_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        source_response = await client.get(
+            "/api/v1/browse",
+            params={"path": "/films"},
+        )
+        nested_response = await client.get(
+            "/api/v1/browse",
+            params={"path": "/films/collection"},
+        )
+
+    assert source_response.status_code == 200
+    source_body = source_response.json()
+    assert source_body["path"] == "/films"
+    assert source_body["parent_path"] == "/"
+    assert [item["name"] for item in source_body["items"]] == ["clip.mp4", "collection"]
+    assert source_body["items"][0]["kind"] == "video"
+    assert source_body["items"][0]["path"] == "/films/clip.mp4"
+    assert source_body["items"][1]["kind"] == "folder"
+    assert source_body["items"][1]["path"] == "/films/collection"
+    assert all(len(item["id"]) == 64 for item in source_body["items"])
+    assert str(source_path) not in source_response.text
+
+    assert nested_response.status_code == 200
+    nested_body = nested_response.json()
+    assert nested_body["path"] == "/films/collection"
+    assert nested_body["parent_path"] == "/films"
+    assert nested_body["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_browse_path_rejects_unknown_source_and_traversal(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        unknown_response = await client.get(
+            "/api/v1/browse",
+            params={"path": "/missing"},
+        )
+        traversal_response = await client.get(
+            "/api/v1/browse",
+            params={"path": "/films/../outside"},
+        )
+
+    assert unknown_response.status_code == 404
+    assert traversal_response.status_code == 403
+    assert str(tmp_path) not in unknown_response.text
+    assert str(tmp_path) not in traversal_response.text
+
+
+@pytest.mark.asyncio
+async def test_browse_path_requires_pairing_when_configured(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=True),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/browse", params={"path": "/"})
+
+    assert response.status_code == 401
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):

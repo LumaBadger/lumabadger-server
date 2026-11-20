@@ -1,17 +1,38 @@
 """HTTP routes for configured media sources."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 
 from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
     Browser,
     DirectoryListing,
     DirectoryReadError,
+    EntryKind,
     InvalidIdentifierError,
     PathOutsideSourceError,
     SourceSummary,
     SourceUnavailableError,
 )
+
+
+class BrowseItem(BaseModel):
+    id: str
+    name: str
+    path: str
+    kind: Literal["folder", "video", "audio", "other"]
+    size_bytes: int | None = None
+    modified_at: datetime | None = None
+
+
+class BrowseListing(BaseModel):
+    path: str
+    parent_path: str | None
+    items: list[BrowseItem]
 
 
 def create_sources_router(
@@ -41,6 +62,23 @@ def create_sources_router(
                 detail="Could not read configured source",
             ) from exc
 
+    @router.get("/api/v1/browse", response_model=BrowseListing)
+    def browse_path(path: str = Query(default="/")) -> BrowseListing:
+        try:
+            return _browse_path(browser, path)
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Directory not found") from exc
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Requested path is outside configured source",
+            ) from exc
+        except DirectoryReadError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Could not read configured directory",
+            ) from exc
+
     @router.get("/api/v1/browse/{directory_id}", response_model=DirectoryListing)
     def browse_directory(directory_id: str) -> DirectoryListing:
         try:
@@ -56,3 +94,91 @@ def create_sources_router(
             ) from exc
 
     return router
+
+
+def _browse_path(browser: Browser, path: str) -> BrowseListing:
+    normalized = _normalize_path(path)
+    sources = browser.list_sources()
+
+    if normalized == "/":
+        return BrowseListing(
+            path="/",
+            parent_path=None,
+            items=[
+                BrowseItem(
+                    id=source.id,
+                    name=source.name,
+                    path=f"/{source.id}",
+                    kind="folder",
+                )
+                for source in sources
+            ],
+        )
+
+    source, relative_path = _source_for_path(normalized, sources)
+    listing = browser.browse_source_path(source.id, relative_path)
+    return BrowseListing(
+        path=normalized,
+        parent_path=_parent_path(normalized),
+        items=[
+            BrowseItem(
+                id=entry.id,
+                name=entry.name,
+                path=_join_path(normalized, entry.name),
+                kind=_app_kind(entry.kind),
+                size_bytes=entry.size_bytes,
+                modified_at=datetime.fromtimestamp(entry.modified_at, tz=UTC),
+            )
+            for entry in listing.entries
+        ],
+    )
+
+
+def _normalize_path(path: str) -> str:
+    candidate = path
+    if not candidate:
+        return "/"
+    if not candidate.startswith("/"):
+        candidate = f"/{candidate}"
+    if "\x00" in candidate:
+        raise PathOutsideSourceError("Requested path is outside configured source")
+
+    pure_path = PurePosixPath(candidate)
+    if ".." in pure_path.parts:
+        raise PathOutsideSourceError("Requested path is outside configured source")
+
+    parts = [part for part in pure_path.parts if part not in ("/", "", ".")]
+    return f"/{'/'.join(parts)}" if parts else "/"
+
+
+def _source_for_path(
+    path: str, sources: list[SourceSummary]
+) -> tuple[SourceSummary, str]:
+    for source in sorted(sources, key=lambda item: len(item.id), reverse=True):
+        prefix = f"/{source.id}"
+        if path == prefix or path.startswith(f"{prefix}/"):
+            return source, path[len(prefix) :].lstrip("/")
+    raise InvalidIdentifierError("Unknown source")
+
+
+def _parent_path(path: str) -> str | None:
+    if path == "/":
+        return None
+    parent = str(PurePosixPath(path).parent)
+    return "/" if parent == "." else parent
+
+
+def _join_path(directory_path: str, name: str) -> str:
+    if directory_path == "/":
+        return f"/{name}"
+    return f"{directory_path.rstrip('/')}/{name}"
+
+
+def _app_kind(kind: EntryKind) -> Literal["folder", "video", "audio", "other"]:
+    if kind is EntryKind.DIRECTORY:
+        return "folder"
+    if kind is EntryKind.VIDEO:
+        return "video"
+    if kind is EntryKind.AUDIO:
+        return "audio"
+    return "other"

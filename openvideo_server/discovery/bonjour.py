@@ -4,6 +4,7 @@ import importlib
 import logging
 import socket
 import uuid
+from pathlib import Path
 from typing import Any
 
 from openvideo_server import __version__
@@ -43,12 +44,14 @@ class BonjourAdvertiser:
         requires_auth: bool,
         version: str = __version__,
         server_id: str | None = None,
+        state_path: str | Path | None = None,
     ) -> None:
         self._name = name
         self._port = port
         self._requires_auth = requires_auth
         self._version = version
         self._server_id = server_id_for(name) if server_id is None else server_id
+        self._state_path = None if state_path is None else Path(state_path)
         self._zeroconf: Any | None = None
         self._service_info: Any | None = None
 
@@ -79,6 +82,20 @@ class BonjourAdvertiser:
             return
 
         self._zeroconf = zeroconf_asyncio.AsyncZeroconf()
+        previous_name = self._read_previous_name()
+        if previous_name is not None and previous_name != self._name:
+            previous_info = zeroconf_asyncio.AsyncServiceInfo(
+                SERVICE_TYPE,
+                f"{previous_name}.{SERVICE_TYPE}",
+            )
+            try:
+                await self._zeroconf.async_unregister_service(previous_info)
+            except Exception:
+                LOGGER.warning(
+                    "Could not remove previous Bonjour advertisement %s",
+                    previous_name,
+                    exc_info=True,
+                )
         self._service_info = zeroconf_asyncio.AsyncServiceInfo(
             SERVICE_TYPE,
             self.service_name(),
@@ -86,7 +103,29 @@ class BonjourAdvertiser:
             properties=self.txt_records(),
         )
         await self._zeroconf.async_register_service(self._service_info)
+        self._write_current_name()
         LOGGER.info("Advertising %s on %s", self.service_name(), SERVICE_TYPE)
+
+    def _read_previous_name(self) -> str | None:
+        if self._state_path is None:
+            return None
+        try:
+            previous_name = self._state_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        return previous_name or None
+
+    def _write_current_name(self) -> None:
+        if self._state_path is None:
+            return
+        try:
+            self._state_path.parent.mkdir(parents=True, exist_ok=True)
+            self._state_path.write_text(self._name, encoding="utf-8")
+        except OSError:
+            LOGGER.warning(
+                "Could not persist Bonjour advertisement name",
+                exc_info=True,
+            )
 
     async def stop(self) -> None:
         """Unregister the service and close the underlying responder."""

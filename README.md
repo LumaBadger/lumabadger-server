@@ -204,6 +204,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `DELETE` | `/api/v1/auth/devices/{device_id}` | Revoke a paired device (requires bearer token) |
 | `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`) |
 | `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
+| `GET` | `/api/v1/browse?path={path}` | Browse a logical client path (`/` lists configured sources) |
 | `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
 | `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
 | `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached thumbnail preview |

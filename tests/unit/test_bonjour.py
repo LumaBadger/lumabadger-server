@@ -1,5 +1,6 @@
 """Tests for Bonjour service advertisement helpers."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID
@@ -91,6 +92,71 @@ def test_advertiser_exposes_service_name_and_txt_records() -> None:
         "requires_auth": "false",
     }
     assert advertiser.is_running is False
+
+
+@pytest.mark.asyncio
+async def test_start_removes_previous_advertisement_after_rename(
+    tmp_path: Path,
+) -> None:
+    state_path = tmp_path / "bonjour_service_name"
+    state_path.write_text("Old Name", encoding="utf-8")
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FakeZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="New Name",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+        state_path=state_path,
+    )
+
+    with patch("importlib.import_module", return_value=fake_module):
+        await advertiser.start()
+
+    responder = FakeZeroconf.instances[0]
+    assert [info.name for info in responder.unregistered] == [
+        f"Old Name.{SERVICE_TYPE}"
+    ]
+    assert [info.name for info in responder.registered] == [f"New Name.{SERVICE_TYPE}"]
+    assert state_path.read_text(encoding="utf-8") == "New Name"
+
+    await advertiser.stop()
+
+
+@pytest.mark.asyncio
+async def test_start_does_not_remove_current_advertisement_when_unchanged(
+    tmp_path: Path,
+) -> None:
+    state_path = tmp_path / "bonjour_service_name"
+    state_path.write_text("Living Room", encoding="utf-8")
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FakeZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+        state_path=state_path,
+    )
+
+    with patch("importlib.import_module", return_value=fake_module):
+        await advertiser.start()
+
+    responder = FakeZeroconf.instances[0]
+    assert responder.unregistered == []
+    assert [info.name for info in responder.registered] == [
+        f"Living Room.{SERVICE_TYPE}"
+    ]
+
+    await advertiser.stop()
 
 
 @pytest.mark.asyncio
