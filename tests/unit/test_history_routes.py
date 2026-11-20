@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -10,7 +11,8 @@ from fastapi import FastAPI
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
-from openvideo_server.storage.db import connect_database
+from openvideo_server.storage.db import connect_database, initialize_database
+from openvideo_server.storage.repository import upsert_playback_progress
 
 
 @pytest.mark.asyncio
@@ -117,6 +119,111 @@ async def test_progress_update_obeys_pairing_gate(tmp_path: Path) -> None:
             f"/api/v1/history/{media_id}",
             json={"position_seconds": 50, "duration_seconds": 100},
         )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_history_listing_returns_known_media_newest_first(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    (source_path / "song.mp3").write_bytes(b"audio")
+    database_path = tmp_path / "database.db"
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=database_path,
+    )
+    entries = {
+        entry.name: entry.id
+        for entry in app.state.browser.browse_source("films").entries
+    }
+    clip_id = entries["clip.mp4"]
+    song_id = entries["song.mp3"]
+
+    await initialize_database(database_path)
+    async with connect_database(database_path) as database:
+        await upsert_playback_progress(
+            database,
+            clip_id,
+            15.0,
+            120.0,
+            False,
+            1_700_000_000,
+        )
+        await upsert_playback_progress(
+            database,
+            song_id,
+            30.0,
+            240.0,
+            False,
+            1_700_000_100,
+        )
+        await upsert_playback_progress(
+            database,
+            "unknown-media",
+            1.0,
+            10.0,
+            False,
+            1_700_000_200,
+        )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/history")
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert [item["media_id"] for item in items] == [song_id, clip_id]
+    assert items[0]["name"] == "song.mp3"
+    assert items[0]["kind"] == "audio"
+    assert items[0]["position_seconds"] == 30.0
+    assert items[0]["duration_seconds"] == 240.0
+    assert datetime.fromisoformat(items[0]["updated_at"]) == datetime.fromtimestamp(
+        1_700_000_100,
+        tz=UTC,
+    )
+    assert items[1]["name"] == "clip.mp4"
+    assert items[1]["kind"] == "video"
+
+
+@pytest.mark.asyncio
+async def test_history_listing_returns_empty_items(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/history")
+
+    assert response.status_code == 200
+    assert response.json() == {"items": []}
+
+
+@pytest.mark.asyncio
+async def test_history_listing_obeys_pairing_gate(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=True),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        response = await client.get("/api/v1/history")
 
     assert response.status_code == 401
 

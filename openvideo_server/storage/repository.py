@@ -16,6 +16,17 @@ class PairedDevice:
     last_seen_at: int
 
 
+@dataclass(frozen=True)
+class PlaybackHistoryEntry:
+    """One media item's most recent playback progress."""
+
+    media_id: str
+    position_seconds: float
+    duration_seconds: float
+    completed: bool
+    updated_at: int
+
+
 async def upsert_playback_progress(
     database: aiosqlite.Connection,
     media_id: str,
@@ -55,6 +66,30 @@ async def upsert_playback_progress(
     ):
         pass
     await database.commit()
+
+
+async def list_playback_history(
+    database: aiosqlite.Connection,
+) -> list[PlaybackHistoryEntry]:
+    """List all playback progress records, most recently updated first."""
+    async with database.execute(
+        """
+        SELECT media_id, position_seconds, duration_seconds, completed, updated_at
+        FROM playback_history
+        ORDER BY updated_at DESC, media_id ASC
+        """
+    ) as cursor:
+        rows = await cursor.fetchall()
+    return [
+        PlaybackHistoryEntry(
+            media_id=row[0],
+            position_seconds=row[1],
+            duration_seconds=row[2],
+            completed=bool(row[3]),
+            updated_at=row[4],
+        )
+        for row in rows
+    ]
 
 
 async def create_paired_device(

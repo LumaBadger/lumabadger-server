@@ -124,8 +124,7 @@ def create_media_router(
                 detail="Could not inspect media",
             ) from exc
 
-    @router.get("/api/v1/thumbnails/{media_id}.jpg")
-    async def get_thumbnail(media_id: str) -> FileResponse:
+    async def _thumbnail_for(media_id: str) -> FileResponse:
         try:
             media_path = browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:
@@ -159,6 +158,18 @@ def create_media_router(
                 detail="Could not generate thumbnail",
             ) from exc
         return FileResponse(thumbnail_path, media_type="image/jpeg")
+
+    @router.get("/api/v1/thumbnails/{media_id}.jpg")
+    async def get_thumbnail(media_id: str) -> FileResponse:
+        return await _thumbnail_for(media_id)
+
+    @router.get("/api/v1/thumbnails/{media_id}", include_in_schema=False)
+    async def get_thumbnail_legacy(
+        media_id: str,
+        size: int | None = None,
+    ) -> FileResponse:
+        del size
+        return await _thumbnail_for(media_id)
 
     @router.get("/api/v1/media/{media_id}/stream")
     def stream_media(media_id: str, request: Request) -> StreamingResponse:

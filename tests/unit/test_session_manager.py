@@ -41,6 +41,29 @@ class _FakeProcess:
         return self.returncode
 
 
+class _RunningProcess(_FakeProcess):
+    def __init__(self) -> None:
+        super().__init__(returncode=None)
+        self._stopped = asyncio.Event()
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        await self._stopped.wait()
+        return b"", b""
+
+    def terminate(self) -> None:
+        self.returncode = -15
+        self._stopped.set()
+
+    def kill(self) -> None:
+        self.returncode = -9
+        self._stopped.set()
+
+    async def wait(self) -> int:
+        await self._stopped.wait()
+        assert self.returncode is not None
+        return self.returncode
+
+
 @pytest.mark.asyncio
 async def test_hls_session_uses_videotoolbox_and_cleans_output(
     tmp_path: Path,
@@ -83,7 +106,12 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
             transcode_arguments[transcode_arguments.index("-c:v") + 1]
             == "h264_videotoolbox"
         )
-        assert "-hls_playlist_type" in transcode_arguments
+        playlist_type_index = transcode_arguments.index("-hls_playlist_type")
+        assert transcode_arguments[playlist_type_index + 1] == "event"
+        list_size_index = transcode_arguments.index("-hls_list_size")
+        assert transcode_arguments[list_size_index + 1] == "0"
+        keyframe_index = transcode_arguments.index("-force_key_frames")
+        assert transcode_arguments[keyframe_index + 1] == "expr:gte(t,n_forced*4)"
 
         await manager.close_session(session.id)
 
@@ -147,6 +175,69 @@ async def test_hls_session_reports_not_ready_and_invalid_segment(
             manager.get_playlist(session.id)
         with pytest.raises(SessionNotFoundError):
             manager.get_segment_path(session.id, "../secret.ts")
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_session_falls_back_when_hardware_encoder_fails(
+    tmp_path: Path,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"h264_videotoolbox libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        if "h264_videotoolbox" in args:
+            return _FakeProcess(
+                stderr=b"cannot create compression session",
+                returncode=1,
+            )
+        (session_directory / "master.m3u8").write_text(
+            "#EXTM3U\n",
+            encoding="utf-8",
+        )
+        return _FakeProcess()
+
+    manager = HlsSessionManager(PlaybackConfig(), tmp_path / "transcode")
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        assert session.video_encoder == "libx264"
+        assert manager.get_playlist(session.id).startswith("#EXTM3U")
+        assert "h264_videotoolbox" in commands[1]
+        assert "libx264" in commands[2]
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_session_wait_for_playlist_times_out(tmp_path: Path) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        return _RunningProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        with pytest.raises(SessionNotReadyError):
+            await manager.wait_for_playlist(session.id, timeout_seconds=0.01)
         await manager.close_all()
 
 

@@ -60,6 +60,69 @@ async def test_thumbnail_route_returns_cached_jpeg_and_uses_configured_dimension
 
 
 @pytest.mark.asyncio
+async def test_thumbnail_route_accepts_size_query_without_extension(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        thumbnail_cache_directory=tmp_path / "thumbnails",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        Path(args[-1]).write_bytes(b"\xff\xd8jpeg")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            response = await client.get(
+                f"/api/v1/thumbnails/{media_id}",
+                params={"size": 480},
+            )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content == b"\xff\xd8jpeg"
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_route_without_extension_rejects_unknown_media(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        thumbnail_cache_directory=tmp_path / "thumbnails",
+    )
+    create_process = AsyncMock()
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.get(
+                "/api/v1/thumbnails/unknown",
+                params={"size": 480},
+            )
+
+    assert response.status_code == 404
+    create_process.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_thumbnail_route_requires_pairing(tmp_path: Path) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()

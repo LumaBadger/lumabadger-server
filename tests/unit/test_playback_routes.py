@@ -1,5 +1,6 @@
 """Tests for HLS playback HTTP routes."""
 
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,7 +15,7 @@ from openvideo_server.main import create_app
 
 
 class _FakeProcess:
-    def __init__(self, stdout: bytes = b"", returncode: int = 0) -> None:
+    def __init__(self, stdout: bytes = b"", returncode: int | None = 0) -> None:
         self._stdout = stdout
         self.returncode = returncode
 
@@ -30,6 +31,29 @@ class _FakeProcess:
     async def wait(self) -> int:
         if self.returncode is None:
             self.returncode = -15
+        return self.returncode
+
+
+class _RunningProcess(_FakeProcess):
+    def __init__(self) -> None:
+        super().__init__(returncode=None)
+        self._stopped = asyncio.Event()
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        await self._stopped.wait()
+        return b"", b""
+
+    def terminate(self) -> None:
+        self.returncode = -15
+        self._stopped.set()
+
+    def kill(self) -> None:
+        self.returncode = -9
+        self._stopped.set()
+
+    async def wait(self) -> int:
+        await self._stopped.wait()
+        assert self.returncode is not None
         return self.returncode
 
 
@@ -113,6 +137,61 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
     assert segment.content == b"segment-data"
     assert deleted.status_code == 204
     assert not (tmp_path / "transcode" / session["session_id"]).exists()
+
+
+@pytest.mark.asyncio
+async def test_playlist_request_waits_for_initial_transcode_output(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if args[0] == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+
+        def write_playlist() -> None:
+            (session_directory / "master.m3u8").write_text(
+                "#EXTM3U\n",
+                encoding="utf-8",
+            )
+
+        asyncio.get_running_loop().call_later(0.1, write_playlist)
+        return _RunningProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            created = await client.post(
+                "/api/v1/playback/session",
+                json={"media_id": media_id},
+            )
+            assert created.status_code == 201
+            session = created.json()
+            playlist = await client.get(session["playlist_url"])
+            await client.delete(f"/api/v1/playback/{session['session_id']}")
+
+    assert playlist.status_code == 200
+    assert playlist.text.startswith("#EXTM3U")
 
 
 @pytest.mark.asyncio

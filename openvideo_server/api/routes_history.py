@@ -1,8 +1,9 @@
 """HTTP routes for playback progress."""
 
 import time
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -10,12 +11,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from openvideo_server.api.dependencies import AuthContext, AuthDependency
 from openvideo_server.core.browser import (
     Browser,
+    BrowserError,
+    EntryKind,
     InvalidIdentifierError,
     PathOutsideSourceError,
     SourceUnavailableError,
 )
 from openvideo_server.storage.db import connect_database
-from openvideo_server.storage.repository import upsert_playback_progress
+from openvideo_server.storage.repository import (
+    list_playback_history,
+    upsert_playback_progress,
+)
 
 
 class PlaybackProgressUpdate(BaseModel):
@@ -37,6 +43,19 @@ class PlaybackProgressResponse(BaseModel):
     duration_seconds: float
     completed: bool
     updated_at: int
+
+
+class HistoryItem(BaseModel):
+    media_id: str
+    name: str
+    kind: Literal["video", "audio", "other"]
+    position_seconds: float
+    duration_seconds: float
+    updated_at: datetime
+
+
+class HistoryListing(BaseModel):
+    items: list[HistoryItem]
 
 
 def create_history_router(
@@ -87,4 +106,37 @@ def create_history_router(
             updated_at=updated_at,
         )
 
+    @router.get("/api/v1/history", response_model=HistoryListing)
+    async def list_history(
+        _device: Annotated[AuthContext | None, Depends(auth_dependency)],
+    ) -> HistoryListing:
+        async with connect_database(database_path) as database:
+            rows = await list_playback_history(database)
+
+        items: list[HistoryItem] = []
+        for row in rows:
+            try:
+                name, kind = browser.get_media_name_and_kind(row.media_id)
+            except BrowserError:
+                continue
+            items.append(
+                HistoryItem(
+                    media_id=row.media_id,
+                    name=name,
+                    kind=_history_kind(kind),
+                    position_seconds=row.position_seconds,
+                    duration_seconds=row.duration_seconds,
+                    updated_at=datetime.fromtimestamp(row.updated_at, tz=UTC),
+                )
+            )
+        return HistoryListing(items=items)
+
     return router
+
+
+def _history_kind(kind: EntryKind) -> Literal["video", "audio", "other"]:
+    if kind is EntryKind.VIDEO:
+        return "video"
+    if kind is EntryKind.AUDIO:
+        return "audio"
+    return "other"

@@ -12,6 +12,8 @@ from openvideo_server.config import PlaybackConfig
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
+PLAYLIST_WAIT_TIMEOUT_SECONDS = 10.0
+HARDWARE_STARTUP_WAIT_SECONDS = 3.0
 _SEGMENT_NAME_PATTERN = re.compile(r"segment_\d{5,}\.ts")
 
 
@@ -66,6 +68,23 @@ class HlsSessionManager:
     async def start_session(self, media_path: str | Path) -> HlsSession:
         """Start transcoding one media file into a unique HLS session directory."""
         video_encoder = await self._select_video_encoder()
+        session = await self._start_with_encoder(media_path, video_encoder)
+        if video_encoder == "h264_videotoolbox" and not await self._wait_for_startup(
+            session
+        ):
+            logger.warning(
+                "h264_videotoolbox failed to start session %s; retrying with libx264",
+                session.id,
+            )
+            await self.close_session(session.id)
+            session = await self._start_with_encoder(media_path, "libx264")
+        return session
+
+    async def _start_with_encoder(
+        self,
+        media_path: str | Path,
+        video_encoder: str,
+    ) -> HlsSession:
         await self._slots.acquire()
 
         session_id = uuid.uuid4().hex
@@ -98,6 +117,56 @@ class HlsSessionManager:
         self._sessions[session_id] = session
         session.monitor_task = asyncio.create_task(self._monitor_session(session))
         return session
+
+    async def _wait_for_startup(
+        self,
+        session: HlsSession,
+        timeout_seconds: float = HARDWARE_STARTUP_WAIT_SECONDS,
+    ) -> bool:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+        while True:
+            if session.error is not None:
+                return False
+            try:
+                if session.playlist_path.stat().st_size > 0:
+                    return True
+            except FileNotFoundError:
+                pass
+            except OSError:
+                return False
+            if session.finished:
+                return False
+            if loop.time() >= deadline:
+                return True
+            await asyncio.sleep(0.05)
+
+    async def wait_for_playlist(
+        self,
+        session_id: str,
+        timeout_seconds: float = PLAYLIST_WAIT_TIMEOUT_SECONDS,
+    ) -> None:
+        """Wait until FFmpeg has written a non-empty HLS playlist."""
+        session = self._get_session(session_id)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+        while True:
+            if session.error is not None:
+                raise TranscodeError("HLS transcoding failed")
+            try:
+                if session.playlist_path.stat().st_size > 0:
+                    return
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                raise TranscodeError("Could not read HLS playlist") from exc
+
+            if session.finished:
+                raise SessionNotFoundError("HLS playlist is unavailable")
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise SessionNotReadyError("HLS playlist is not ready")
+            await asyncio.sleep(min(0.05, remaining))
 
     def get_playlist(self, session_id: str) -> str:
         """Read a ready playlist without exposing the session directory."""
@@ -220,7 +289,7 @@ class HlsSessionManager:
 
 def _transcode_arguments(media_path: Path, video_encoder: str) -> tuple[str, ...]:
     video_arguments = (
-        ("-c:v", "h264_videotoolbox", "-b:v", "4M")
+        ("-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "4M")
         if video_encoder == "h264_videotoolbox"
         else ("-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency")
     )
@@ -248,8 +317,12 @@ def _transcode_arguments(media_path: Path, video_encoder: str) -> tuple[str, ...
         "hls",
         "-hls_time",
         "4",
+        "-force_key_frames",
+        "expr:gte(t,n_forced*4)",
         "-hls_playlist_type",
-        "vod",
+        "event",
+        "-hls_list_size",
+        "0",
         "-hls_flags",
         "independent_segments",
         "-hls_segment_filename",

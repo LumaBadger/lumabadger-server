@@ -152,8 +152,9 @@ def create_playback_router(
         "/api/v1/playback/{session_id}/master.m3u8",
         response_class=Response,
     )
-    def get_playlist(session_id: str) -> Response:
+    async def get_playlist(session_id: str) -> Response:
         try:
+            await session_manager.wait_for_playlist(session_id)
             playlist = session_manager.get_playlist(session_id)
         except SessionNotReadyError as exc:
             raise HTTPException(

@@ -208,6 +208,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
 | `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
 | `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached thumbnail preview |
+| `GET` | `/api/v1/thumbnails/{media_id}?size={px}` | Legacy thumbnail alias for older clients |
 | `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
 | `POST` | `/api/v1/playback/session` | Select Direct Play when client capabilities match the media; otherwise create an HLS session |
 | `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS adaptive master playlist for transcoded streams |

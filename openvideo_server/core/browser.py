@@ -179,6 +179,11 @@ class Browser:
             raise SourceUnavailableError("Media file is unavailable") from exc
         return media_path
 
+    def get_media_name_and_kind(self, media_id: str) -> tuple[str, EntryKind]:
+        """Return a media file's display name and kind."""
+        media_path = self.get_media_path(media_id)
+        return media_path.name, _file_kind(media_path.name)
+
     def _read_entries(
         self,
         source: _Source,
