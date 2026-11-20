@@ -190,7 +190,17 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
         server_id="server-1",
     )
 
-    with patch("importlib.import_module", return_value=fake_module) as importer:
+    with (
+        patch(
+            "openvideo_server.discovery.bonjour.local_hostname",
+            return_value="test-host.local.",
+        ),
+        patch(
+            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            return_value=["192.0.2.10"],
+        ),
+        patch("importlib.import_module", return_value=fake_module) as importer,
+    ):
         await advertiser.start()
 
     importer.assert_called_once_with("zeroconf.asyncio")
@@ -201,6 +211,8 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
     assert service_info.service_type == SERVICE_TYPE
     assert service_info.name == f"Living Room.{SERVICE_TYPE}"
     assert service_info.kwargs["port"] == 8080
+    assert service_info.kwargs["server"] == "test-host.local."
+    assert service_info.kwargs["addresses"] == ["192.0.2.10"]
     assert service_info.kwargs["properties"] == {
         "server_id": "server-1",
         "version": "0.1.0",

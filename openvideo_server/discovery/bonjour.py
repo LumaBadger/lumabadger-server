@@ -19,6 +19,32 @@ def server_id_for(server_name: str, hostname: str | None = None) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"openvideo:{server_name}:{host}"))
 
 
+def local_hostname() -> str:
+    """Return the fully qualified mDNS hostname for this machine."""
+    hostname = socket.gethostname()
+    if "." not in hostname:
+        hostname = f"{hostname}.local"
+    if not hostname.endswith("."):
+        hostname += "."
+    return hostname
+
+
+def local_ipv4_addresses() -> list[str]:
+    """Return non-loopback IPv4 addresses for this machine."""
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+    except OSError:
+        return []
+    addresses: list[str] = []
+    for info in infos:
+        address = info[4][0]
+        if address == "0.0.0.0" or address.startswith(("127.", "169.254.")):
+            continue
+        if address not in addresses:
+            addresses.append(address)
+    return addresses
+
+
 def build_txt_records(
     *,
     server_id: str,
@@ -96,11 +122,18 @@ class BonjourAdvertiser:
                     previous_name,
                     exc_info=True,
                 )
+        service_info_kwargs: dict[str, Any] = {
+            "port": self._port,
+            "properties": self.txt_records(),
+            "server": local_hostname(),
+        }
+        addresses = local_ipv4_addresses()
+        if addresses:
+            service_info_kwargs["addresses"] = addresses
         self._service_info = zeroconf_asyncio.AsyncServiceInfo(
             SERVICE_TYPE,
             self.service_name(),
-            port=self._port,
-            properties=self.txt_records(),
+            **service_info_kwargs,
         )
         await self._zeroconf.async_register_service(self._service_info)
         self._write_current_name()
