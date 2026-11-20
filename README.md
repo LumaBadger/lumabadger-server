@@ -277,13 +277,16 @@ played directly returns `415 Unsupported Media Type`.
   - **P0: Correctness**
     - [ ] Return `resume_position_seconds`, `duration_seconds`, and subtitle track metadata from `/api/v1/playback/session`.
     - [ ] Make opaque media IDs resolvable after restart so history entries and existing download, playback, and thumbnail links do not disappear.
+    - [ ] Harden `/api/v1/auth/pin` loopback detection for trusted reverse proxies instead of trusting the TCP peer address.
   - **P1: High-impact gaps**
+    - [ ] Replace raw-extension container matching in direct-play selection with an explicit AVPlayer-compatible container map.
     - [ ] Honor the client `quality` request and expose HLS variants instead of a fixed 4 Mbps rendition.
     - [ ] Add an audio-only transcoding fallback so incompatible audio does not return `415`.
     - [ ] Support HLS start offsets and forward seeking.
     - [ ] Add image classification and image thumbnail generation.
     - [ ] Add idle-session cleanup and return `429` or `503` when transcode slots are exhausted.
     - [ ] Add pairing rate limiting and lockout.
+    - [ ] Add a remux or transcode download option for offline playback of unsupported containers.
   - **P2: Completeness and hardening**
     - [ ] Paginate large directory listings.
     - [ ] Add remuxing for compatible codecs in unsupported containers.
@@ -292,4 +295,7 @@ played directly returns `415 Unsupported Media Type`.
     - [ ] Define per-device history behavior and filter history by device where appropriate.
     - [ ] Add TLS termination or document the supported reverse-proxy/VPN deployment path.
     - [ ] Wire `remote_access_enabled`, cache retention, preferred video/audio codecs, and `read_only`.
+    - [ ] Add a localhost-only PIN page or remove the web-dashboard reference from client documentation.
+    - [ ] Return the stable Bonjour `server_id` from `/api/v1/server/info` for server and token deduplication.
+    - [ ] Throttle `last_seen_at` writes to roughly once per minute per device.
     - [ ] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
