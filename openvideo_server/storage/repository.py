@@ -38,7 +38,10 @@ async def upsert_playback_progress(
 ) -> None:
     """Insert or update the progress record for one media item."""
     history_id = str(
-        uuid.uuid5(uuid.NAMESPACE_URL, f"openvideo:playback-history:{media_id}")
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"openvideo:playback-history:{media_id}:{device_id or 'global'}",
+        )
     )
     async with database.execute(
         """
@@ -70,15 +73,29 @@ async def upsert_playback_progress(
 
 async def list_playback_history(
     database: aiosqlite.Connection,
+    device_id: str | None = None,
+    *,
+    global_only: bool = False,
 ) -> list[PlaybackHistoryEntry]:
-    """List all playback progress records, most recently updated first."""
-    async with database.execute(
-        """
+    """List playback progress records, most recently updated first.
+
+    With no filters every device's records are returned. Passing device_id
+    restricts the listing to that device; global_only restricts it to records
+    written without an authenticated device.
+    """
+    query = """
         SELECT media_id, position_seconds, duration_seconds, completed, updated_at
         FROM playback_history
-        ORDER BY updated_at DESC, media_id ASC
-        """
-    ) as cursor:
+    """
+    parameters: tuple[object, ...] = ()
+    if global_only:
+        query += " WHERE device_id IS NULL"
+    elif device_id is not None:
+        query += " WHERE device_id = ?"
+        parameters = (device_id,)
+    query += " ORDER BY updated_at DESC, media_id ASC"
+
+    async with database.execute(query, parameters) as cursor:
         rows = await cursor.fetchall()
     return [
         PlaybackHistoryEntry(
@@ -90,6 +107,38 @@ async def list_playback_history(
         )
         for row in rows
     ]
+
+
+async def get_playback_progress(
+    database: aiosqlite.Connection,
+    media_id: str,
+    device_id: str | None = None,
+) -> PlaybackHistoryEntry | None:
+    """Return one device's most recent progress for a media identifier."""
+    history_id = str(
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"openvideo:playback-history:{media_id}:{device_id or 'global'}",
+        )
+    )
+    async with database.execute(
+        """
+        SELECT media_id, position_seconds, duration_seconds, completed, updated_at
+        FROM playback_history
+        WHERE id = ?
+        """,
+        (history_id,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return None
+    return PlaybackHistoryEntry(
+        media_id=row[0],
+        position_seconds=row[1],
+        duration_seconds=row[2],
+        completed=bool(row[3]),
+        updated_at=row[4],
+    )
 
 
 async def create_paired_device(

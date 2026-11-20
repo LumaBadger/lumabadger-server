@@ -25,6 +25,7 @@ class AuthContext:
 
 
 AuthDependency = Callable[..., Awaitable[AuthContext | None]]
+LAST_SEEN_UPDATE_INTERVAL_SECONDS = 60
 
 
 def create_auth_dependency(
@@ -51,7 +52,8 @@ def create_auth_dependency(
             device = await get_device_by_token_hash(database, token_hash)
             if device is None:
                 raise _unauthorized()
-            await touch_device_last_seen(database, device.id, now)
+            if now - device.last_seen_at >= LAST_SEEN_UPDATE_INTERVAL_SECONDS:
+                await touch_device_last_seen(database, device.id, now)
         return AuthContext(device_id=device.id, device_name=device.device_name)
 
     return get_current_device

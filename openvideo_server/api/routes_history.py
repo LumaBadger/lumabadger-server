@@ -108,10 +108,13 @@ def create_history_router(
 
     @router.get("/api/v1/history", response_model=HistoryListing)
     async def list_history(
-        _device: Annotated[AuthContext | None, Depends(auth_dependency)],
+        device: Annotated[AuthContext | None, Depends(auth_dependency)],
     ) -> HistoryListing:
         async with connect_database(database_path) as database:
-            rows = await list_playback_history(database)
+            if device is None:
+                rows = await list_playback_history(database, global_only=True)
+            else:
+                rows = await list_playback_history(database, device_id=device.device_id)
 
         items: list[HistoryItem] = []
         for row in rows:

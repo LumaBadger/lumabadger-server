@@ -43,7 +43,7 @@ async def test_list_sources_returns_only_enabled_ids_and_names(tmp_path: Path) -
         response = await client.get("/api/v1/sources")
 
     assert response.status_code == 200
-    assert response.json() == [{"id": "films", "name": "Films"}]
+    assert response.json() == [{"id": "films", "name": "Films", "read_only": True}]
     assert str(enabled_source) not in response.text
 
 
@@ -178,6 +178,10 @@ async def test_browse_path_lists_sources_at_root(tmp_path: Path) -> None:
                 "modified_at": None,
             }
         ],
+        "total": 1,
+        "offset": 0,
+        "limit": 200,
+        "has_more": False,
     }
     assert str(source_path) not in response.text
 

@@ -80,7 +80,7 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
             return _FakeProcess(stdout=b"h264_videotoolbox libx264")
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
-        (session_directory / "master.m3u8").write_text(
+        (session_directory / "stream.m3u8").write_text(
             "#EXTM3U\nsegment_00000.ts\n",
             encoding="utf-8",
         )
@@ -135,7 +135,7 @@ async def test_hls_session_falls_back_to_libx264_when_videotoolbox_is_unavailabl
             return _FakeProcess(stdout=b"libx264")
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
-        (session_directory / "master.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
         return _FakeProcess()
 
     manager = HlsSessionManager(PlaybackConfig(), tmp_path / "transcode")
@@ -172,7 +172,7 @@ async def test_hls_session_reports_not_ready_and_invalid_segment(
     ):
         session = await manager.start_session(tmp_path / "movie.mp4")
         with pytest.raises(SessionNotReadyError):
-            manager.get_playlist(session.id)
+            manager.get_media_playlist(session.id)
         with pytest.raises(SessionNotFoundError):
             manager.get_segment_path(session.id, "../secret.ts")
         await manager.close_all()
@@ -198,7 +198,7 @@ async def test_hls_session_falls_back_when_hardware_encoder_fails(
                 stderr=b"cannot create compression session",
                 returncode=1,
             )
-        (session_directory / "master.m3u8").write_text(
+        (session_directory / "stream.m3u8").write_text(
             "#EXTM3U\n",
             encoding="utf-8",
         )
@@ -253,7 +253,7 @@ async def test_hls_session_does_not_serve_partial_output_after_failure(
             return _FakeProcess(stdout=b"libx264")
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
-        (session_directory / "master.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
         (session_directory / "segment_00000.ts").write_bytes(b"partial")
         return _FakeProcess(stderr=b"transcode failed", returncode=1)
 

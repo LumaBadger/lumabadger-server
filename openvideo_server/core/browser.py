@@ -1,7 +1,9 @@
 """On-demand, sandboxed browsing of configured media sources."""
 
 import hashlib
+import json
 import os
+import threading
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -14,6 +16,23 @@ VIDEO_EXTENSIONS = frozenset(
     {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".ts", ".webm"}
 )
 AUDIO_EXTENSIONS = frozenset({".aac", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".wav"})
+IMAGE_EXTENSIONS = frozenset(
+    {
+        ".avif",
+        ".bmp",
+        ".gif",
+        ".heic",
+        ".jpeg",
+        ".jpg",
+        ".png",
+        ".tif",
+        ".tiff",
+        ".webp",
+    }
+)
+DEFAULT_BROWSE_LIMIT = 200
+MAXIMUM_BROWSE_LIMIT = 1000
+IDENTIFIER_STORE_VERSION = 1
 
 
 class BrowserError(Exception):
@@ -44,6 +63,7 @@ class EntryKind(StrEnum):
     DIRECTORY = "directory"
     VIDEO = "video"
     AUDIO = "audio"
+    IMAGE = "image"
     FILE = "file"
 
 
@@ -59,11 +79,16 @@ class DirectoryListing(BaseModel):
     source_id: str
     directory_id: str
     entries: list[DirectoryEntry]
+    total_entries: int = 0
+    offset: int = 0
+    limit: int | None = None
+    has_more: bool = False
 
 
 class SourceSummary(BaseModel):
     id: str
     name: str
+    read_only: bool = True
 
 
 @dataclass(frozen=True)
@@ -71,14 +96,26 @@ class _Source:
     id: str
     name: str
     root: Path
+    read_only: bool
 
 
 class Browser:
     """Browse configured roots without traversing or indexing entire trees."""
 
-    def __init__(self, sources: list[SourceConfig]) -> None:
+    def __init__(
+        self,
+        sources: list[SourceConfig],
+        identifier_store_path: str | Path | None = None,
+    ) -> None:
         self._sources: dict[str, _Source] = {}
         self._identifiers: dict[str, tuple[str, PurePosixPath, bool]] = {}
+        self._identifier_store_path = (
+            None
+            if identifier_store_path is None
+            else Path(identifier_store_path).expanduser()
+        )
+        self._store_lock = threading.Lock()
+        self._store_dirty = False
 
         source_ids = [source.id for source in sources]
         if len(source_ids) != len(set(source_ids)):
@@ -91,6 +128,7 @@ class Browser:
                 source.id,
                 source.name,
                 source.path.resolve(),
+                source.read_only,
             )
             self._sources[source.id] = configured_source
             self._register_identifier(
@@ -99,25 +137,41 @@ class Browser:
                 is_directory=True,
             )
 
+        self._load_identifier_store()
+        self._persist_identifier_store()
+
     def list_sources(self) -> list[SourceSummary]:
         """Return enabled source identifiers and display names only."""
         return [
-            SourceSummary(id=source.id, name=source.name)
+            SourceSummary(
+                id=source.id,
+                name=source.name,
+                read_only=source.read_only,
+            )
             for source in self._sources.values()
         ]
 
-    def browse_source(self, source_id: str) -> DirectoryListing:
+    def browse_source(
+        self,
+        source_id: str,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> DirectoryListing:
         """List the root of an enabled configured source."""
         source = self._sources.get(source_id)
         if source is None:
             raise SourceUnavailableError("Configured source is unavailable")
         directory_id = self._identifier(source.id, PurePosixPath())
-        return self.browse_directory(directory_id)
+        return self.browse_directory(directory_id, limit=limit, offset=offset)
 
     def browse_source_path(
         self,
         source_id: str,
         relative_path: str,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> DirectoryListing:
         """List a source-relative directory addressed by a logical client path."""
         source = self._sources.get(source_id)
@@ -140,10 +194,21 @@ class Browser:
             relative,
             is_directory=True,
         )
-        return self.browse_directory(directory_id)
+        return self.browse_directory(directory_id, limit=limit, offset=offset)
 
-    def browse_directory(self, directory_id: str) -> DirectoryListing:
+    def browse_directory(
+        self,
+        directory_id: str,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> DirectoryListing:
         """List one previously returned directory identifier."""
+        if offset < 0:
+            raise ValueError("offset cannot be negative")
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be positive")
+
         source_id, relative_path, is_directory = self._resolve_identifier(directory_id)
         if not is_directory:
             raise InvalidIdentifierError("Identifier does not refer to a directory")
@@ -158,10 +223,17 @@ class Browser:
             raise DirectoryReadError("Could not read configured directory") from exc
 
         entries.sort(key=lambda entry: (entry.name.casefold(), entry.name))
+        total_entries = len(entries)
+        page = entries[offset:] if limit is None else entries[offset : offset + limit]
+        self._persist_identifier_store()
         return DirectoryListing(
             source_id=source.id,
             directory_id=directory_id,
-            entries=entries,
+            entries=page,
+            total_entries=total_entries,
+            offset=offset,
+            limit=limit,
+            has_more=offset + len(page) < total_entries,
         )
 
     def get_media_path(self, media_id: str) -> Path:
@@ -237,7 +309,9 @@ class Browser:
         existing = self._identifiers.get(identifier)
         if existing is not None and existing != value:
             raise BrowserError("Identifier collision")
-        self._identifiers[identifier] = value
+        if existing is None:
+            self._identifiers[identifier] = value
+            self._store_dirty = True
         return identifier
 
     def _identifier(self, source_id: str, relative_path: PurePosixPath) -> str:
@@ -248,6 +322,79 @@ class Browser:
         if resolved is None:
             raise InvalidIdentifierError("Unknown or expired identifier")
         return resolved
+
+    def _load_identifier_store(self) -> None:
+        if self._identifier_store_path is None:
+            return
+        try:
+            payload = json.loads(
+                self._identifier_store_path.read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return
+        if not isinstance(payload, dict):
+            return
+        identifiers = payload.get("identifiers")
+        if not isinstance(identifiers, dict):
+            return
+
+        for identifier, record in identifiers.items():
+            if not isinstance(identifier, str) or not isinstance(record, dict):
+                continue
+            source_id = record.get("source_id")
+            relative_path = record.get("path")
+            is_directory = record.get("is_directory")
+            if (
+                not isinstance(source_id, str)
+                or not isinstance(relative_path, str)
+                or not isinstance(is_directory, bool)
+            ):
+                continue
+            if source_id not in self._sources:
+                continue
+            relative = PurePosixPath(relative_path)
+            if relative.is_absolute() or ".." in relative.parts:
+                continue
+            if _opaque_id(source_id, relative) != identifier:
+                continue
+            self._identifiers.setdefault(
+                identifier, (source_id, relative, is_directory)
+            )
+
+    def _persist_identifier_store(self) -> None:
+        if self._identifier_store_path is None or not self._store_dirty:
+            return
+        payload = {
+            "version": IDENTIFIER_STORE_VERSION,
+            "identifiers": {
+                identifier: {
+                    "source_id": source_id,
+                    "path": ""
+                    if relative_path == PurePosixPath()
+                    else relative_path.as_posix(),
+                    "is_directory": is_directory,
+                }
+                for identifier, (
+                    source_id,
+                    relative_path,
+                    is_directory,
+                ) in self._identifiers.items()
+            },
+        }
+        with self._store_lock:
+            try:
+                self._identifier_store_path.parent.mkdir(parents=True, exist_ok=True)
+                temporary_path = self._identifier_store_path.with_name(
+                    f".{self._identifier_store_path.name}.tmp"
+                )
+                temporary_path.write_text(
+                    json.dumps(payload, separators=(",", ":")),
+                    encoding="utf-8",
+                )
+                os.replace(temporary_path, self._identifier_store_path)
+            except OSError:
+                return
+            self._store_dirty = False
 
 
 def resolve_source_path(
@@ -278,4 +425,6 @@ def _file_kind(filename: str) -> EntryKind:
         return EntryKind.VIDEO
     if extension in AUDIO_EXTENSIONS:
         return EntryKind.AUDIO
+    if extension in IMAGE_EXTENSIONS:
+        return EntryKind.IMAGE
     return EntryKind.FILE

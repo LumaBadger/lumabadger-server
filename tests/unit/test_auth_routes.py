@@ -204,7 +204,9 @@ async def test_bearer_token_protects_media_routes(tmp_path: Path) -> None:
 
         authorized = await client.get("/api/v1/sources", headers=headers)
         assert authorized.status_code == 200
-        assert authorized.json() == [{"id": "films", "name": "Films"}]
+        assert authorized.json() == [
+            {"id": "films", "name": "Films", "read_only": True}
+        ]
 
         lowercase = await client.get(
             "/api/v1/sources",

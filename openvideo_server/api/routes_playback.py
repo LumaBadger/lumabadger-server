@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from openvideo_server.api.dependencies import AuthDependency
+from openvideo_server.api.dependencies import AuthContext, AuthDependency
 from openvideo_server.core.browser import (
-    VIDEO_EXTENSIONS,
+    IMAGE_EXTENSIONS,
     Browser,
     InvalidIdentifierError,
     PathOutsideSourceError,
@@ -18,9 +18,11 @@ from openvideo_server.core.browser import (
 )
 from openvideo_server.core.session_manager import (
     HlsSessionManager,
+    SessionCapacityError,
     SessionNotFoundError,
     SessionNotReadyError,
     TranscodeError,
+    can_remux,
 )
 from openvideo_server.media.probe import (
     MediaProbeResult,
@@ -28,6 +30,24 @@ from openvideo_server.media.probe import (
     ProbeExecutableUnavailableError,
     probe_media,
 )
+from openvideo_server.media.subtitles import discover_sidecar_subtitles
+from openvideo_server.storage.db import connect_database
+from openvideo_server.storage.repository import get_playback_progress
+
+_AVPLAYER_FORMAT_CONTAINERS: dict[str, frozenset[str]] = {
+    "mov": frozenset({"mov", "mp4", "m4v", "m4a", "3gp"}),
+    "mp4": frozenset({"mp4", "m4v", "mov", "m4a", "3gp"}),
+    "m4a": frozenset({"m4a", "mp4", "m4v"}),
+    "m4v": frozenset({"m4v", "mp4", "mov"}),
+    "3gp": frozenset({"3gp", "3g2"}),
+    "3g2": frozenset({"3g2", "3gp"}),
+    "mj2": frozenset({"mj2", "mov"}),
+    "mp3": frozenset({"mp3"}),
+    "wav": frozenset({"wav"}),
+    "aiff": frozenset({"aiff", "aif"}),
+    "flac": frozenset({"flac"}),
+    "caf": frozenset({"caf"}),
+}
 
 
 class ClientPlaybackCapabilities(BaseModel):
@@ -57,11 +77,31 @@ class PlaybackSessionRequest(BaseModel):
     client_capabilities: ClientPlaybackCapabilities = Field(
         default_factory=ClientPlaybackCapabilities
     )
+    quality: str | None = Field(default=None, max_length=32)
+    start_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
+
+
+class PlaybackSubtitleTrack(BaseModel):
+    id: str
+    kind: Literal["embedded", "sidecar"]
+    language: str | None = None
+    label: str | None = None
+    codec: str | None = None
+    url: str
+
+
+class PlaybackUsage(BaseModel):
+    duration_seconds: float | None = None
+    resume_position_seconds: float = 0
+    subtitle_tracks: list[PlaybackSubtitleTrack] = Field(default_factory=list)
 
 
 class DirectPlaybackResponse(BaseModel):
     mode: Literal["direct"]
     stream_url: str
+    duration_seconds: float | None = None
+    resume_position_seconds: float = 0
+    subtitle_tracks: list[PlaybackSubtitleTrack] = Field(default_factory=list)
 
 
 class HlsPlaybackResponse(BaseModel):
@@ -69,6 +109,12 @@ class HlsPlaybackResponse(BaseModel):
     session_id: str
     playlist_url: str
     video_encoder: str
+    remux: bool = False
+    audio_only: bool = False
+    start_seconds: float = 0
+    duration_seconds: float | None = None
+    resume_position_seconds: float = 0
+    subtitle_tracks: list[PlaybackSubtitleTrack] = Field(default_factory=list)
 
 
 PlaybackSessionResponse = Annotated[
@@ -82,6 +128,7 @@ def create_playback_router(
     session_manager: HlsSessionManager,
     *,
     auth_dependency: AuthDependency,
+    database_path: str | Path | None = None,
 ) -> APIRouter:
     """Create routes for starting and serving isolated HLS sessions."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
@@ -93,6 +140,7 @@ def create_playback_router(
     )
     async def create_session(
         request: PlaybackSessionRequest,
+        device: Annotated[AuthContext | None, Depends(auth_dependency)],
     ) -> PlaybackSessionResponse:
         try:
             media_path = browser.get_media_path(request.media_id)
@@ -117,25 +165,65 @@ def create_playback_router(
                 detail="Could not inspect media for playback",
             ) from exc
 
-        if request.client_capabilities.has_any and _supports_direct_play(
+        duration_seconds = probe_result.duration_seconds
+        subtitle_tracks = _subtitle_tracks(
+            request.media_id,
             media_path,
+            probe_result,
+        )
+        resume_position_seconds = await _resume_position(
+            database_path,
+            request.media_id,
+            device.device_id if device is not None else None,
+        )
+
+        if request.client_capabilities.has_any and _supports_direct_play(
             probe_result,
             request.client_capabilities,
         ):
             return DirectPlaybackResponse(
                 mode="direct",
                 stream_url=f"/api/v1/media/{request.media_id}/stream",
+                duration_seconds=duration_seconds,
+                resume_position_seconds=resume_position_seconds,
+                subtitle_tracks=subtitle_tracks,
             )
 
-        if media_path.suffix.lower() not in VIDEO_EXTENSIONS or not any(
-            stream.codec_type == "video" for stream in probe_result.streams
+        if media_path.suffix.lower() in IMAGE_EXTENSIONS:
+            raise HTTPException(
+                status_code=415,
+                detail="Playback is not supported for image files",
+            )
+
+        video_stream = next(
+            (stream for stream in probe_result.streams if stream.codec_type == "video"),
+            None,
+        )
+        audio_only = video_stream is None
+        if audio_only and not any(
+            stream.codec_type == "audio" for stream in probe_result.streams
         ):
             raise HTTPException(
                 status_code=415,
-                detail="HLS transcoding is only available for video files",
+                detail="Playback is not supported for this file",
             )
+
         try:
-            session = await session_manager.start_session(media_path)
+            session = await session_manager.start_session(
+                media_path,
+                quality=request.quality,
+                start_seconds=request.start_seconds,
+                audio_only=audio_only,
+                remux=not audio_only and can_remux(probe_result),
+                width=video_stream.width if video_stream is not None else None,
+                height=video_stream.height if video_stream is not None else None,
+            )
+        except SessionCapacityError as exc:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many simultaneous playback sessions",
+                headers={"Retry-After": "5"},
+            ) from exc
         except TranscodeError as exc:
             raise HTTPException(
                 status_code=503,
@@ -146,16 +234,21 @@ def create_playback_router(
             session_id=session.id,
             playlist_url=f"/api/v1/playback/{session.id}/master.m3u8",
             video_encoder=session.video_encoder,
+            remux=session.remux,
+            audio_only=session.audio_only,
+            start_seconds=session.start_seconds,
+            duration_seconds=duration_seconds,
+            resume_position_seconds=resume_position_seconds,
+            subtitle_tracks=subtitle_tracks,
         )
 
-    @router.get(
-        "/api/v1/playback/{session_id}/master.m3u8",
-        response_class=Response,
-    )
-    async def get_playlist(session_id: str) -> Response:
+    async def _playlist_response(session_id: str, media_playlist: bool) -> Response:
         try:
             await session_manager.wait_for_playlist(session_id)
-            playlist = session_manager.get_playlist(session_id)
+            if media_playlist:
+                playlist = session_manager.get_media_playlist(session_id)
+            else:
+                playlist = session_manager.get_playlist(session_id)
         except SessionNotReadyError as exc:
             raise HTTPException(
                 status_code=503,
@@ -175,6 +268,20 @@ def create_playback_router(
             media_type="application/vnd.apple.mpegurl",
             headers={"Cache-Control": "no-cache"},
         )
+
+    @router.get(
+        "/api/v1/playback/{session_id}/master.m3u8",
+        response_class=Response,
+    )
+    async def get_playlist(session_id: str) -> Response:
+        return await _playlist_response(session_id, media_playlist=False)
+
+    @router.get(
+        "/api/v1/playback/{session_id}/stream.m3u8",
+        response_class=Response,
+    )
+    async def get_media_playlist(session_id: str) -> Response:
+        return await _playlist_response(session_id, media_playlist=True)
 
     @router.get(
         "/api/v1/playback/{session_id}/{segment_name}",
@@ -220,16 +327,18 @@ def create_playback_router(
 
 
 def _supports_direct_play(
-    media_path: str | Path,
     media: MediaProbeResult,
     client: ClientPlaybackCapabilities,
 ) -> bool:
-    format_names = set((media.format_name or "").casefold().split(","))
-    container_names = set(client.containers)
-    extension = Path(media_path).suffix.casefold().lstrip(".")
-    if extension:
-        container_names.add(extension)
-    if not format_names.intersection(container_names):
+    format_names = {
+        name.strip() for name in (media.format_name or "").casefold().split(",")
+    }
+    supported_containers: set[str] = set()
+    for name in format_names:
+        supported_containers.update(_AVPLAYER_FORMAT_CONTAINERS.get(name, frozenset()))
+    if not supported_containers:
+        return False
+    if not supported_containers.intersection(client.containers):
         return False
 
     video_codecs = [
@@ -247,3 +356,50 @@ def _supports_direct_play(
         codec is not None and codec.casefold() in client.audio_codecs
         for codec in audio_codecs
     )
+
+
+async def _resume_position(
+    database_path: str | Path | None,
+    media_id: str,
+    device_id: str | None,
+) -> float:
+    if database_path is None:
+        return 0
+    async with connect_database(database_path) as database:
+        progress = await get_playback_progress(database, media_id, device_id)
+    if progress is None or progress.completed:
+        return 0
+    return max(0.0, progress.position_seconds)
+
+
+def _subtitle_tracks(
+    media_id: str,
+    media_path: Path,
+    probe_result: MediaProbeResult,
+) -> list[PlaybackSubtitleTrack]:
+    tracks: list[PlaybackSubtitleTrack] = []
+    for stream in probe_result.streams:
+        if stream.codec_type != "subtitle":
+            continue
+        tracks.append(
+            PlaybackSubtitleTrack(
+                id=str(stream.index),
+                kind="embedded",
+                language=stream.language,
+                label=stream.title or stream.language,
+                codec=stream.codec_name,
+                url=f"/api/v1/subtitles/{media_id}/{stream.index}.vtt",
+            )
+        )
+    for sidecar in discover_sidecar_subtitles(media_path):
+        tracks.append(
+            PlaybackSubtitleTrack(
+                id=f"sidecar:{sidecar.index}",
+                kind="sidecar",
+                language=sidecar.language,
+                label=sidecar.label,
+                codec=sidecar.codec,
+                url=(f"/api/v1/subtitles/{media_id}/sidecar/{sidecar.index}.vtt"),
+            )
+        )
+    return tracks

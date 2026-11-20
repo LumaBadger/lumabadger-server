@@ -3,12 +3,16 @@
 import asyncio
 import logging
 import math
+from collections import OrderedDict
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
+PROBE_CACHE_LIMIT = 512
+
+_PROBE_CACHE: OrderedDict[tuple[str, int, int], "MediaProbeResult"] = OrderedDict()
 
 
 class ProbeError(Exception):
@@ -32,6 +36,8 @@ class MediaStreamInfo(BaseModel):
     sample_rate: int | None = None
     channels: int | None = None
     channel_layout: str | None = None
+    language: str | None = None
+    title: str | None = None
 
 
 class MediaProbeResult(BaseModel):
@@ -80,6 +86,8 @@ class _RawStream(BaseModel):
             sample_rate=self.sample_rate,
             channels=self.channels,
             channel_layout=self.channel_layout,
+            language=_tag_text(self.tags.get("language")),
+            title=_tag_text(self.tags.get("title")),
         )
 
 
@@ -193,3 +201,10 @@ def _parse_ratio(value: str | None) -> float | None:
     except (ValueError, ZeroDivisionError):
         return None
     return ratio if math.isfinite(ratio) and ratio > 0 else None
+
+
+def _tag_text(value: str | int | float | None) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None

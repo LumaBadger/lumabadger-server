@@ -119,6 +119,52 @@ async def test_subtitle_route_respects_pairing_requirement(tmp_path: Path) -> No
     assert response.status_code == 401
 
 
+@pytest.mark.asyncio
+async def test_sidecar_subtitle_route_converts_external_file(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    (source_path / "clip.en.srt").write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\nHello\n",
+        encoding="utf-8",
+    )
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        subtitle_cache_directory=tmp_path / "subtitles",
+    )
+    media_id = next(
+        entry.id
+        for entry in app.state.browser.browse_source("films").entries
+        if entry.name == "clip.mp4"
+    )
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        commands.append(args)
+        if args[0] == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
+        Path(args[-1]).write_bytes(b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            response = await client.get(
+                f"/api/v1/subtitles/{media_id}/sidecar/0.vtt",
+            )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/vtt")
+    assert response.content.startswith(b"WEBVTT")
+    assert any("clip.en.srt" in argument for argument in commands[-1])
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):

@@ -9,7 +9,9 @@ import pytest
 from fastapi import FastAPI
 
 from openvideo_server import __version__
+from openvideo_server.api.routes_server import CAPABILITY_VERSION
 from openvideo_server.config import AppConfig, NetworkConfig, ServerConfig
+from openvideo_server.discovery.bonjour import server_id_for
 from openvideo_server.main import create_app
 
 
@@ -31,17 +33,31 @@ async def test_server_info_reports_version_pairing_and_capabilities(
     assert response.status_code == 200
     assert response.json() == {
         "name": "Test Media Server",
+        "server_id": server_id_for("Test Media Server"),
         "version": __version__,
         "pairing_required": True,
         "pairing_available": False,
+        "capability_version": CAPABILITY_VERSION,
         "capabilities": [
             "source_browsing",
+            "pagination",
             "media_metadata",
             "thumbnails",
+            "image_thumbnails",
+            "images",
             "direct_play",
             "hls_transcoding",
+            "hls_variants",
+            "quality_selection",
+            "audio_transcoding",
+            "remux",
             "webvtt_subtitles",
+            "sidecar_subtitles",
             "device_pairing",
+            "history",
+            "resume",
+            "download",
+            "offline_download",
         ],
     }
 

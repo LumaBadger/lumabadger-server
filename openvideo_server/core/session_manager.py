@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import shutil
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,7 +15,13 @@ logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 PLAYLIST_WAIT_TIMEOUT_SECONDS = 10.0
 HARDWARE_STARTUP_WAIT_SECONDS = 3.0
+IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
+MASTER_PLAYLIST_NAME = "master.m3u8"
+MEDIA_PLAYLIST_NAME = "stream.m3u8"
 _SEGMENT_NAME_PATTERN = re.compile(r"segment_\d{5,}\.ts")
+
+_DIRECT_COPY_VIDEO_CODECS = frozenset({"h264", "hevc"})
+_DIRECT_COPY_AUDIO_CODECS = frozenset({"aac", "mp3", "ac3", "eac3", "alac"})
 
 
 class TranscodeError(Exception):
@@ -29,21 +36,109 @@ class SessionNotReadyError(Exception):
     """Raised when a requested playlist or segment is not ready yet."""
 
 
+class SessionCapacityError(Exception):
+    """Raised when the maximum number of simultaneous sessions is reached."""
+
+
+@dataclass(frozen=True)
+class HlsRendition:
+    """Video bitrate and resolution tuning for one HLS quality choice."""
+
+    name: str
+    max_height: int | None
+    video_bitrate: str
+    max_rate: str
+    buffer_size: str
+
+
+_RENDITIONS: dict[str, HlsRendition] = {
+    "auto": HlsRendition("auto", None, "4M", "5M", "8M"),
+    "360p": HlsRendition("360p", 360, "800k", "1200k", "1600k"),
+    "480p": HlsRendition("480p", 480, "1200k", "1800k", "2400k"),
+    "720p": HlsRendition("720p", 720, "3M", "4M", "6M"),
+    "1080p": HlsRendition("1080p", 1080, "6M", "8M", "12M"),
+}
+
+_QUALITY_ALIASES = {
+    "auto": "auto",
+    "original": "auto",
+    "source": "auto",
+    "low": "480p",
+    "sd": "480p",
+    "medium": "720p",
+    "hd": "720p",
+    "high": "1080p",
+    "fhd": "1080p",
+    "uhd": "1080p",
+    "4k": "1080p",
+    "2160p": "1080p",
+}
+
+
+def resolve_quality(quality: str | None) -> HlsRendition:
+    """Map a client quality hint to a bounded HLS rendition."""
+    if quality is None:
+        return _RENDITIONS["auto"]
+    normalized = quality.strip().casefold()
+    if not normalized:
+        return _RENDITIONS["auto"]
+    if normalized in _QUALITY_ALIASES:
+        return _RENDITIONS[_QUALITY_ALIASES[normalized]]
+    if normalized in _RENDITIONS:
+        return _RENDITIONS[normalized]
+    if normalized.isdigit() and f"{normalized}p" in _RENDITIONS:
+        return _RENDITIONS[f"{normalized}p"]
+    return _RENDITIONS["auto"]
+
+
 @dataclass
 class HlsSession:
     id: str
     directory: Path
-    playlist_path: Path
+    master_playlist_path: Path
+    media_playlist_path: Path
     process: asyncio.subprocess.Process
     video_encoder: str
+    audio_only: bool = False
+    remux: bool = False
+    bandwidth: int = 4_000_000
+    start_seconds: float = 0.0
+    last_accessed: float = field(default_factory=time.monotonic)
     finished: bool = False
     error: str | None = None
     monitor_task: asyncio.Task[None] | None = field(default=None, repr=False)
+
+    @property
+    def playlist_path(self) -> Path:
+        """Backward-compatible alias for the media playlist path."""
+        return self.media_playlist_path
 
 
 def default_transcode_root() -> Path:
     """Return the standard macOS HLS transcode directory."""
     return Path.home() / "Library/Application Support/OpenVideo/transcode"
+
+
+def can_remux(media: object) -> bool:
+    """Return whether video and audio streams can be copied into an HLS TS."""
+    streams = getattr(media, "streams", ())
+    video_codecs = [
+        stream.codec_name for stream in streams if stream.codec_type == "video"
+    ]
+    audio_codecs = [
+        stream.codec_name for stream in streams if stream.codec_type == "audio"
+    ]
+    if not video_codecs:
+        return False
+    if not all(
+        codec is not None and codec.casefold() in _DIRECT_COPY_VIDEO_CODECS
+        for codec in video_codecs
+    ):
+        return False
+    return all(
+        codec is not None and codec.casefold() in _DIRECT_COPY_AUDIO_CODECS
+        for codec in audio_codecs
+    )
 
 
 class HlsSessionManager:
@@ -62,60 +157,136 @@ class HlsSessionManager:
             else Path(transcode_root).expanduser()
         )
         self._ffmpeg_executable = ffmpeg_executable
-        self._slots = asyncio.Semaphore(playback_config.max_simultaneous_transcodes)
+        self._max_sessions = playback_config.max_simultaneous_transcodes
+        self._active_sessions = 0
         self._sessions: dict[str, HlsSession] = {}
+        self._cleanup_task: asyncio.Task[None] | None = None
 
-    async def start_session(self, media_path: str | Path) -> HlsSession:
+    async def start_session(
+        self,
+        media_path: str | Path,
+        *,
+        quality: str | None = None,
+        start_seconds: float = 0.0,
+        audio_only: bool = False,
+        remux: bool = False,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> HlsSession:
         """Start transcoding one media file into a unique HLS session directory."""
+        rendition = resolve_quality(quality)
+        if remux:
+            video_encoder = "copy"
+            return await self._start_with_encoder(
+                media_path,
+                video_encoder,
+                rendition=rendition,
+                start_seconds=start_seconds,
+                audio_only=False,
+                remux=True,
+                width=width,
+                height=height,
+            )
+
         video_encoder = await self._select_video_encoder()
-        session = await self._start_with_encoder(media_path, video_encoder)
-        if video_encoder == "h264_videotoolbox" and not await self._wait_for_startup(
+        session = await self._start_with_encoder(
+            media_path,
+            video_encoder,
+            rendition=rendition,
+            start_seconds=start_seconds,
+            audio_only=audio_only,
+            remux=False,
+            width=width,
+            height=height,
+        )
+        if video_encoder.endswith("_videotoolbox") and not await self._wait_for_startup(
             session
         ):
             logger.warning(
-                "h264_videotoolbox failed to start session %s; retrying with libx264",
+                "%s failed to start session %s; retrying with %s",
+                video_encoder,
                 session.id,
+                self._software_encoder(),
             )
             await self.close_session(session.id)
-            session = await self._start_with_encoder(media_path, "libx264")
+            session = await self._start_with_encoder(
+                media_path,
+                self._software_encoder(),
+                rendition=rendition,
+                start_seconds=start_seconds,
+                audio_only=audio_only,
+                remux=False,
+                width=width,
+                height=height,
+            )
         return session
 
     async def _start_with_encoder(
         self,
         media_path: str | Path,
         video_encoder: str,
+        *,
+        rendition: HlsRendition,
+        start_seconds: float,
+        audio_only: bool,
+        remux: bool,
+        width: int | None,
+        height: int | None,
     ) -> HlsSession:
-        await self._slots.acquire()
+        self._acquire_slot()
 
         session_id = uuid.uuid4().hex
         session_directory = self._transcode_root / session_id
-        playlist_path = session_directory / "master.m3u8"
+        master_playlist_path = session_directory / MASTER_PLAYLIST_NAME
+        media_playlist_path = session_directory / MEDIA_PLAYLIST_NAME
+        bandwidth = _parse_bitrate_bps(rendition.max_rate)
         try:
             session_directory.mkdir(parents=True, exist_ok=False)
+            master_playlist_path.write_text(
+                _master_playlist(
+                    rendition=rendition,
+                    bandwidth=bandwidth,
+                    width=width,
+                    height=height,
+                ),
+                encoding="utf-8",
+            )
             process = await asyncio.create_subprocess_exec(
                 self._ffmpeg_executable,
                 *_transcode_arguments(
                     media_path=Path(media_path),
                     video_encoder=video_encoder,
+                    rendition=rendition,
+                    start_seconds=start_seconds,
+                    audio_only=audio_only,
+                    remux=remux,
+                    segment_seconds=self._playback_config.hls_segment_seconds,
+                    preferred_audio_codec=self._playback_config.preferred_audio_codec,
                 ),
                 cwd=session_directory,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
         except OSError as exc:
-            self._slots.release()
+            self._release_slot()
             await self._remove_directory(session_directory)
             raise TranscodeError("Could not start HLS transcoding") from exc
 
         session = HlsSession(
             id=session_id,
             directory=session_directory,
-            playlist_path=playlist_path,
+            master_playlist_path=master_playlist_path,
+            media_playlist_path=media_playlist_path,
             process=process,
             video_encoder=video_encoder,
+            audio_only=audio_only,
+            remux=remux,
+            bandwidth=bandwidth,
+            start_seconds=start_seconds,
         )
         self._sessions[session_id] = session
         session.monitor_task = asyncio.create_task(self._monitor_session(session))
+        self._ensure_cleanup_task()
         return session
 
     async def _wait_for_startup(
@@ -129,7 +300,7 @@ class HlsSessionManager:
             if session.error is not None:
                 return False
             try:
-                if session.playlist_path.stat().st_size > 0:
+                if session.media_playlist_path.stat().st_size > 0:
                     return True
             except FileNotFoundError:
                 pass
@@ -146,15 +317,16 @@ class HlsSessionManager:
         session_id: str,
         timeout_seconds: float = PLAYLIST_WAIT_TIMEOUT_SECONDS,
     ) -> None:
-        """Wait until FFmpeg has written a non-empty HLS playlist."""
+        """Wait until FFmpeg has written a non-empty HLS media playlist."""
         session = self._get_session(session_id)
+        session.last_accessed = time.monotonic()
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout_seconds
         while True:
             if session.error is not None:
                 raise TranscodeError("HLS transcoding failed")
             try:
-                if session.playlist_path.stat().st_size > 0:
+                if session.media_playlist_path.stat().st_size > 0:
                     return
             except FileNotFoundError:
                 pass
@@ -169,12 +341,26 @@ class HlsSessionManager:
             await asyncio.sleep(min(0.05, remaining))
 
     def get_playlist(self, session_id: str) -> str:
-        """Read a ready playlist without exposing the session directory."""
+        """Read the master playlist without exposing the session directory."""
         session = self._get_session(session_id)
+        session.last_accessed = time.monotonic()
         if session.error is not None:
             raise TranscodeError("HLS transcoding failed")
         try:
-            return session.playlist_path.read_text(encoding="utf-8")
+            return session.master_playlist_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return self.get_media_playlist(session_id)
+        except OSError as exc:
+            raise TranscodeError("Could not read HLS playlist") from exc
+
+    def get_media_playlist(self, session_id: str) -> str:
+        """Read the FFmpeg-generated media playlist."""
+        session = self._get_session(session_id)
+        session.last_accessed = time.monotonic()
+        if session.error is not None:
+            raise TranscodeError("HLS transcoding failed")
+        try:
+            return session.media_playlist_path.read_text(encoding="utf-8")
         except FileNotFoundError as exc:
             if not session.finished:
                 raise SessionNotReadyError("HLS playlist is not ready") from exc
@@ -187,6 +373,7 @@ class HlsSessionManager:
         if _SEGMENT_NAME_PATTERN.fullmatch(segment_name) is None:
             raise SessionNotFoundError("HLS segment is unavailable")
         session = self._get_session(session_id)
+        session.last_accessed = time.monotonic()
         if session.error is not None:
             raise TranscodeError("HLS transcoding failed")
         segment_path = session.directory / segment_name
@@ -219,6 +406,13 @@ class HlsSessionManager:
 
     async def close_all(self) -> None:
         """Stop all active processes and remove all session directories."""
+        if self._cleanup_task is not None:
+            self._cleanup_task.cancel()
+            try:
+                await self._cleanup_task
+            except asyncio.CancelledError:
+                pass
+            self._cleanup_task = None
         for session_id in tuple(self._sessions):
             await self.close_session(session_id)
 
@@ -228,9 +422,58 @@ class HlsSessionManager:
             raise SessionNotFoundError("Playback session is unavailable")
         return session
 
+    def _acquire_slot(self) -> None:
+        if self._active_sessions >= self._max_sessions:
+            raise SessionCapacityError("Too many simultaneous playback sessions")
+        self._active_sessions += 1
+
+    def _release_slot(self) -> None:
+        self._active_sessions = max(0, self._active_sessions - 1)
+
+    def _ensure_cleanup_task(self) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._cleanup_task is None or self._cleanup_task.done():
+            self._cleanup_task = loop.create_task(self._idle_cleanup_loop())
+
+    async def _idle_cleanup_loop(self) -> None:
+        idle_timeout = self._playback_config.session_idle_timeout_seconds
+        while True:
+            await asyncio.sleep(IDLE_CLEANUP_INTERVAL_SECONDS)
+            now = time.monotonic()
+            expired = [
+                session_id
+                for session_id, session in self._sessions.items()
+                if now - session.last_accessed >= idle_timeout
+            ]
+            for session_id in expired:
+                try:
+                    await self.close_session(session_id)
+                except SessionNotFoundError:
+                    continue
+                except TranscodeError as exc:
+                    logger.warning(
+                        "Could not clean up idle session %s: %s", session_id, exc
+                    )
+
+    def _software_encoder(self) -> str:
+        preferred = self._playback_config.preferred_video_codec.casefold()
+        if preferred in {"hevc", "h265"}:
+            return "libx265"
+        return "libx264"
+
     async def _select_video_encoder(self) -> str:
+        software_encoder = self._software_encoder()
         if not self._playback_config.hardware_acceleration:
-            return "libx264"
+            return software_encoder
+        preferred = self._playback_config.preferred_video_codec.casefold()
+        hardware_encoder = (
+            "hevc_videotoolbox"
+            if preferred in {"hevc", "h265"}
+            else "h264_videotoolbox"
+        )
         try:
             process = await asyncio.create_subprocess_exec(
                 self._ffmpeg_executable,
@@ -253,9 +496,9 @@ class HlsSessionManager:
             raise TranscodeError("Could not inspect available video encoders")
 
         encoder_output = (stdout + stderr).decode("utf-8", errors="replace")
-        return (
-            "h264_videotoolbox" if "h264_videotoolbox" in encoder_output else "libx264"
-        )
+        if hardware_encoder in encoder_output:
+            return hardware_encoder
+        return software_encoder
 
     async def _monitor_session(self, session: HlsSession) -> None:
         try:
@@ -276,7 +519,7 @@ class HlsSessionManager:
             session.error = "Could not monitor HLS transcode"
         finally:
             session.finished = True
-            self._slots.release()
+            self._release_slot()
 
     async def _remove_directory(self, directory: Path) -> None:
         try:
@@ -287,45 +530,149 @@ class HlsSessionManager:
             raise TranscodeError("Could not clean up HLS session") from exc
 
 
-def _transcode_arguments(media_path: Path, video_encoder: str) -> tuple[str, ...]:
-    video_arguments = (
-        ("-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "4M")
-        if video_encoder == "h264_videotoolbox"
-        else ("-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency")
+def _master_playlist(
+    *,
+    rendition: HlsRendition,
+    bandwidth: int,
+    width: int | None,
+    height: int | None,
+) -> str:
+    stream_inf = (
+        f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={bandwidth}"
     )
+    if width is not None and height is not None:
+        stream_inf += f",RESOLUTION={width}x{height}"
+    stream_inf += f',NAME="{rendition.name}"'
     return (
-        "-nostdin",
-        "-y",
-        "-v",
-        "error",
-        "-i",
-        str(media_path),
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-        *video_arguments,
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-ac",
-        "2",
-        "-b:a",
-        "192k",
-        "-f",
-        "hls",
-        "-hls_time",
-        "4",
-        "-force_key_frames",
-        "expr:gte(t,n_forced*4)",
-        "-hls_playlist_type",
-        "event",
-        "-hls_list_size",
-        "0",
-        "-hls_flags",
-        "independent_segments",
-        "-hls_segment_filename",
-        "segment_%05d.ts",
-        "master.m3u8",
+        "#EXTM3U\n"
+        "#EXT-X-VERSION:3\n"
+        "#EXT-X-INDEPENDENT-SEGMENTS\n"
+        f"{stream_inf}\n"
+        f"{MEDIA_PLAYLIST_NAME}\n"
     )
+
+
+def _parse_bitrate_bps(value: str) -> int:
+    text = value.strip().casefold()
+    multiplier = 1
+    if text.endswith("k"):
+        multiplier = 1_000
+        text = text[:-1]
+    elif text.endswith("m"):
+        multiplier = 1_000_000
+        text = text[:-1]
+    try:
+        return int(float(text) * multiplier)
+    except ValueError:
+        return 0
+
+
+def _video_arguments(
+    video_encoder: str,
+    rendition: HlsRendition,
+) -> tuple[str, ...]:
+    if video_encoder == "h264_videotoolbox":
+        return (
+            "-c:v",
+            video_encoder,
+            "-allow_sw",
+            "1",
+            "-b:v",
+            rendition.video_bitrate,
+            "-maxrate",
+            rendition.max_rate,
+            "-bufsize",
+            rendition.buffer_size,
+        )
+    if video_encoder == "hevc_videotoolbox":
+        return (
+            "-c:v",
+            video_encoder,
+            "-allow_sw",
+            "1",
+            "-b:v",
+            rendition.video_bitrate,
+            "-maxrate",
+            rendition.max_rate,
+            "-bufsize",
+            rendition.buffer_size,
+        )
+    preset = "-preset"
+    preset_value = "veryfast"
+    tune = ("-tune", "zerolatency")
+    if video_encoder == "libx265":
+        tune = ()
+    return (
+        "-c:v",
+        video_encoder,
+        preset,
+        preset_value,
+        *tune,
+        "-b:v",
+        rendition.video_bitrate,
+        "-maxrate",
+        rendition.max_rate,
+        "-bufsize",
+        rendition.buffer_size,
+    )
+
+
+def _transcode_arguments(
+    *,
+    media_path: Path,
+    video_encoder: str,
+    rendition: HlsRendition,
+    start_seconds: float,
+    audio_only: bool,
+    remux: bool,
+    segment_seconds: int,
+    preferred_audio_codec: str,
+) -> tuple[str, ...]:
+    arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
+    if start_seconds > 0:
+        arguments.extend(["-ss", f"{start_seconds:.3f}"])
+    arguments.extend(["-i", str(media_path)])
+
+    if audio_only:
+        arguments.extend(["-map", "0:a:0", "-vn"])
+    else:
+        arguments.extend(["-map", "0:v:0", "-map", "0:a:0?"])
+
+    if remux:
+        arguments.extend(["-c", "copy"])
+    else:
+        if not audio_only:
+            if rendition.max_height is not None:
+                arguments.extend(
+                    [
+                        "-vf",
+                        f"scale=-2:min(ih\\,{rendition.max_height})",
+                    ]
+                )
+            arguments.extend(_video_arguments(video_encoder, rendition))
+            arguments.extend(["-pix_fmt", "yuv420p"])
+        audio_codec = preferred_audio_codec.strip().casefold()
+        if audio_codec not in {"aac", "mp3"}:
+            audio_codec = "aac"
+        arguments.extend(["-c:a", audio_codec, "-ac", "2", "-b:a", "192k"])
+
+    arguments.extend(
+        [
+            "-f",
+            "hls",
+            "-hls_time",
+            str(segment_seconds),
+            "-force_key_frames",
+            f"expr:gte(t,n_forced*{segment_seconds})",
+            "-hls_playlist_type",
+            "event",
+            "-hls_list_size",
+            "0",
+            "-hls_flags",
+            "independent_segments",
+            "-hls_segment_filename",
+            "segment_%05d.ts",
+            MEDIA_PLAYLIST_NAME,
+        ]
+    )
+    return tuple(arguments)

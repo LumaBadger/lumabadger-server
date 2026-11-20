@@ -1,15 +1,18 @@
 """FastAPI application factory."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from openvideo_server import __version__
 from openvideo_server.api.dependencies import create_auth_dependency
-from openvideo_server.api.routes_auth import create_auth_router
+from openvideo_server.api.routes_auth import create_auth_router, is_loopback_request
 from openvideo_server.api.routes_history import create_history_router
 from openvideo_server.api.routes_media import create_media_router
 from openvideo_server.api.routes_playback import create_playback_router
@@ -21,6 +24,10 @@ from openvideo_server.core.browser import Browser
 from openvideo_server.core.security import PairingManager
 from openvideo_server.core.session_manager import HlsSessionManager
 from openvideo_server.discovery.bonjour import BonjourAdvertiser
+from openvideo_server.media.cache import purge_old_cache_files
+from openvideo_server.media.downloads import default_download_cache_path
+from openvideo_server.media.subtitles import default_subtitle_cache_path
+from openvideo_server.media.thumbnails import default_thumbnail_cache_path
 from openvideo_server.storage.db import default_database_path, initialize_database
 
 LOGGER = logging.getLogger(__name__)
@@ -32,13 +39,17 @@ def create_app(
     transcode_root: str | Path | None = None,
     subtitle_cache_directory: str | Path | None = None,
     thumbnail_cache_directory: str | Path | None = None,
+    download_cache_directory: str | Path | None = None,
     enable_local_discovery: bool = False,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
         default_database_path() if database_path is None else database_path
     )
-    browser = Browser(config.sources)
+    browser = Browser(
+        config.sources,
+        identifier_store_path=_identifier_store_path(resolved_database_path),
+    )
     session_manager = HlsSessionManager(config.playback, transcode_root)
     pairing_manager = PairingManager()
     auth_dependency = create_auth_dependency(
@@ -49,6 +60,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         await initialize_database(resolved_database_path)
+        await _purge_caches(
+            config,
+            subtitle_cache_directory,
+            thumbnail_cache_directory,
+            download_cache_directory,
+        )
         advertiser: BonjourAdvertiser | None = None
         if enable_local_discovery:
             advertiser = BonjourAdvertiser(
@@ -77,11 +94,14 @@ def create_app(
     app.state.browser = browser
     app.state.session_manager = session_manager
     app.state.pairing_manager = pairing_manager
+    if not config.network.remote_access_enabled:
+        app.add_middleware(_LoopbackOnlyMiddleware)
     app.include_router(create_server_router(config, pairing_manager))
     app.include_router(
         create_auth_router(
             database_path=resolved_database_path,
             pairing_manager=pairing_manager,
+            trusted_proxies=config.network.trusted_proxies,
         )
     )
     app.include_router(
@@ -103,6 +123,7 @@ def create_app(
             auth_dependency=auth_dependency,
             thumbnail_cache_directory=thumbnail_cache_directory,
             thumbnail_max_dimension=config.cache.thumbnail_max_dimension,
+            download_cache_directory=download_cache_directory,
         )
     )
     app.include_router(
@@ -110,6 +131,7 @@ def create_app(
             browser,
             session_manager,
             auth_dependency=auth_dependency,
+            database_path=resolved_database_path,
         )
     )
     app.include_router(
@@ -127,3 +149,49 @@ def _discovery_state_path(database_path: str | Path) -> Path | None:
     if raw_path == ":memory:" or raw_path.startswith("file:"):
         return None
     return Path(raw_path).expanduser().parent / "bonjour_service_name"
+
+
+def _identifier_store_path(database_path: str | Path) -> Path | None:
+    raw_path = str(database_path)
+    if raw_path == ":memory:" or raw_path.startswith("file:"):
+        return None
+    return Path(raw_path).expanduser().parent / "media_identifiers.json"
+
+
+async def _purge_caches(
+    config: AppConfig,
+    subtitle_cache_directory: str | Path | None,
+    thumbnail_cache_directory: str | Path | None,
+    download_cache_directory: str | Path | None,
+) -> None:
+    retention_days = config.cache.cache_retention_days
+    if retention_days <= 0:
+        return
+    roots = [
+        subtitle_cache_directory or default_subtitle_cache_path(),
+        thumbnail_cache_directory or default_thumbnail_cache_path(),
+        download_cache_directory or default_download_cache_path(),
+    ]
+    for root in roots:
+        await asyncio.to_thread(purge_old_cache_files, root, retention_days)
+
+
+class _LoopbackOnlyMiddleware:
+    """Allow only host-local requests when remote access is disabled."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive=receive)
+        if not is_loopback_request(request):
+            response = JSONResponse(
+                {"detail": "Remote access is disabled"},
+                status_code=403,
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)

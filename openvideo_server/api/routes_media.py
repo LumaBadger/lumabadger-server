@@ -12,11 +12,17 @@ from fastapi.responses import FileResponse, StreamingResponse
 from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
     AUDIO_EXTENSIONS,
+    IMAGE_EXTENSIONS,
     VIDEO_EXTENSIONS,
     Browser,
     InvalidIdentifierError,
     PathOutsideSourceError,
     SourceUnavailableError,
+)
+from openvideo_server.media.downloads import (
+    DownloadError,
+    DownloadFfmpegUnavailableError,
+    prepare_offline_download,
 )
 from openvideo_server.media.probe import (
     MediaProbeResult,
@@ -31,7 +37,8 @@ from openvideo_server.media.thumbnails import (
 )
 
 _RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
-_SUPPORTED_MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS
+_SUPPORTED_MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | IMAGE_EXTENSIONS
+_THUMBNAIL_EXTENSIONS = VIDEO_EXTENSIONS | IMAGE_EXTENSIONS
 _CHUNK_SIZE = 64 * 1024
 
 
@@ -95,6 +102,7 @@ def create_media_router(
     auth_dependency: AuthDependency,
     thumbnail_cache_directory: str | Path | None = None,
     thumbnail_max_dimension: int = 480,
+    download_cache_directory: str | Path | None = None,
 ) -> APIRouter:
     """Create routes for streaming media from configured sources."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
@@ -135,10 +143,10 @@ def create_media_router(
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
 
-        if media_path.suffix.lower() not in VIDEO_EXTENSIONS:
+        if media_path.suffix.lower() not in _THUMBNAIL_EXTENSIONS:
             raise HTTPException(
                 status_code=415,
-                detail="Thumbnails are only available for video files",
+                detail="Thumbnails are only available for video and image files",
             )
         try:
             thumbnail_path = await get_or_create_thumbnail(
@@ -171,7 +179,7 @@ def create_media_router(
         del size
         return await _thumbnail_for(media_id)
 
-    def _download_for(media_id: str) -> FileResponse:
+    def _resolve_for_download(media_id: str) -> Path:
         try:
             media_path = browser.get_media_path(media_id)
         except PathOutsideSourceError as exc:
@@ -186,6 +194,40 @@ def create_media_router(
             media_path.stat()
         except OSError as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
+        return media_path
+
+    async def _download_for(media_id: str, target_format: str | None) -> FileResponse:
+        media_path = _resolve_for_download(media_id)
+
+        if target_format is not None:
+            normalized_format = target_format.strip().casefold().lstrip(".")
+            if normalized_format not in {"mp4", "m4v"}:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Download format must be mp4 or m4v",
+                )
+            try:
+                download_path = await prepare_offline_download(
+                    media_id,
+                    media_path,
+                    normalized_format,
+                    cache_directory=download_cache_directory,
+                )
+            except DownloadFfmpegUnavailableError as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Download conversion is unavailable",
+                ) from exc
+            except DownloadError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Could not prepare offline download",
+                ) from exc
+            return FileResponse(
+                download_path,
+                media_type="video/mp4",
+                filename=f"{media_path.stem}.{normalized_format}",
+            )
 
         media_type = (
             mimetypes.guess_type(media_path.name)[0] or "application/octet-stream"
@@ -197,12 +239,18 @@ def create_media_router(
         )
 
     @router.get("/api/v1/media/{media_id}/download")
-    async def download_media(media_id: str) -> FileResponse:
-        return _download_for(media_id)
+    async def download_media(
+        media_id: str,
+        format: str | None = None,
+    ) -> FileResponse:
+        return await _download_for(media_id, format)
 
     @router.get("/api/v1/download/{media_id}", include_in_schema=False)
-    async def download_media_legacy(media_id: str) -> FileResponse:
-        return _download_for(media_id)
+    async def download_media_legacy(
+        media_id: str,
+        format: str | None = None,
+    ) -> FileResponse:
+        return await _download_for(media_id, format)
 
     @router.get("/api/v1/media/{media_id}/stream")
     def stream_media(media_id: str, request: Request) -> StreamingResponse:

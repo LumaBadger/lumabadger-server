@@ -17,7 +17,9 @@ from openvideo_server.media.probe import ProbeError, probe_media
 from openvideo_server.media.subtitles import (
     SubtitleError,
     SubtitleFfmpegUnavailableError,
+    convert_sidecar_subtitle_to_webvtt,
     convert_subtitle_to_webvtt,
+    discover_sidecar_subtitles,
 )
 
 
@@ -29,6 +31,45 @@ def create_subtitle_router(
 ) -> APIRouter:
     """Create routes that return embedded subtitle tracks as WebVTT."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
+
+    @router.get("/api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt")
+    async def get_sidecar_subtitle(
+        media_id: str,
+        track_index: int = PathParameter(ge=0),
+    ) -> FileResponse:
+        try:
+            media_path = browser.get_media_path(media_id)
+        except PathOutsideSourceError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Media path is outside the configured source",
+            ) from exc
+        except (InvalidIdentifierError, SourceUnavailableError) as exc:
+            raise HTTPException(status_code=404, detail="Media not found") from exc
+
+        sidecars = discover_sidecar_subtitles(media_path)
+        if track_index >= len(sidecars):
+            raise HTTPException(status_code=404, detail="Subtitle track not found")
+        sidecar = sidecars[track_index]
+
+        try:
+            subtitle_path = await convert_sidecar_subtitle_to_webvtt(
+                media_id,
+                sidecar.path,
+                sidecar.index,
+                cache_directory=cache_directory,
+            )
+        except SubtitleFfmpegUnavailableError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Subtitle conversion is unavailable",
+            ) from exc
+        except SubtitleError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Could not convert subtitle to WebVTT",
+            ) from exc
+        return FileResponse(subtitle_path, media_type="text/vtt")
 
     @router.get("/api/v1/subtitles/{media_id}/{track_id}.vtt")
     async def get_subtitle(

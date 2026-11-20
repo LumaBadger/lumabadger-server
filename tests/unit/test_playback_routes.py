@@ -104,7 +104,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
             return _FakeProcess(stdout=b"libx264")
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
-        (session_directory / "master.m3u8").write_text(
+        (session_directory / "stream.m3u8").write_text(
             "#EXTM3U\nsegment_00000.ts\n",
             encoding="utf-8",
         )
@@ -125,6 +125,9 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
             assert session["mode"] == "hls"
 
             playlist = await client.get(session["playlist_url"])
+            media_playlist = await client.get(
+                f"/api/v1/playback/{session['session_id']}/stream.m3u8"
+            )
             segment = await client.get(
                 f"/api/v1/playback/{session['session_id']}/segment_00000.ts"
             )
@@ -132,7 +135,9 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
 
     assert playlist.status_code == 200
     assert playlist.headers["content-type"].startswith("application/vnd.apple.mpegurl")
-    assert "segment_00000.ts" in playlist.text
+    assert "stream.m3u8" in playlist.text
+    assert media_playlist.status_code == 200
+    assert "segment_00000.ts" in media_playlist.text
     assert segment.status_code == 200
     assert segment.content == b"segment-data"
     assert deleted.status_code == 204
@@ -168,7 +173,7 @@ async def test_playlist_request_waits_for_initial_transcode_output(
         assert isinstance(session_directory, Path)
 
         def write_playlist() -> None:
-            (session_directory / "master.m3u8").write_text(
+            (session_directory / "stream.m3u8").write_text(
                 "#EXTM3U\n",
                 encoding="utf-8",
             )
@@ -254,6 +259,9 @@ async def test_playback_session_selects_direct_when_client_supports_media(
     assert response.json() == {
         "mode": "direct",
         "stream_url": f"/api/v1/media/{media_id}/stream",
+        "duration_seconds": 14.25,
+        "resume_position_seconds": 0.0,
+        "subtitle_tracks": [],
     }
     create_process.assert_awaited_once()
 
@@ -305,7 +313,7 @@ async def test_playback_session_falls_back_to_hls_for_unsupported_codec(
 
 
 @pytest.mark.asyncio
-async def test_audio_only_media_is_not_sent_to_hls(tmp_path: Path) -> None:
+async def test_audio_only_media_uses_audio_hls(tmp_path: Path) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()
     (source_path / "audio.mp4").write_bytes(b"media")
@@ -329,11 +337,11 @@ async def test_audio_only_media_is_not_sent_to_hls(tmp_path: Path) -> None:
                 json={"media_id": media_id},
             )
 
-    assert response.status_code == 415
-    assert (
-        response.json()["detail"] == "HLS transcoding is only available for video files"
-    )
-    create_process.assert_awaited_once()
+    assert response.status_code == 201
+    body = response.json()
+    assert body["mode"] == "hls"
+    assert body["audio_only"] is True
+    assert create_process.await_count >= 2
 
 
 @asynccontextmanager

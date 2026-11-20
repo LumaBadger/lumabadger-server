@@ -24,7 +24,7 @@ class BrowseItem(BaseModel):
     id: str
     name: str
     path: str
-    kind: Literal["folder", "video", "audio", "other"]
+    kind: Literal["folder", "video", "audio", "image", "other"]
     size_bytes: int | None = None
     modified_at: datetime | None = None
 
@@ -33,6 +33,10 @@ class BrowseListing(BaseModel):
     path: str
     parent_path: str | None
     items: list[BrowseItem]
+    total: int = 0
+    offset: int = 0
+    limit: int | None = None
+    has_more: bool = False
 
 
 def create_sources_router(
@@ -51,9 +55,13 @@ def create_sources_router(
         "/api/v1/sources/{source_id}/browse",
         response_model=DirectoryListing,
     )
-    def browse_source(source_id: str) -> DirectoryListing:
+    def browse_source(
+        source_id: str,
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ) -> DirectoryListing:
         try:
-            return browser.browse_source(source_id)
+            return browser.browse_source(source_id, limit=limit, offset=offset)
         except SourceUnavailableError as exc:
             raise HTTPException(status_code=404, detail="Source not found") from exc
         except (DirectoryReadError, PathOutsideSourceError) as exc:
@@ -63,9 +71,13 @@ def create_sources_router(
             ) from exc
 
     @router.get("/api/v1/browse", response_model=BrowseListing)
-    def browse_path(path: str = Query(default="/")) -> BrowseListing:
+    def browse_path(
+        path: str = Query(default="/"),
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ) -> BrowseListing:
         try:
-            return _browse_path(browser, path)
+            return _browse_path(browser, path, limit=limit, offset=offset)
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Directory not found") from exc
         except PathOutsideSourceError as exc:
@@ -80,9 +92,13 @@ def create_sources_router(
             ) from exc
 
     @router.get("/api/v1/browse/{directory_id}", response_model=DirectoryListing)
-    def browse_directory(directory_id: str) -> DirectoryListing:
+    def browse_directory(
+        directory_id: str,
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ) -> DirectoryListing:
         try:
-            return browser.browse_directory(directory_id)
+            return browser.browse_directory(directory_id, limit=limit, offset=offset)
         except InvalidIdentifierError as exc:
             raise HTTPException(status_code=404, detail="Directory not found") from exc
         except SourceUnavailableError as exc:
@@ -96,27 +112,44 @@ def create_sources_router(
     return router
 
 
-def _browse_path(browser: Browser, path: str) -> BrowseListing:
+def _browse_path(
+    browser: Browser,
+    path: str,
+    *,
+    limit: int = 200,
+    offset: int = 0,
+) -> BrowseListing:
     normalized = _normalize_path(path)
     sources = browser.list_sources()
 
     if normalized == "/":
+        items = [
+            BrowseItem(
+                id=source.id,
+                name=source.name,
+                path=f"/{source.id}",
+                kind="folder",
+            )
+            for source in sources
+        ]
+        page = items[offset : offset + limit]
         return BrowseListing(
             path="/",
             parent_path=None,
-            items=[
-                BrowseItem(
-                    id=source.id,
-                    name=source.name,
-                    path=f"/{source.id}",
-                    kind="folder",
-                )
-                for source in sources
-            ],
+            items=page,
+            total=len(items),
+            offset=offset,
+            limit=limit,
+            has_more=offset + len(page) < len(items),
         )
 
     source, relative_path = _source_for_path(normalized, sources)
-    listing = browser.browse_source_path(source.id, relative_path)
+    listing = browser.browse_source_path(
+        source.id,
+        relative_path,
+        limit=limit,
+        offset=offset,
+    )
     return BrowseListing(
         path=normalized,
         parent_path=_parent_path(normalized),
@@ -131,6 +164,10 @@ def _browse_path(browser: Browser, path: str) -> BrowseListing:
             )
             for entry in listing.entries
         ],
+        total=listing.total_entries,
+        offset=listing.offset,
+        limit=listing.limit,
+        has_more=listing.has_more,
     )
 
 
@@ -174,11 +211,15 @@ def _join_path(directory_path: str, name: str) -> str:
     return f"{directory_path.rstrip('/')}/{name}"
 
 
-def _app_kind(kind: EntryKind) -> Literal["folder", "video", "audio", "other"]:
+def _app_kind(
+    kind: EntryKind,
+) -> Literal["folder", "video", "audio", "image", "other"]:
     if kind is EntryKind.DIRECTORY:
         return "folder"
     if kind is EntryKind.VIDEO:
         return "video"
     if kind is EntryKind.AUDIO:
         return "audio"
+    if kind is EntryKind.IMAGE:
+        return "image"
     return "other"

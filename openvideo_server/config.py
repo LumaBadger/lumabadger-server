@@ -1,5 +1,6 @@
 """Application configuration models and YAML loading."""
 
+import ipaddress
 from pathlib import Path
 from typing import Self
 
@@ -25,6 +26,22 @@ class NetworkConfig(StrictModel):
     local_discovery: bool = True
     remote_access_enabled: bool = True
     require_pairing: bool = True
+    trusted_proxies: list[str] = Field(default_factory=list)
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def validate_trusted_proxies(cls, values: list[str]) -> list[str]:
+        normalized: list[str] = []
+        for value in values:
+            candidate = value.strip()
+            if not candidate:
+                raise ValueError("trusted proxy addresses cannot be blank")
+            try:
+                ipaddress.ip_network(candidate, strict=False)
+            except ValueError as exc:
+                raise ValueError(f"invalid trusted proxy address: {candidate}") from exc
+            normalized.append(candidate)
+        return normalized
 
 
 class PlaybackConfig(StrictModel):
@@ -32,6 +49,8 @@ class PlaybackConfig(StrictModel):
     hardware_acceleration: bool = True
     preferred_video_codec: str = "h264"
     preferred_audio_codec: str = "aac"
+    session_idle_timeout_seconds: int = Field(default=300, ge=30)
+    hls_segment_seconds: int = Field(default=4, ge=1, le=30)
 
 
 class SourceConfig(StrictModel):
