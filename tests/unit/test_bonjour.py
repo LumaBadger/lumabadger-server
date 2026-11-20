@@ -11,6 +11,7 @@ from openvideo_server.discovery.bonjour import (
     SERVICE_TYPE,
     BonjourAdvertiser,
     build_txt_records,
+    normalize_service_name,
     server_id_for,
 )
 
@@ -75,6 +76,13 @@ def test_build_txt_records_marks_pairing_requirement() -> None:
     }
 
 
+def test_normalize_service_name_replaces_whitespace_with_hyphens() -> None:
+    assert normalize_service_name("Living Room Mac") == "Living-Room-Mac"
+    assert normalize_service_name("  Living   Room  ") == "Living-Room"
+    assert normalize_service_name("OpenVideo") == "OpenVideo"
+    assert normalize_service_name("   ") == "OpenVideo Server"
+
+
 def test_advertiser_exposes_service_name_and_txt_records() -> None:
     advertiser = BonjourAdvertiser(
         name="Living Room",
@@ -85,7 +93,7 @@ def test_advertiser_exposes_service_name_and_txt_records() -> None:
     )
 
     assert advertiser.server_id == "server-1"
-    assert advertiser.service_name() == f"Living Room.{SERVICE_TYPE}"
+    assert advertiser.service_name() == f"Living-Room.{SERVICE_TYPE}"
     assert advertiser.txt_records() == {
         "server_id": "server-1",
         "version": "9.9.9",
@@ -121,14 +129,46 @@ async def test_start_removes_previous_advertisement_after_rename(
     assert [info.name for info in responder.unregistered] == [
         f"Old Name.{SERVICE_TYPE}"
     ]
-    assert [info.name for info in responder.registered] == [f"New Name.{SERVICE_TYPE}"]
-    assert state_path.read_text(encoding="utf-8") == "New Name"
+    assert [info.name for info in responder.registered] == [f"New-Name.{SERVICE_TYPE}"]
+    assert state_path.read_text(encoding="utf-8") == "New-Name"
 
     await advertiser.stop()
 
 
 @pytest.mark.asyncio
 async def test_start_does_not_remove_current_advertisement_when_unchanged(
+    tmp_path: Path,
+) -> None:
+    state_path = tmp_path / "bonjour_service_name"
+    state_path.write_text("Living-Room", encoding="utf-8")
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FakeZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+        state_path=state_path,
+    )
+
+    with patch("importlib.import_module", return_value=fake_module):
+        await advertiser.start()
+
+    responder = FakeZeroconf.instances[0]
+    assert responder.unregistered == []
+    assert [info.name for info in responder.registered] == [
+        f"Living-Room.{SERVICE_TYPE}"
+    ]
+
+    await advertiser.stop()
+
+
+@pytest.mark.asyncio
+async def test_start_replaces_legacy_spaced_advertisement(
     tmp_path: Path,
 ) -> None:
     state_path = tmp_path / "bonjour_service_name"
@@ -151,10 +191,13 @@ async def test_start_does_not_remove_current_advertisement_when_unchanged(
         await advertiser.start()
 
     responder = FakeZeroconf.instances[0]
-    assert responder.unregistered == []
-    assert [info.name for info in responder.registered] == [
+    assert [info.name for info in responder.unregistered] == [
         f"Living Room.{SERVICE_TYPE}"
     ]
+    assert [info.name for info in responder.registered] == [
+        f"Living-Room.{SERVICE_TYPE}"
+    ]
+    assert state_path.read_text(encoding="utf-8") == "Living-Room"
 
     await advertiser.stop()
 
@@ -209,7 +252,7 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
     assert len(responder.registered) == 1
     service_info = responder.registered[0]
     assert service_info.service_type == SERVICE_TYPE
-    assert service_info.name == f"Living Room.{SERVICE_TYPE}"
+    assert service_info.name == f"Living-Room.{SERVICE_TYPE}"
     assert service_info.kwargs["port"] == 8080
     assert service_info.kwargs["server"] == "test-host.local."
     assert service_info.kwargs["addresses"] == ["192.0.2.10"]

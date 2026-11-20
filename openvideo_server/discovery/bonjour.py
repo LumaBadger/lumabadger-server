@@ -10,7 +10,14 @@ from typing import Any
 from openvideo_server import __version__
 
 SERVICE_TYPE = "_openvideo._tcp.local."
+DEFAULT_SERVICE_NAME = "OpenVideo Server"
 LOGGER = logging.getLogger(__name__)
+
+
+def normalize_service_name(name: str) -> str:
+    """Replace whitespace in a configured name with hyphens for mDNS."""
+    normalized = "-".join(name.split())
+    return normalized or DEFAULT_SERVICE_NAME
 
 
 def server_id_for(server_name: str, hostname: str | None = None) -> str:
@@ -38,6 +45,8 @@ def local_ipv4_addresses() -> list[str]:
     addresses: list[str] = []
     for info in infos:
         address = info[4][0]
+        if not isinstance(address, str):
+            continue
         if address == "0.0.0.0" or address.startswith(("127.", "169.254.")):
             continue
         if address not in addresses:
@@ -72,7 +81,7 @@ class BonjourAdvertiser:
         server_id: str | None = None,
         state_path: str | Path | None = None,
     ) -> None:
-        self._name = name
+        self._name = normalize_service_name(name)
         self._port = port
         self._requires_auth = requires_auth
         self._version = version
