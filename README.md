@@ -98,12 +98,15 @@ network:
   local_discovery: true
   remote_access_enabled: true
   require_pairing: true
+  trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
 
 playback:
   max_simultaneous_transcodes: 2
   hardware_acceleration: true # VideoToolbox (Apple Silicon)
   preferred_video_codec: "h264"
   preferred_audio_codec: "aac"
+  session_idle_timeout_seconds: 300
+  hls_segment_seconds: 4
 
 sources:
   - id: "src-movies"
@@ -158,6 +161,22 @@ disables token checks on media and browsing routes for trusted networks.
 When `network.local_discovery` is enabled and the `zeroconf` dependency is
 available, the server advertises `_openvideo._tcp.local` via Bonjour with
 `server_id`, `version`, and `requires_auth` TXT records.
+
+### Remote access and TLS
+
+OpenVideo Server serves plain HTTP and does not terminate TLS itself. For
+remote access, terminate TLS at a reverse proxy (Caddy, nginx, or a similar
+tool) or connect over a private VPN overlay such as Tailscale. When a reverse
+proxy forwards requests, add its address or CIDR range to
+`network.trusted_proxies` so the server reads the first `X-Forwarded-For` (or
+`X-Real-IP`) entry for loopback detection; without this setting, `/api/v1/auth/pin`
+trusts the direct TCP peer. Set `network.remote_access_enabled` to `false` to
+reject every non-loopback request, and use `network.require_pairing` to keep
+bearer-token checks enabled for remote clients.
+
+On the server host, the localhost-only `/pair` page requests a PIN and displays
+it for entry on the client. The same exchange is available directly through
+`POST /api/v1/auth/pin`.
 
 ---
 
@@ -273,29 +292,29 @@ played directly returns `415 Unsupported Media Type`.
     - Applies ad-hoc / Developer ID code signing.
     - Packages zipped artifact / DMG and publishes a GitHub Release.
   - macOS `launchd` LaunchAgent generator (`openvideo-server install-agent`) for background auto-start on login.
-- [ ] **Phase 8: Server Gap Remediation (Prioritized)**
+- [x] **Phase 8: Server Gap Remediation (Prioritized)**
   - **P0: Correctness**
-    - [ ] Return `resume_position_seconds`, `duration_seconds`, and subtitle track metadata from `/api/v1/playback/session`.
-    - [ ] Make opaque media IDs resolvable after restart so history entries and existing download, playback, and thumbnail links do not disappear.
-    - [ ] Harden `/api/v1/auth/pin` loopback detection for trusted reverse proxies instead of trusting the TCP peer address.
+    - [x] Return `resume_position_seconds`, `duration_seconds`, and subtitle track metadata from `/api/v1/playback/session`.
+    - [x] Make opaque media IDs resolvable after restart so history entries and existing download, playback, and thumbnail links do not disappear.
+    - [x] Harden `/api/v1/auth/pin` loopback detection for trusted reverse proxies instead of trusting the TCP peer address.
   - **P1: High-impact gaps**
-    - [ ] Replace raw-extension container matching in direct-play selection with an explicit AVPlayer-compatible container map.
-    - [ ] Honor the client `quality` request and expose HLS variants instead of a fixed 4 Mbps rendition.
-    - [ ] Add an audio-only transcoding fallback so incompatible audio does not return `415`.
-    - [ ] Support HLS start offsets and forward seeking.
-    - [ ] Add image classification and image thumbnail generation.
-    - [ ] Add idle-session cleanup and return `429` or `503` when transcode slots are exhausted.
-    - [ ] Add pairing rate limiting and lockout.
-    - [ ] Add a remux or transcode download option for offline playback of unsupported containers.
+    - [x] Replace raw-extension container matching in direct-play selection with an explicit AVPlayer-compatible container map.
+    - [x] Honor the client `quality` request and expose HLS variants instead of a fixed 4 Mbps rendition.
+    - [x] Add an audio-only transcoding fallback so incompatible audio does not return `415`.
+    - [x] Support HLS start offsets and forward seeking.
+    - [x] Add image classification and image thumbnail generation.
+    - [x] Add idle-session cleanup and return `429` or `503` when transcode slots are exhausted.
+    - [x] Add pairing rate limiting and lockout.
+    - [x] Add a remux or transcode download option for offline playback of unsupported containers.
   - **P2: Completeness and hardening**
-    - [ ] Paginate large directory listings.
-    - [ ] Add remuxing for compatible codecs in unsupported containers.
-    - [ ] Discover and convert sidecar subtitle files.
-    - [ ] Cache `ffprobe` results by file size and modification time.
-    - [ ] Define per-device history behavior and filter history by device where appropriate.
-    - [ ] Add TLS termination or document the supported reverse-proxy/VPN deployment path.
-    - [ ] Wire `remote_access_enabled`, cache retention, preferred video/audio codecs, and `read_only`.
-    - [ ] Add a localhost-only PIN page or remove the web-dashboard reference from client documentation.
-    - [ ] Return the stable Bonjour `server_id` from `/api/v1/server/info` for server and token deduplication.
-    - [ ] Throttle `last_seen_at` writes to roughly once per minute per device.
-    - [ ] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
+    - [x] Paginate large directory listings.
+    - [x] Add remuxing for compatible codecs in unsupported containers.
+    - [x] Discover and convert sidecar subtitle files.
+    - [x] Cache `ffprobe` results by file size and modification time.
+    - [x] Define per-device history behavior and filter history by device where appropriate.
+    - [x] Add TLS termination or document the supported reverse-proxy/VPN deployment path.
+    - [x] Wire `remote_access_enabled`, cache retention, preferred video/audio codecs, and `read_only`.
+    - [x] Add a localhost-only PIN page or remove the web-dashboard reference from client documentation.
+    - [x] Return the stable Bonjour `server_id` from `/api/v1/server/info` for server and token deduplication.
+    - [x] Throttle `last_seen_at` writes to roughly once per minute per device.
+    - [x] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
