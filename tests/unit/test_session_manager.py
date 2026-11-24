@@ -108,7 +108,7 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
             == "h264_videotoolbox"
         )
         playlist_type_index = transcode_arguments.index("-hls_playlist_type")
-        assert transcode_arguments[playlist_type_index + 1] == "event"
+        assert transcode_arguments[playlist_type_index + 1] == "vod"
         list_size_index = transcode_arguments.index("-hls_list_size")
         assert transcode_arguments[list_size_index + 1] == "0"
         keyframe_index = transcode_arguments.index("-force_key_frames")
@@ -354,6 +354,65 @@ async def test_hls_session_wait_for_playlist_times_out(tmp_path: Path) -> None:
         session = await manager.start_session(tmp_path / "movie.mp4")
         with pytest.raises(SessionNotReadyError):
             await manager.wait_for_playlist(session.id, timeout_seconds=0.01)
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_playlist_requires_endlist(tmp_path: Path) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\nseg_00000.m4s\n",
+            encoding="utf-8",
+        )
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        with pytest.raises(TranscodeError):
+            await manager.wait_for_playlist(session.id)
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_playlist_returns_after_endlist(tmp_path: Path) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\nseg_00000.m4s\n#EXT-X-ENDLIST\n",
+            encoding="utf-8",
+        )
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        await manager.wait_for_playlist(session.id)
         await manager.close_all()
 
 

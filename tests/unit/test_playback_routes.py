@@ -52,6 +52,10 @@ class _RunningProcess(_FakeProcess):
         self.returncode = -9
         self._stopped.set()
 
+    def finish(self) -> None:
+        self.returncode = 0
+        self._stopped.set()
+
     async def wait(self) -> int:
         await self._stopped.wait()
         assert self.returncode is not None
@@ -106,7 +110,8 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
         (session_directory / "stream.m3u8").write_text(
-            "#EXTM3U\nsegment_00000.ts\n",
+            "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+            "#EXTINF:4.0,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
             encoding="utf-8",
         )
         (session_directory / "segment_00000.ts").write_bytes(b"segment-data")
@@ -146,7 +151,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
 
 
 @pytest.mark.asyncio
-async def test_playlist_request_waits_for_initial_transcode_output(
+async def test_playlist_request_waits_for_complete_transcode(
     tmp_path: Path,
 ) -> None:
     source_path = tmp_path / "media"
@@ -173,14 +178,18 @@ async def test_playlist_request_waits_for_initial_transcode_output(
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
 
-        def write_playlist() -> None:
+        process = _RunningProcess()
+
+        def complete_transcode() -> None:
             (session_directory / "stream.m3u8").write_text(
-                "#EXTM3U\n",
+                "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                "#EXTINF:4.0,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
                 encoding="utf-8",
             )
+            process.finish()
 
-        asyncio.get_running_loop().call_later(0.1, write_playlist)
-        return _RunningProcess()
+        asyncio.get_running_loop().call_later(0.1, complete_transcode)
+        return process
 
     with patch(
         "asyncio.create_subprocess_exec",
@@ -194,10 +203,15 @@ async def test_playlist_request_waits_for_initial_transcode_output(
             assert created.status_code == 201
             session = created.json()
             playlist = await client.get(session["playlist_url"])
+            media_playlist = await client.get(
+                f"/api/v1/playback/{session['session_id']}/stream.m3u8"
+            )
             await client.delete(f"/api/v1/playback/{session['session_id']}")
 
     assert playlist.status_code == 200
     assert playlist.text.startswith("#EXTM3U")
+    assert media_playlist.status_code == 200
+    assert "#EXT-X-ENDLIST" in media_playlist.text
 
 
 @pytest.mark.asyncio
@@ -303,7 +317,8 @@ async def test_mkv_hevc_uses_hls_and_tags_hvc1_despite_matching_capabilities(
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
         (session_directory / "stream.m3u8").write_text(
-            "#EXTM3U\ninit.mp4\nseg_00000.m4s\n",
+            "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\ninit.mp4\n"
+            "#EXTINF:4.0,\nseg_00000.m4s\n#EXT-X-ENDLIST\n",
             encoding="utf-8",
         )
         (session_directory / "init.mp4").write_bytes(b"init-data")

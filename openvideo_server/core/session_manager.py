@@ -13,7 +13,6 @@ from openvideo_server.config import PlaybackConfig
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
-PLAYLIST_WAIT_TIMEOUT_SECONDS = 10.0
 HARDWARE_STARTUP_WAIT_SECONDS = 3.0
 IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
 MASTER_PLAYLIST_NAME = "master.m3u8"
@@ -356,26 +355,30 @@ class HlsSessionManager:
     async def wait_for_playlist(
         self,
         session_id: str,
-        timeout_seconds: float = PLAYLIST_WAIT_TIMEOUT_SECONDS,
+        timeout_seconds: float | None = None,
     ) -> None:
-        """Wait until FFmpeg has written a non-empty HLS media playlist."""
+        """Wait until the transcode is complete and published as VOD."""
         session = self._get_session(session_id)
-        session.last_accessed = time.monotonic()
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout_seconds
+        deadline = None if timeout_seconds is None else loop.time() + timeout_seconds
         while True:
+            session.last_accessed = time.monotonic()
             if session.error is not None:
                 raise TranscodeError("HLS transcoding failed")
-            try:
-                if session.media_playlist_path.stat().st_size > 0:
-                    return
-            except FileNotFoundError:
-                pass
-            except OSError as exc:
-                raise TranscodeError("Could not read HLS playlist") from exc
-
             if session.finished:
-                raise SessionNotFoundError("HLS playlist is unavailable")
+                try:
+                    playlist = session.media_playlist_path.read_text(encoding="utf-8")
+                except FileNotFoundError as exc:
+                    raise SessionNotFoundError("HLS playlist is unavailable") from exc
+                except OSError as exc:
+                    raise TranscodeError("Could not read HLS playlist") from exc
+                if "#EXT-X-ENDLIST" not in playlist:
+                    raise TranscodeError("HLS playlist is incomplete")
+                return
+
+            if deadline is None:
+                await asyncio.sleep(0.05)
+                continue
             remaining = deadline - loop.time()
             if remaining <= 0:
                 raise SessionNotReadyError("HLS playlist is not ready")
@@ -766,7 +769,7 @@ def _transcode_arguments(
             "-force_key_frames",
             f"expr:gte(t,n_forced*{segment_seconds})",
             "-hls_playlist_type",
-            "event",
+            "vod",
             "-hls_list_size",
             "0",
             "-hls_flags",
