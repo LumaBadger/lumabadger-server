@@ -302,7 +302,12 @@ async def test_mkv_hevc_uses_hls_and_tags_hvc1_despite_matching_capabilities(
         transcode_commands.append(args)
         session_directory = kwargs["cwd"]
         assert isinstance(session_directory, Path)
-        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\ninit.mp4\nseg_00000.m4s\n",
+            encoding="utf-8",
+        )
+        (session_directory / "init.mp4").write_bytes(b"init-data")
+        (session_directory / "seg_00000.m4s").write_bytes(b"segment-data")
         return _FakeProcess()
 
     with patch(
@@ -325,13 +330,26 @@ async def test_mkv_hevc_uses_hls_and_tags_hvc1_despite_matching_capabilities(
             session = response.json()
             assert session["mode"] == "hls"
             playlist = await client.get(session["playlist_url"])
+            session_url = session["playlist_url"].rsplit("/", 1)[0]
+            init_segment = await client.get(f"{session_url}/init.mp4")
+            media_segment = await client.get(f"{session_url}/seg_00000.m4s")
             await client.delete(f"/api/v1/playback/{session['session_id']}")
 
     assert transcode_commands
     transcode_arguments = transcode_commands[0]
     assert transcode_arguments[transcode_arguments.index("-c") + 1] == "copy"
     assert transcode_arguments[transcode_arguments.index("-tag:v") + 1] == "hvc1"
+    assert (
+        transcode_arguments[transcode_arguments.index("-hls_segment_type") + 1]
+        == "fmp4"
+    )
     assert 'CODECS="hvc1,mp4a.40.2"' in playlist.text
+    assert "#EXT-X-VERSION:7" in playlist.text
+    assert init_segment.status_code == 200
+    assert init_segment.headers["content-type"].startswith("video/mp4")
+    assert media_segment.status_code == 200
+    assert media_segment.headers["content-type"].startswith("video/mp4")
+    assert media_segment.content == b"segment-data"
 
 
 @pytest.mark.asyncio

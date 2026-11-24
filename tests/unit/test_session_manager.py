@@ -252,6 +252,12 @@ async def test_hevc_remux_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None:
         tag_index = transcode_arguments.index("-tag:v")
         assert transcode_arguments[tag_index + 1] == "hvc1"
         assert 'CODECS="hvc1,mp4a.40.2"' in manager.get_playlist(session.id)
+        assert "#EXT-X-VERSION:7" in manager.get_playlist(session.id)
+        assert (
+            transcode_arguments[transcode_arguments.index("-hls_segment_type") + 1]
+            == "fmp4"
+        )
+        assert "seg_%05d.m4s" in transcode_arguments
         await manager.close_all()
 
 
@@ -288,6 +294,12 @@ async def test_hevc_encode_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None
         tag_index = transcode_arguments.index("-tag:v")
         assert transcode_arguments[tag_index + 1] == "hvc1"
         assert 'CODECS="hvc1,mp4a.40.2"' in manager.get_playlist(session.id)
+        assert "#EXT-X-VERSION:7" in manager.get_playlist(session.id)
+        assert (
+            transcode_arguments[transcode_arguments.index("-hls_segment_type") + 1]
+            == "fmp4"
+        )
+        assert "seg_%05d.m4s" in transcode_arguments
         await manager.close_all()
 
 

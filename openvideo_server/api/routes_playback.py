@@ -322,10 +322,13 @@ def create_playback_router(
             raise HTTPException(
                 status_code=502, detail="HLS transcoding failed"
             ) from exc
-        return FileResponse(
-            segment_path,
-            media_type=mimetypes.guess_type(segment_path.name)[0] or "video/mp2t",
+        suffix = segment_path.suffix.casefold()
+        media_type = (
+            "video/mp4"
+            if suffix in {".m4s", ".mp4"}
+            else mimetypes.guess_type(segment_path.name)[0] or "video/mp2t"
         )
+        return FileResponse(segment_path, media_type=media_type)
 
     @router.delete(
         "/api/v1/playback/{session_id}",

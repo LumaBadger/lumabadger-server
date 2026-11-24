@@ -18,7 +18,7 @@ HARDWARE_STARTUP_WAIT_SECONDS = 3.0
 IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
 MASTER_PLAYLIST_NAME = "master.m3u8"
 MEDIA_PLAYLIST_NAME = "stream.m3u8"
-_SEGMENT_NAME_PATTERN = re.compile(r"segment_\d{5,}\.ts")
+_SEGMENT_NAME_PATTERN = re.compile(r"(?:segment_\d{5,}\.ts|seg_\d{5,}\.m4s|init\.mp4)")
 
 _DIRECT_COPY_VIDEO_CODECS = frozenset({"h264", "hevc"})
 _DIRECT_COPY_AUDIO_CODECS = frozenset({"aac", "mp3", "ac3", "eac3", "alac"})
@@ -273,6 +273,10 @@ class HlsSessionManager:
             source_audio_codec=source_audio_codec,
             preferred_audio_codec=self._playback_config.preferred_audio_codec,
         )
+        fmp4 = (
+            not audio_only
+            and (video_codec or "").strip().casefold() in _HEVC_VIDEO_CODECS
+        )
         try:
             session_directory.mkdir(parents=True, exist_ok=False)
             master_playlist_path.write_text(
@@ -282,6 +286,7 @@ class HlsSessionManager:
                     width=width,
                     height=height,
                     codecs=_codecs_attribute(video_codec, audio_codec),
+                    fmp4=fmp4,
                 ),
                 encoding="utf-8",
             )
@@ -297,6 +302,7 @@ class HlsSessionManager:
                     remux=remux,
                     segment_seconds=self._playback_config.hls_segment_seconds,
                     preferred_audio_codec=self._playback_config.preferred_audio_codec,
+                    fmp4=fmp4,
                 ),
                 cwd=session_directory,
                 stdout=asyncio.subprocess.DEVNULL,
@@ -625,6 +631,7 @@ def _master_playlist(
     width: int | None,
     height: int | None,
     codecs: str | None = None,
+    fmp4: bool = False,
 ) -> str:
     stream_inf = (
         f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={bandwidth}"
@@ -636,7 +643,7 @@ def _master_playlist(
     stream_inf += f',NAME="{rendition.name}"'
     return (
         "#EXTM3U\n"
-        "#EXT-X-VERSION:3\n"
+        f"#EXT-X-VERSION:{7 if fmp4 else 3}\n"
         "#EXT-X-INDEPENDENT-SEGMENTS\n"
         f"{stream_inf}\n"
         f"{MEDIA_PLAYLIST_NAME}\n"
@@ -719,6 +726,7 @@ def _transcode_arguments(
     remux: bool,
     segment_seconds: int,
     preferred_audio_codec: str,
+    fmp4: bool = False,
 ) -> tuple[str, ...]:
     arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
     if start_seconds > 0:
@@ -763,9 +771,20 @@ def _transcode_arguments(
             "0",
             "-hls_flags",
             "independent_segments",
-            "-hls_segment_filename",
-            "segment_%05d.ts",
-            MEDIA_PLAYLIST_NAME,
         ]
     )
+    if fmp4:
+        arguments.extend(
+            [
+                "-hls_segment_type",
+                "fmp4",
+                "-hls_fmp4_init_filename",
+                "init.mp4",
+                "-hls_segment_filename",
+                "seg_%05d.m4s",
+            ]
+        )
+    else:
+        arguments.extend(["-hls_segment_filename", "segment_%05d.ts"])
+    arguments.append(MEDIA_PLAYLIST_NAME)
     return tuple(arguments)
