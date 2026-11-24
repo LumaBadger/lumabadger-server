@@ -47,6 +47,10 @@ _AVPLAYER_FORMAT_CONTAINERS: dict[str, frozenset[str]] = {
     "aiff": frozenset({"aiff", "aif"}),
     "flac": frozenset({"flac"}),
     "caf": frozenset({"caf"}),
+    "aac": frozenset({"aac", "adts", "adts_aac"}),
+    "adts": frozenset({"adts", "adts_aac", "aac"}),
+    "ogg": frozenset({"ogg", "oga", "opus"}),
+    "opus": frozenset({"opus", "ogg", "oga"}),
 }
 
 
@@ -350,12 +354,20 @@ def _supports_direct_play(
     if not video_codecs and not audio_codecs:
         return False
     return all(
-        codec is not None and codec.casefold() in client.video_codecs
-        for codec in video_codecs
-    ) and all(
-        codec is not None and codec.casefold() in client.audio_codecs
-        for codec in audio_codecs
-    )
+        _codec_is_supported(codec, client.video_codecs) for codec in video_codecs
+    ) and all(_codec_is_supported(codec, client.audio_codecs) for codec in audio_codecs)
+
+
+def _codec_is_supported(codec: str | None, supported: set[str]) -> bool:
+    """Match a probed codec against a client capability, including PCM family."""
+    if codec is None:
+        return False
+    normalized = codec.casefold()
+    if normalized in supported:
+        return True
+    if normalized.startswith("pcm_"):
+        return "pcm" in supported
+    return False
 
 
 async def _resume_position(

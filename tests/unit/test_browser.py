@@ -105,5 +105,30 @@ def test_browser_rejects_unknown_and_non_directory_ids(tmp_path: Path) -> None:
         browser.browse_directory(media_entry.id)
 
 
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "track.aac",
+        "track.aiff",
+        "track.caf",
+        "track.m4a",
+        "track.mp3",
+        "track.opus",
+        "track.wav",
+    ],
+)
+def test_native_audio_formats_are_classified_as_audio(
+    tmp_path: Path,
+    filename: str,
+) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    (source_root / filename).write_bytes(b"audio")
+
+    listing = Browser([_source(source_root)]).browse_source("films")
+
+    assert listing.entries[0].kind == EntryKind.AUDIO
+
+
 def _source(path: Path) -> SourceConfig:
     return SourceConfig(id="films", name="Films", path=path)

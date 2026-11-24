@@ -9,7 +9,11 @@ import pytest
 from fastapi import FastAPI
 
 from openvideo_server import __version__
-from openvideo_server.api.routes_server import CAPABILITY_VERSION
+from openvideo_server.api.routes_server import (
+    CAPABILITY_VERSION,
+    NATIVE_AUDIO_CODECS,
+    NATIVE_AUDIO_CONTAINERS,
+)
 from openvideo_server.config import AppConfig, NetworkConfig, ServerConfig
 from openvideo_server.discovery.bonjour import server_id_for
 from openvideo_server.main import create_app
@@ -45,7 +49,9 @@ async def test_server_info_reports_version_pairing_and_capabilities(
             "thumbnails",
             "image_thumbnails",
             "images",
+            "audio_playback",
             "direct_play",
+            "audio_direct_play",
             "hls_transcoding",
             "hls_variants",
             "quality_selection",
@@ -59,6 +65,10 @@ async def test_server_info_reports_version_pairing_and_capabilities(
             "download",
             "offline_download",
         ],
+        "audio_capabilities": {
+            "containers": NATIVE_AUDIO_CONTAINERS,
+            "codecs": NATIVE_AUDIO_CODECS,
+        },
     }
 
 

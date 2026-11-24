@@ -1,6 +1,7 @@
 """Tests for HLS playback HTTP routes."""
 
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -342,6 +343,134 @@ async def test_audio_only_media_uses_audio_hls(tmp_path: Path) -> None:
     assert body["mode"] == "hls"
     assert body["audio_only"] is True
     assert create_process.await_count >= 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "format_name", "codec_name", "container", "client_codec"),
+    [
+        ("track.m4a", "mov,mp4,m4a", "aac", "m4a", "aac"),
+        ("track.mp3", "mp3", "mp3", "mp3", "mp3"),
+        ("track.wav", "wav", "pcm_s16le", "wav", "pcm"),
+        ("track.aac", "aac", "aac", "adts", "aac"),
+        ("track.caf", "caf", "aac", "caf", "aac"),
+        ("track.aiff", "aiff", "pcm_s16be", "aiff", "pcm"),
+    ],
+)
+async def test_native_audio_formats_use_direct_play(
+    tmp_path: Path,
+    filename: str,
+    format_name: str,
+    codec_name: str,
+    container: str,
+    client_codec: str,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / filename).write_bytes(b"audio")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="music", name="Music", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("music").entries[0].id
+    probe_output = json.dumps(
+        {
+            "format": {"format_name": format_name, "duration": "9.5"},
+            "streams": [{"index": 0, "codec_type": "audio", "codec_name": codec_name}],
+        }
+    ).encode()
+    create_process = AsyncMock(return_value=_FakeProcess(stdout=probe_output))
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "client_capabilities": {
+                        "containers": [container],
+                        "audio_codecs": [client_codec],
+                    },
+                },
+            )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["mode"] == "direct"
+    assert body["stream_url"] == f"/api/v1/media/{media_id}/stream"
+    assert body["duration_seconds"] == 9.5
+    create_process.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "format_name", "codec_name", "container"),
+    [
+        ("track.flac", "flac", "flac", "flac"),
+        ("track.opus", "ogg", "opus", "ogg"),
+    ],
+)
+async def test_flac_and_opus_transcode_when_client_cannot_play_natively(
+    tmp_path: Path,
+    filename: str,
+    format_name: str,
+    codec_name: str,
+    container: str,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / filename).write_bytes(b"audio")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="music", name="Music", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("music").entries[0].id
+    probe_output = json.dumps(
+        {
+            "format": {"format_name": format_name, "duration": "9.5"},
+            "streams": [{"index": 0, "codec_type": "audio", "codec_name": codec_name}],
+        }
+    ).encode()
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        if args[0] == "ffprobe":
+            return _FakeProcess(stdout=probe_output)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "client_capabilities": {
+                        "containers": [container],
+                        "audio_codecs": ["aac"],
+                    },
+                },
+            )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["mode"] == "hls"
+    assert body["audio_only"] is True
+    assert body["playlist_url"].endswith("/master.m3u8")
 
 
 @asynccontextmanager

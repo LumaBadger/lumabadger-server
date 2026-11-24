@@ -15,7 +15,22 @@ from openvideo_server.config import SourceConfig
 VIDEO_EXTENSIONS = frozenset(
     {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".ts", ".webm"}
 )
-AUDIO_EXTENSIONS = frozenset({".aac", ".aiff", ".flac", ".m4a", ".mp3", ".ogg", ".wav"})
+AUDIO_EXTENSIONS = frozenset(
+    {
+        ".aac",
+        ".adts",
+        ".aif",
+        ".aiff",
+        ".caf",
+        ".flac",
+        ".m4a",
+        ".mp3",
+        ".oga",
+        ".ogg",
+        ".opus",
+        ".wav",
+    }
+)
 IMAGE_EXTENSIONS = frozenset(
     {
         ".avif",
