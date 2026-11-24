@@ -58,7 +58,7 @@ The server is implemented in **Python 3 (AsyncIO) + FastAPI + Uvicorn**, interac
 2. **Virtual File Browser:** Traverses configured source directories on demand, validating and sandboxing paths against path-traversal attacks (`..`).
 3. **Media Inspector (`ffprobe`):** Probes duration, container, video/audio codecs, display dimensions, orientation/rotation tags, and subtitle tracks. Results are cached by file size + modification time.
 4. **Transcoding Pipeline (`ffmpeg`):**
-   - Direct Play: Serves native MP4/M4V/MOV/MP3/AAC directly via HTTP Byte-Range requests.
+   - Direct Play: Serves native MP4/M4V/MOV video and M4A/MP3/WAV/ADTS AAC/CAF/AIFF audio directly via HTTP Byte-Range requests.
    - Remuxing: Repackages compatible video/audio streams into an MPEG-TS / fragmented MP4 container.
    - Transcoding: Converts incompatible streams to H.264 (`h264_videotoolbox`) + AAC stereo in an HLS (`.m3u8` + `.ts`) pipeline.
 5. **Thumbnail Generator:** Grabs a keyframe frame (~10% into the media) asynchronously, scales it (max 480px), and persists it into the filesystem cache.
@@ -226,7 +226,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/browse?path={path}` | Browse a logical client path (`/` lists configured sources) |
 | `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
 | `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
-| `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached thumbnail preview |
+| `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached video, image, or audio artwork preview |
 | `GET` | `/api/v1/thumbnails/{media_id}?size={px}` | Legacy thumbnail alias for older clients |
 | `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
 | `POST` | `/api/v1/playback/session` | Select Direct Play when client capabilities match the media; otherwise create an HLS session |
@@ -248,8 +248,16 @@ enabled. Device-management routes always require a bearer token.
 Playback session requests may include `client_capabilities` with `video_codecs`,
 `audio_codecs`, and `containers` arrays. Direct Play is selected only when the
 container and every audio/video codec are supported. If capabilities are omitted
-or incompatible, video media falls back to HLS; audio-only media that cannot be
-played directly returns `415 Unsupported Media Type`.
+or incompatible, video media falls back to HLS. Audio-only media that cannot be
+played directly falls back to audio-only HLS with AAC, so clients always receive
+a playable session for supported audio files. FLAC and Opus are server-transcoded
+unless the client declares native support.
+
+`/api/v1/server/info` reports `capability_version: 3`, an `audio_capabilities`
+object with the server's native `containers` and `codecs`, and the
+`audio_playback`, `audio_direct_play`, and `audio_artwork` capabilities. Audio
+thumbnails use embedded cover art when present and otherwise return a generated
+neutral placeholder image.
 
 ---
 
@@ -320,8 +328,9 @@ played directly returns `415 Unsupported Media Type`.
     - [x] Return the stable Bonjour `server_id` from `/api/v1/server/info` for server and token deduplication.
     - [x] Throttle `last_seen_at` writes to roughly once per minute per device.
     - [x] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
-- [ ] **Phase 9: Audio Playback & Artwork**
-  - Support streaming and playback for audio files, including M4A, MP3, and WAV.
-  - Provide a generic audio thumbnail when no embedded artwork is available.
-  - Declare ADTS AAC, CAF, and AIFF big-endian PCM capabilities, and verify direct and HLS playback across native audio formats.
-  - Keep FLAC and Opus server-transcoded when the client cannot play them natively.
+- [x] **Phase 9: Audio Playback & Artwork**
+  - [x] Stream and play M4A, MP3, WAV, ADTS AAC, CAF, and AIFF via Direct Play, with audio-only HLS AAC as the fallback.
+  - [x] Serve embedded cover art from audio thumbnails, with a generated placeholder when no artwork is available.
+  - [x] Declare native audio containers/codecs and the `audio_playback`, `audio_direct_play`, and `audio_artwork` capabilities.
+  - [x] Verify direct and HLS selection across native audio formats with unit tests.
+  - [x] Keep FLAC and Opus server-transcoded when the client cannot play them natively.
