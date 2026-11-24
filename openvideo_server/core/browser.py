@@ -13,7 +13,18 @@ from pydantic import BaseModel
 from openvideo_server.config import SourceConfig
 
 VIDEO_EXTENSIONS = frozenset(
-    {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".ts", ".webm"}
+    {
+        ".avi",
+        ".m4v",
+        ".mkv",
+        ".mov",
+        ".mp4",
+        ".mpeg",
+        ".mpg",
+        ".ts",
+        ".webm",
+        ".wmv",
+    }
 )
 AUDIO_EXTENSIONS = frozenset(
     {

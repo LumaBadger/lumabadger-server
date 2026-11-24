@@ -181,6 +181,36 @@ async def test_thumbnail_route_requires_pairing(tmp_path: Path) -> None:
     create_process.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_thumbnail_route_generates_wmv_thumbnail(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.wmv").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        thumbnail_cache_directory=tmp_path / "thumbnails",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        Path(args[-1]).write_bytes(b"\xff\xd8jpeg")
+        return _FakeProcess()
+
+    create_process = AsyncMock(side_effect=fake_create_process)
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content == b"\xff\xd8jpeg"
+    create_process.assert_awaited_once()
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
