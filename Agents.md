@@ -11,6 +11,7 @@ This repository houses the server component of **OpenVideo**, an open-source, li
 3. **No Heavy Task Queues:** Do not introduce Celery, Redis, RQ, or RabbitMQ. All background work (thumbnail extraction, FFmpeg process spawning, session cleanup) must run via Python's built-in `asyncio` primitives (`asyncio.create_subprocess_exec`, `asyncio.TaskGroup`, or `asyncio.create_task`).
 4. **Sandboxed Filesystem Security:** Clients must NEVER be allowed to traverse arbitrary Mac paths. All filesystem operations MUST enforce strict containment within the designated `path` of a configured source. Validate that `os.path.realpath(target)` begins with `os.path.realpath(source_root)`. Reject any path containing `..` or leading outside the source root.
 5. **Opaque Identifiers:** The REST API must never expose raw Mac filesystem paths. Use stable, deterministic opaque hashes (e.g., URL-safe base64 or SHA-256 hex of `source_id:relative_path`) for IDs.
+6. **Client Responsibility Boundary:** If an issue is explicitly a client concern (for example AVPlayer configuration, UI behavior, request construction, or client capability declarations), do not change server behavior to compensate. Report the issue and state the specific change required in the client instead.
 
 ---
 
