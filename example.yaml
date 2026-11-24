@@ -1,0 +1,84 @@
+# OpenVideo Server example configuration.
+#
+# Copy this file to `config.yaml` (or any path) and pass it at startup:
+#   uv run openvideo-server --config example.config
+#
+# This is YAML. Every field is optional and falls back to the default shown
+# below. Unknown keys are rejected (the config models forbid extra fields).
+# Source paths must be absolute; a leading `~` is expanded.
+
+server:
+  # Friendly name shown in the local Bonjour advert and returned by
+  # GET /api/v1/server/info. Also used to derive the stable server_id.
+  name: "Jesse's Mac Studio"
+  # TCP port the HTTP server listens on (1-65535).
+  port: 8080
+  # Interface to bind. "0.0.0.0" listens on all interfaces (needed for LAN or
+  # remote clients); "127.0.0.1" restricts the socket to the local machine.
+  bind_address: "0.0.0.0"
+
+network:
+  # Advertise the server on the LAN as `_openvideo._tcp.local` via Bonjour/
+  # zeroconf (requires the optional `zeroconf` dependency). Purely discovery;
+  # it does not affect whether clients can connect.
+  local_discovery: true
+  # When false, every non-loopback HTTP request is rejected with
+  # 403 {"detail": "Remote access is disabled"}. This only gates requests that
+  # reach the process; it does NOT open ports, configure UPnP, or touch the
+  # firewall or router. Expose the port yourself via a reverse proxy, VPN, or
+  # port forward, then leave this true to accept those remote clients.
+  remote_access_enabled: true
+  # Require a paired-device bearer token
+  # (Authorization: Bearer <token>) on media, browsing, thumbnail, streaming,
+  # subtitle, playback, and history routes. Set false to disable token checks
+  # for clients on a trusted network. Device-management routes always require
+  # a token.
+  require_pairing: true
+  # CIDR ranges of reverse proxies you control (e.g. Caddy, nginx, Tailscale
+  # funnel). When the direct TCP peer matches one of these, the server reads
+  # the first X-Forwarded-For entry (or X-Real-IP) to determine the real
+  # client. This matters for loopback-only endpoints such as GET /pair and
+  # POST /api/v1/auth/pin. Without it, those endpoints trust the raw TCP peer,
+  # so a proxied remote request could look like loopback. Entries are validated
+  # as IP networks; blank or invalid values raise a config error.
+  trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
+
+playback:
+  # Maximum number of concurrent HLS transcode sessions (>= 1). Requests beyond
+  # this limit are rejected (429/503) until a slot frees up.
+  max_simultaneous_transcodes: 2
+  # Use the VideoToolbox hardware encoder (h264_videotoolbox/hevc_videotoolbox)
+  # when true. When false, fall back to the software encoders libx264/libx265.
+  hardware_acceleration: true # VideoToolbox (Apple Silicon)
+  # Target video codec for transcoded/remuxed output: "h264" or "hevc"/"h265".
+  # Selects which hardware or software encoder is used.
+  preferred_video_codec: "h264"
+  # Target audio codec: "aac" or "mp3". Any other value is coerced to "aac".
+  preferred_audio_codec: "aac"
+  # Idle HLS sessions are torn down after this many seconds without activity
+  # (>= 30), removing their transcode directories.
+  session_idle_timeout_seconds: 300
+  # Target HLS segment length in seconds (1-30).
+  hls_segment_seconds: 4
+
+sources:
+  # Each entry is a sandboxed media root. Clients can only navigate inside
+  # these paths; absolute paths never leak through the API (opaque IDs are
+  # used instead). `id` values must be unique across all sources.
+  - id: "src-movies" # Stable identifier used to build opaque media IDs.
+    name: "Movies" # Display name shown to clients.
+    path: "/Volumes/Media/Movies" # Absolute path (or ~/...) to the media root.
+    enabled: true # When false, the source is hidden from clients.
+    read_only: true # When true, the source is advertised as read-only.
+  - id: "src-home-videos"
+    name: "Family & iPhone Clips"
+    path: "/Users/jesse/Movies/Family"
+    enabled: true
+    read_only: true
+
+cache:
+  # Maximum width/height in pixels for generated thumbnails (>= 1).
+  thumbnail_max_dimension: 480
+  # Delete cached thumbnails/downloads older than this many days at startup.
+  # Set to 0 to disable cache purging.
+  cache_retention_days: 30
