@@ -257,7 +257,8 @@ unless the client declares native support.
 object with the server's native `containers` and `codecs`, and the
 `audio_playback`, `audio_direct_play`, and `audio_artwork` capabilities. Audio
 thumbnails use embedded cover art when present and otherwise return a generated
-neutral placeholder image.
+neutral placeholder image. M4A audio is served with `Content-Type: audio/mp4`
+for AVPlayer compatibility.
 
 ---
 

@@ -87,6 +87,27 @@ async def test_stream_returns_full_file_without_range_header(tmp_path: Path) -> 
 
 
 @pytest.mark.asyncio
+async def test_m4a_stream_uses_audio_mp4_content_type(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "track.m4a").write_bytes(b"audio")
+    app = create_app(
+        _config(source_path, require_pairing=False),
+        database_path=tmp_path / "database.db",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async with _client_for(app) as client:
+        response = await client.get(
+            f"/api/v1/media/{media_id}/stream",
+            headers={"Range": "bytes=0-1"},
+        )
+
+    assert response.status_code == 206
+    assert response.headers["content-type"] == "audio/mp4"
+
+
+@pytest.mark.asyncio
 async def test_stream_rejects_unsatisfiable_range_and_requires_pairing(
     tmp_path: Path,
 ) -> None:
@@ -141,6 +162,27 @@ async def test_download_route_serves_original_file(tmp_path: Path) -> None:
         assert response.headers["content-disposition"] == (
             'attachment; filename="clip.mp4"'
         )
+
+
+@pytest.mark.asyncio
+async def test_m4a_download_uses_audio_mp4_content_type(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "track.m4a").write_bytes(b"audio")
+    app = create_app(
+        _config(source_path, require_pairing=False),
+        database_path=tmp_path / "database.db",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async with _client_for(app) as client:
+        response = await client.get(f"/api/v1/media/{media_id}/download")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/mp4"
+    assert response.headers["content-disposition"] == (
+        'attachment; filename="track.m4a"'
+    )
 
 
 @pytest.mark.asyncio

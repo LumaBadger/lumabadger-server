@@ -40,6 +40,7 @@ _RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
 _SUPPORTED_MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | IMAGE_EXTENSIONS
 _THUMBNAIL_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | IMAGE_EXTENSIONS
 _CHUNK_SIZE = 64 * 1024
+_MEDIA_TYPE_OVERRIDES = {".m4a": "audio/mp4"}
 
 
 class RangeNotSatisfiable(ValueError):
@@ -82,6 +83,14 @@ def parse_range_header(range_header: str | None, file_size: int) -> ByteRange | 
     if start >= file_size or end < start:
         raise RangeNotSatisfiable("Requested byte range is not satisfiable")
     return ByteRange(start=start, end=end)
+
+
+def _media_type_for(path: Path) -> str:
+    """Return an AVPlayer-friendly media type for a local file."""
+    override = _MEDIA_TYPE_OVERRIDES.get(path.suffix.lower())
+    if override is not None:
+        return override
+    return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
 
 def _file_chunks(path: Path, start: int, end: int) -> Iterator[bytes]:
@@ -232,12 +241,9 @@ def create_media_router(
                 filename=f"{media_path.stem}.{normalized_format}",
             )
 
-        media_type = (
-            mimetypes.guess_type(media_path.name)[0] or "application/octet-stream"
-        )
         return FileResponse(
             media_path,
-            media_type=media_type,
+            media_type=_media_type_for(media_path),
             filename=media_path.name,
         )
 
@@ -301,13 +307,10 @@ def create_media_router(
             status_code = 206
             headers["Content-Range"] = f"bytes {start}-{end}/{file_size}"
 
-        media_type = (
-            mimetypes.guess_type(media_path.name)[0] or "application/octet-stream"
-        )
         return StreamingResponse(
             _file_chunks(media_path, start, end),
             status_code=status_code,
-            media_type=media_type,
+            media_type=_media_type_for(media_path),
             headers=headers,
         )
 
