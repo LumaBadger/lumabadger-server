@@ -268,6 +268,73 @@ async def test_playback_session_selects_direct_when_client_supports_media(
 
 
 @pytest.mark.asyncio
+async def test_mkv_hevc_uses_hls_and_tags_hvc1_despite_matching_capabilities(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mkv").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    probe_output = json.dumps(
+        {
+            "format": {"format_name": "matroska,webm", "duration": "10.0"},
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": "hevc"},
+                {"index": 1, "codec_type": "audio", "codec_name": "aac"},
+            ],
+        }
+    ).encode()
+    transcode_commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        if args[0] == "ffprobe":
+            return _FakeProcess(stdout=probe_output)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        transcode_commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "client_capabilities": {
+                        "video_codecs": ["hevc"],
+                        "audio_codecs": ["aac"],
+                        "containers": ["mkv"],
+                    },
+                },
+            )
+            assert response.status_code == 201
+            session = response.json()
+            assert session["mode"] == "hls"
+            playlist = await client.get(session["playlist_url"])
+            await client.delete(f"/api/v1/playback/{session['session_id']}")
+
+    assert transcode_commands
+    transcode_arguments = transcode_commands[0]
+    assert transcode_arguments[transcode_arguments.index("-c") + 1] == "copy"
+    assert transcode_arguments[transcode_arguments.index("-tag:v") + 1] == "hvc1"
+    assert 'CODECS="hvc1,mp4a.40.2"' in playlist.text
+
+
+@pytest.mark.asyncio
 async def test_playback_session_falls_back_to_hls_for_unsupported_codec(
     tmp_path: Path,
 ) -> None:

@@ -112,6 +112,8 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
         assert transcode_arguments[list_size_index + 1] == "0"
         keyframe_index = transcode_arguments.index("-force_key_frames")
         assert transcode_arguments[keyframe_index + 1] == "expr:gte(t,n_forced*4)"
+        assert "-tag:v" not in transcode_arguments
+        assert "CODECS=" not in manager.get_playlist(session.id)
 
         await manager.close_session(session.id)
 
@@ -214,6 +216,77 @@ async def test_hls_session_falls_back_when_hardware_encoder_fails(
         assert manager.get_playlist(session.id).startswith("#EXTM3U")
         assert "h264_videotoolbox" in commands[1]
         assert "libx264" in commands[2]
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hevc_remux_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(PlaybackConfig(), tmp_path / "transcode")
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(
+            tmp_path / "movie.mkv",
+            remux=True,
+            source_video_codec="hevc",
+            source_audio_codec="aac",
+        )
+        transcode_arguments = commands[0]
+        assert session.video_encoder == "copy"
+        assert "-c" in transcode_arguments
+        assert transcode_arguments[transcode_arguments.index("-c") + 1] == "copy"
+        tag_index = transcode_arguments.index("-tag:v")
+        assert transcode_arguments[tag_index + 1] == "hvc1"
+        assert 'CODECS="hvc1,mp4a.40.2"' in manager.get_playlist(session.id)
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hevc_encode_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False, preferred_video_codec="hevc"),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(
+            tmp_path / "movie.mp4",
+            source_video_codec="h264",
+            source_audio_codec="aac",
+        )
+        transcode_arguments = commands[0]
+        assert session.video_encoder == "libx265"
+        assert transcode_arguments[transcode_arguments.index("-c:v") + 1] == "libx265"
+        tag_index = transcode_arguments.index("-tag:v")
+        assert transcode_arguments[tag_index + 1] == "hvc1"
+        assert 'CODECS="hvc1,mp4a.40.2"' in manager.get_playlist(session.id)
         await manager.close_all()
 
 

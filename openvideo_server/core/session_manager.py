@@ -22,6 +22,18 @@ _SEGMENT_NAME_PATTERN = re.compile(r"segment_\d{5,}\.ts")
 
 _DIRECT_COPY_VIDEO_CODECS = frozenset({"h264", "hevc"})
 _DIRECT_COPY_AUDIO_CODECS = frozenset({"aac", "mp3", "ac3", "eac3", "alac"})
+_HEVC_VIDEO_CODECS = frozenset({"hevc", "h265"})
+_H264_VIDEO_CODECS = frozenset({"h264", "avc1"})
+_CODEC_STRINGS = {
+    "hevc": "hvc1",
+    "h265": "hvc1",
+    "h264": "avc1",
+    "aac": "mp4a.40.2",
+    "mp3": "mp4a.40.34",
+    "ac3": "ac-3",
+    "eac3": "ec-3",
+    "alac": "alac",
+}
 
 
 class TranscodeError(Exception):
@@ -172,6 +184,8 @@ class HlsSessionManager:
         remux: bool = False,
         width: int | None = None,
         height: int | None = None,
+        source_video_codec: str | None = None,
+        source_audio_codec: str | None = None,
     ) -> HlsSession:
         """Start transcoding one media file into a unique HLS session directory."""
         rendition = resolve_quality(quality)
@@ -186,6 +200,8 @@ class HlsSessionManager:
                 remux=True,
                 width=width,
                 height=height,
+                source_video_codec=source_video_codec,
+                source_audio_codec=source_audio_codec,
             )
 
         video_encoder = await self._select_video_encoder()
@@ -198,6 +214,8 @@ class HlsSessionManager:
             remux=False,
             width=width,
             height=height,
+            source_video_codec=source_video_codec,
+            source_audio_codec=source_audio_codec,
         )
         if video_encoder.endswith("_videotoolbox") and not await self._wait_for_startup(
             session
@@ -218,6 +236,8 @@ class HlsSessionManager:
                 remux=False,
                 width=width,
                 height=height,
+                source_video_codec=source_video_codec,
+                source_audio_codec=source_audio_codec,
             )
         return session
 
@@ -232,6 +252,8 @@ class HlsSessionManager:
         remux: bool,
         width: int | None,
         height: int | None,
+        source_video_codec: str | None = None,
+        source_audio_codec: str | None = None,
     ) -> HlsSession:
         self._acquire_slot()
 
@@ -240,6 +262,16 @@ class HlsSessionManager:
         master_playlist_path = session_directory / MASTER_PLAYLIST_NAME
         media_playlist_path = session_directory / MEDIA_PLAYLIST_NAME
         bandwidth = _parse_bitrate_bps(rendition.max_rate)
+        video_codec = _output_video_codec(
+            video_encoder,
+            remux=remux,
+            source_video_codec=source_video_codec,
+        )
+        audio_codec = _output_audio_codec(
+            remux=remux,
+            source_audio_codec=source_audio_codec,
+            preferred_audio_codec=self._playback_config.preferred_audio_codec,
+        )
         try:
             session_directory.mkdir(parents=True, exist_ok=False)
             master_playlist_path.write_text(
@@ -248,6 +280,7 @@ class HlsSessionManager:
                     bandwidth=bandwidth,
                     width=width,
                     height=height,
+                    codecs=_codecs_attribute(video_codec, audio_codec),
                 ),
                 encoding="utf-8",
             )
@@ -256,6 +289,7 @@ class HlsSessionManager:
                 *_transcode_arguments(
                     media_path=Path(media_path),
                     video_encoder=video_encoder,
+                    video_codec=video_codec,
                     rendition=rendition,
                     start_seconds=start_seconds,
                     audio_only=audio_only,
@@ -530,18 +564,73 @@ class HlsSessionManager:
             raise TranscodeError("Could not clean up HLS session") from exc
 
 
+def _output_video_codec(
+    video_encoder: str,
+    *,
+    remux: bool,
+    source_video_codec: str | None,
+) -> str | None:
+    """Return the video codec written into the HLS output."""
+    if remux:
+        codec = (source_video_codec or "").strip().casefold()
+        return codec or None
+    if video_encoder in {"hevc_videotoolbox", "libx265"}:
+        return "hevc"
+    if video_encoder in {"h264_videotoolbox", "libx264"}:
+        return "h264"
+    return None
+
+
+def _encoded_audio_codec(preferred_audio_codec: str) -> str:
+    codec = preferred_audio_codec.strip().casefold()
+    return codec if codec in {"aac", "mp3"} else "aac"
+
+
+def _output_audio_codec(
+    *,
+    remux: bool,
+    source_audio_codec: str | None,
+    preferred_audio_codec: str,
+) -> str | None:
+    """Return the audio codec written into the HLS output, if any."""
+    if source_audio_codec is None:
+        return None
+    if remux:
+        codec = source_audio_codec.strip().casefold()
+        return codec or None
+    return _encoded_audio_codec(preferred_audio_codec)
+
+
+def _codecs_attribute(
+    video_codec: str | None,
+    audio_codec: str | None,
+) -> str | None:
+    """Return an RFC 6381 CODECS value for HEVC renditions AVPlayer must render."""
+    if (video_codec or "").strip().casefold() not in _HEVC_VIDEO_CODECS:
+        return None
+    values = ["hvc1"]
+    if audio_codec is not None:
+        audio_value = _CODEC_STRINGS.get(audio_codec.strip().casefold())
+        if audio_value is not None:
+            values.append(audio_value)
+    return ",".join(values)
+
+
 def _master_playlist(
     *,
     rendition: HlsRendition,
     bandwidth: int,
     width: int | None,
     height: int | None,
+    codecs: str | None = None,
 ) -> str:
     stream_inf = (
         f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={bandwidth}"
     )
     if width is not None and height is not None:
         stream_inf += f",RESOLUTION={width}x{height}"
+    if codecs:
+        stream_inf += f',CODECS="{codecs}"'
     stream_inf += f',NAME="{rendition.name}"'
     return (
         "#EXTM3U\n"
@@ -621,6 +710,7 @@ def _transcode_arguments(
     *,
     media_path: Path,
     video_encoder: str,
+    video_codec: str | None = None,
     rendition: HlsRendition,
     start_seconds: float,
     audio_only: bool,
@@ -651,10 +741,11 @@ def _transcode_arguments(
                 )
             arguments.extend(_video_arguments(video_encoder, rendition))
             arguments.extend(["-pix_fmt", "yuv420p"])
-        audio_codec = preferred_audio_codec.strip().casefold()
-        if audio_codec not in {"aac", "mp3"}:
-            audio_codec = "aac"
+        audio_codec = _encoded_audio_codec(preferred_audio_codec)
         arguments.extend(["-c:a", audio_codec, "-ac", "2", "-b:a", "192k"])
+
+    if not audio_only and (video_codec or "").strip().casefold() in _HEVC_VIDEO_CODECS:
+        arguments.extend(["-tag:v", "hvc1"])
 
     arguments.extend(
         [

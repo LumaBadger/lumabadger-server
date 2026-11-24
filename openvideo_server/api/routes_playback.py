@@ -53,6 +53,11 @@ _AVPLAYER_FORMAT_CONTAINERS: dict[str, frozenset[str]] = {
     "opus": frozenset({"opus", "ogg", "oga"}),
 }
 
+_AVPLAYER_UNSUPPORTED_FORMAT_NAMES = frozenset(
+    {"matroska", "webm", "avi", "asf", "wmv"}
+)
+_AVPLAYER_UNSUPPORTED_EXTENSIONS = frozenset({".mkv", ".webm", ".avi", ".wmv"})
+
 
 class ClientPlaybackCapabilities(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -184,6 +189,7 @@ def create_playback_router(
         if request.client_capabilities.has_any and _supports_direct_play(
             probe_result,
             request.client_capabilities,
+            media_path,
         ):
             return DirectPlaybackResponse(
                 mode="direct",
@@ -203,10 +209,12 @@ def create_playback_router(
             (stream for stream in probe_result.streams if stream.codec_type == "video"),
             None,
         )
+        audio_stream = next(
+            (stream for stream in probe_result.streams if stream.codec_type == "audio"),
+            None,
+        )
         audio_only = video_stream is None
-        if audio_only and not any(
-            stream.codec_type == "audio" for stream in probe_result.streams
-        ):
+        if audio_only and audio_stream is None:
             raise HTTPException(
                 status_code=415,
                 detail="Playback is not supported for this file",
@@ -221,6 +229,12 @@ def create_playback_router(
                 remux=not audio_only and can_remux(probe_result),
                 width=video_stream.width if video_stream is not None else None,
                 height=video_stream.height if video_stream is not None else None,
+                source_video_codec=(
+                    video_stream.codec_name if video_stream is not None else None
+                ),
+                source_audio_codec=(
+                    audio_stream.codec_name if audio_stream is not None else None
+                ),
             )
         except SessionCapacityError as exc:
             raise HTTPException(
@@ -333,10 +347,15 @@ def create_playback_router(
 def _supports_direct_play(
     media: MediaProbeResult,
     client: ClientPlaybackCapabilities,
+    media_path: Path,
 ) -> bool:
+    if media_path.suffix.casefold() in _AVPLAYER_UNSUPPORTED_EXTENSIONS:
+        return False
     format_names = {
         name.strip() for name in (media.format_name or "").casefold().split(",")
     }
+    if format_names.intersection(_AVPLAYER_UNSUPPORTED_FORMAT_NAMES):
+        return False
     supported_containers: set[str] = set()
     for name in format_names:
         supported_containers.update(_AVPLAYER_FORMAT_CONTAINERS.get(name, frozenset()))
