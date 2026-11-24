@@ -117,6 +117,7 @@ class HlsSession:
     start_seconds: float = 0.0
     last_accessed: float = field(default_factory=time.monotonic)
     finished: bool = False
+    stopping: bool = False
     error: str | None = None
     monitor_task: asyncio.Task[None] | None = field(default=None, repr=False)
 
@@ -424,6 +425,7 @@ class HlsSessionManager:
             raise SessionNotFoundError("Playback session is unavailable")
 
         if not session.finished:
+            session.stopping = True
             try:
                 session.process.terminate()
             except ProcessLookupError:
@@ -537,7 +539,7 @@ class HlsSessionManager:
     async def _monitor_session(self, session: HlsSession) -> None:
         try:
             _, stderr = await session.process.communicate()
-            if session.process.returncode != 0:
+            if session.process.returncode != 0 and not session.stopping:
                 stderr_tail = stderr.decode("utf-8", errors="replace")[
                     -STDERR_TAIL_LENGTH:
                 ]

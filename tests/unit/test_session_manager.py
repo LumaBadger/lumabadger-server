@@ -1,6 +1,7 @@
 """Tests for HLS transcode session lifecycle."""
 
 import asyncio
+import logging
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -288,6 +289,36 @@ async def test_hevc_encode_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None
         assert transcode_arguments[tag_index + 1] == "hvc1"
         assert 'CODECS="hvc1,mp4a.40.2"' in manager.get_playlist(session.id)
         await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_closing_running_session_does_not_log_transcode_failure(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        return _RunningProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        with caplog.at_level(
+            logging.ERROR,
+            logger="openvideo_server.core.session_manager",
+        ):
+            await manager.close_session(session.id)
+
+    assert session.error is None
+    assert "failed with exit code" not in caplog.text
 
 
 @pytest.mark.asyncio
