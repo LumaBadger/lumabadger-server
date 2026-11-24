@@ -74,6 +74,7 @@ def create_server_router(
                 "thumbnails",
                 "image_thumbnails",
                 "images",
+                "audio_artwork",
                 "audio_playback",
                 "direct_play",
                 "audio_direct_play",

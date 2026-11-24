@@ -38,7 +38,7 @@ from openvideo_server.media.thumbnails import (
 
 _RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
 _SUPPORTED_MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | IMAGE_EXTENSIONS
-_THUMBNAIL_EXTENSIONS = VIDEO_EXTENSIONS | IMAGE_EXTENSIONS
+_THUMBNAIL_EXTENSIONS = VIDEO_EXTENSIONS | AUDIO_EXTENSIONS | IMAGE_EXTENSIONS
 _CHUNK_SIZE = 64 * 1024
 
 
@@ -146,7 +146,9 @@ def create_media_router(
         if media_path.suffix.lower() not in _THUMBNAIL_EXTENSIONS:
             raise HTTPException(
                 status_code=415,
-                detail="Thumbnails are only available for video and image files",
+                detail=(
+                    "Thumbnails are only available for video, audio, and image files"
+                ),
             )
         try:
             thumbnail_path = await get_or_create_thumbnail(
@@ -154,6 +156,7 @@ def create_media_router(
                 media_path,
                 cache_directory=thumbnail_cache_directory,
                 max_dimension=thumbnail_max_dimension,
+                audio=media_path.suffix.lower() in AUDIO_EXTENSIONS,
             )
         except ThumbnailFfmpegUnavailableError as exc:
             raise HTTPException(

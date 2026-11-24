@@ -24,6 +24,56 @@ def default_thumbnail_cache_path() -> Path:
     return Path.home() / "Library/Application Support/OpenVideo/cache/thumbnails"
 
 
+def _has_content(path: Path) -> bool:
+    try:
+        return path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+async def _write_generic_audio_thumbnail(
+    ffmpeg_executable: str,
+    output_path: Path,
+    *,
+    max_dimension: int,
+) -> None:
+    """Render a neutral placeholder image for audio without embedded artwork."""
+    source = f"color=c=0x2E3440:s={max_dimension}x{max_dimension}"
+    try:
+        process = await asyncio.create_subprocess_exec(
+            ffmpeg_executable,
+            "-nostdin",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            source,
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
+            str(output_path),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except FileNotFoundError as exc:
+        raise ThumbnailFfmpegUnavailableError(
+            "ffmpeg executable was not found"
+        ) from exc
+
+    _, stderr = await process.communicate()
+    if process.returncode != 0:
+        stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
+        logger.error(
+            "ffmpeg generic audio thumbnail failed with exit code %s: %s",
+            process.returncode,
+            stderr_tail,
+        )
+        raise ThumbnailError("Could not create a generic audio thumbnail")
+
+
 async def get_or_create_thumbnail(
     media_id: str,
     media_path: str | Path,
@@ -31,9 +81,10 @@ async def get_or_create_thumbnail(
     *,
     cache_directory: str | Path | None = None,
     max_dimension: int = 480,
+    audio: bool = False,
     ffmpeg_executable: str = "ffmpeg",
 ) -> Path:
-    """Return a cached thumbnail or extract a frame and cache it as JPEG."""
+    """Return a cached thumbnail, extracting a frame or audio artwork as JPEG."""
     if max_dimension < 1:
         raise ValueError("max_dimension must be positive")
     if duration_seconds is not None and (
@@ -54,8 +105,9 @@ async def get_or_create_thumbnail(
         if cache_directory is None
         else Path(cache_directory).expanduser()
     )
+    kind_token = "audio" if audio else "frame"
     cache_digest = hashlib.sha256(
-        f"{media_id}\0{source_stat.st_size}\0{source_stat.st_mtime_ns}".encode()
+        f"{media_id}\0{source_stat.st_size}\0{source_stat.st_mtime_ns}\0{kind_token}".encode()
     ).hexdigest()
     cached_path = cache_root / cache_digest[:2] / f"{cache_digest[2:]}.jpg"
 
@@ -78,20 +130,16 @@ async def get_or_create_thumbnail(
         raise ThumbnailError("Could not prepare thumbnail cache") from exc
 
     try:
-        seek_seconds = (duration_seconds or 0.0) * 0.1
         filter_expression = (
             f"scale=w='min({max_dimension},iw)':"
             f"h='min({max_dimension},ih)':force_original_aspect_ratio=decrease"
         )
-        try:
-            process = await asyncio.create_subprocess_exec(
-                ffmpeg_executable,
-                "-nostdin",
-                "-y",
-                "-v",
-                "error",
-                "-ss",
-                f"{seek_seconds:.3f}",
+        arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
+        if not audio:
+            seek_seconds = (duration_seconds or 0.0) * 0.1
+            arguments.extend(["-ss", f"{seek_seconds:.3f}"])
+        arguments.extend(
+            [
                 "-i",
                 str(source_path),
                 "-map",
@@ -106,6 +154,12 @@ async def get_or_create_thumbnail(
                 "-q:v",
                 "2",
                 str(temporary_path),
+            ]
+        )
+        try:
+            process = await asyncio.create_subprocess_exec(
+                ffmpeg_executable,
+                *arguments,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -115,7 +169,18 @@ async def get_or_create_thumbnail(
             ) from exc
 
         _, stderr = await process.communicate()
-        if process.returncode != 0:
+        artwork_missing = process.returncode != 0 or not _has_content(temporary_path)
+        if audio and artwork_missing:
+            logger.info(
+                "No embedded audio artwork for %s; using a generic thumbnail",
+                media_id,
+            )
+            await _write_generic_audio_thumbnail(
+                ffmpeg_executable,
+                temporary_path,
+                max_dimension=max_dimension,
+            )
+        elif process.returncode != 0:
             stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
             logger.error(
                 "ffmpeg thumbnail extraction failed with exit code %s: %s",

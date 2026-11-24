@@ -64,6 +64,95 @@ async def test_thumbnail_is_extracted_and_cached(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_audio_thumbnail_extracts_embedded_artwork(tmp_path: Path) -> None:
+    media_path = tmp_path / "track.m4a"
+    media_path.write_bytes(b"audio")
+    calls: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        calls.append(args)
+        Path(args[-1]).write_bytes(b"embedded-artwork")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        thumbnail_path = await get_or_create_thumbnail(
+            "audio-media-id",
+            media_path,
+            12.0,
+            cache_directory=tmp_path / "cache",
+            max_dimension=320,
+            audio=True,
+        )
+
+    assert thumbnail_path.read_bytes() == b"embedded-artwork"
+    assert len(calls) == 1
+    assert "-ss" not in calls[0]
+    assert calls[0][calls[0].index("-map") + 1] == "0:v:0"
+
+
+@pytest.mark.asyncio
+async def test_audio_thumbnail_uses_generic_image_without_embedded_artwork(
+    tmp_path: Path,
+) -> None:
+    media_path = tmp_path / "track.mp3"
+    media_path.write_bytes(b"audio")
+    calls: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        calls.append(args)
+        if "lavfi" in args:
+            Path(args[-1]).write_bytes(b"generic-artwork")
+            return _FakeProcess()
+        return _FakeProcess(stderr=b"no cover art", returncode=1)
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        thumbnail_path = await get_or_create_thumbnail(
+            "audio-media-id",
+            media_path,
+            cache_directory=tmp_path / "cache",
+            max_dimension=240,
+            audio=True,
+        )
+
+    assert thumbnail_path.read_bytes() == b"generic-artwork"
+    assert len(calls) == 2
+    generic_call = calls[1]
+    assert generic_call[generic_call.index("-f") + 1] == "lavfi"
+    assert generic_call[generic_call.index("-i") + 1] == ("color=c=0x2E3440:s=240x240")
+
+
+@pytest.mark.asyncio
+async def test_audio_thumbnail_reports_generic_generation_failure(
+    tmp_path: Path,
+) -> None:
+    media_path = tmp_path / "track.flac"
+    media_path.write_bytes(b"audio")
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        return _FakeProcess(stderr=b"failure", returncode=1)
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        with pytest.raises(ThumbnailError, match="generic audio thumbnail"):
+            await get_or_create_thumbnail(
+                "audio-media-id",
+                media_path,
+                cache_directory=tmp_path / "cache",
+                audio=True,
+            )
+
+    assert list((tmp_path / "cache").rglob(".openvideo-*")) == []
+
+
+@pytest.mark.asyncio
 async def test_thumbnail_cache_invalidates_when_media_changes(tmp_path: Path) -> None:
     media_path = tmp_path / "clip.mp4"
     media_path.write_bytes(b"media")

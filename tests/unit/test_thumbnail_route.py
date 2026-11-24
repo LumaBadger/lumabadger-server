@@ -96,6 +96,41 @@ async def test_thumbnail_route_accepts_size_query_without_extension(
 
 
 @pytest.mark.asyncio
+async def test_thumbnail_route_serves_audio_artwork_without_seeking(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "track.m4a").write_bytes(b"audio")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(require_pairing=False),
+            sources=[SourceConfig(id="music", name="Music", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        thumbnail_cache_directory=tmp_path / "thumbnails",
+    )
+    media_id = app.state.browser.browse_source("music").entries[0].id
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        Path(args[-1]).write_bytes(b"\xff\xd8artwork")
+        return _FakeProcess()
+
+    create_process = AsyncMock(side_effect=fake_create_process)
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.content == b"\xff\xd8artwork"
+    call = create_process.await_args
+    assert call is not None
+    assert "-ss" not in call.args
+    assert call.args[call.args.index("-map") + 1] == "0:v:0"
+
+
+@pytest.mark.asyncio
 async def test_thumbnail_route_without_extension_rejects_unknown_media(
     tmp_path: Path,
 ) -> None:

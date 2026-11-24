@@ -49,6 +49,7 @@ async def test_server_info_reports_version_pairing_and_capabilities(
             "thumbnails",
             "image_thumbnails",
             "images",
+            "audio_artwork",
             "audio_playback",
             "direct_play",
             "audio_direct_play",
