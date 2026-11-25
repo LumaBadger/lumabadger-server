@@ -40,10 +40,12 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 
 ## 1. Decisions locked
 
-- [x] **License: MIT.** Permissive, one file, zero friction for `uv tool
-  install`. Apache-2.0 only if a patent grant or corporate contribution becomes
-  a real requirement. Never GPL/AGPL: ffmpeg is downloaded at runtime and never
-  redistributed, so copyleft buys nothing and scares users.
+- [x] **License: Apache-2.0.** Explicit patent grant, a trademark clause that
+  stops a fork from trading on the name, and the license most contributors and
+  companies already expect to review. The cost is a longer `LICENSE`, a
+  `NOTICE` file to carry, and an obligation to mark modified files. Never
+  GPL/AGPL: ffmpeg is downloaded at runtime and never redistributed, so
+  copyleft buys nothing and scares users.
 - [x] **ffmpeg is never bundled.** Download-and-verify into Application Support
   keeps GPL obligations off the wheel and keeps the artifact small.
 - [x] **Trunk-based branching.** `master` plus short-lived feature branches. No
@@ -62,13 +64,20 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 
 ## 2. Workstream A — License and package metadata (M1)
 
-- [ ] Add `LICENSE` with the MIT text and a copyright line. Decide the holder:
-      your legal name, or `the OpenVideo Server contributors`.
-- [ ] Declare it in `pyproject.toml` so the wheel and PyPI agree:
-      `license = "MIT"` and `license-files = ["LICENSE"]` (PEP 639; drop
-      `license-files` if hatchling rejects it and rely on auto-detection).
-- [ ] Add a short **License** section to `README.md` linking to `LICENSE`, and
-      note that ffmpeg is a separate download under its own license.
+- [ ] Add `LICENSE` with the full, unmodified Apache License 2.0 text — the
+      boilerplate, not a summary — and fill the copyright line in the appendix.
+      Decide the holder: your legal name, or `the OpenVideo Server
+      contributors`.
+- [ ] Add `NOTICE` with exactly two lines, the project name and the copyright
+      line. Apache-2.0 requires redistributors to carry it; never put license
+      text or a changelog in it.
+- [ ] Declare both in `pyproject.toml` so the wheel and PyPI agree:
+      `license = "Apache-2.0"` and
+      `license-files = ["LICENSE", "NOTICE"]` (PEP 639; drop `license-files` if
+      hatchling rejects it and rely on auto-detection).
+- [ ] Add a short **License** section to `README.md` linking to `LICENSE` and
+      `NOTICE`, noting that modified versions must be marked as modified, and
+      that ffmpeg is a separate download under its own license.
 - [ ] Add `SECURITY.md` with a disclosure address and enable GitHub private
       vulnerability reporting. Say plainly that the server is meant for a
       trusted LAN and that TLS belongs at a reverse proxy.
@@ -270,7 +279,7 @@ Run through this for every tag:
 
 ## 11. Open questions
 
-- [ ] Copyright holder on the LICENSE line.
+- [ ] Copyright holder and year for the `LICENSE` appendix and `NOTICE`.
 - [ ] Is `openvideo-server` available on PyPI, and is that the name we keep?
       (Renaming after the first publish is painful; check before M1.)
 - [ ] Minimum supported macOS. The managed ffmpeg builds and pywebview both
