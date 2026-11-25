@@ -8,6 +8,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from openvideo_server import runtime
+
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 SIDECAR_SUBTITLE_EXTENSIONS = (".srt", ".vtt", ".ass", ".ssa", ".sub")
@@ -189,7 +191,7 @@ class SubtitleFfmpegUnavailableError(SubtitleError):
 
 def default_subtitle_cache_path() -> Path:
     """Return the standard macOS subtitle cache directory."""
-    return Path.home() / "Library/Application Support/OpenVideo/cache/subtitles"
+    return runtime.subtitle_cache_directory()
 
 
 async def convert_subtitle_to_webvtt(

@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from openvideo_server import runtime
 from openvideo_server.config import PlaybackConfig
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,7 @@ class HlsSession:
 
 def default_transcode_root() -> Path:
     """Return the standard macOS HLS transcode directory."""
-    return Path.home() / "Library/Application Support/OpenVideo/transcode"
+    return runtime.transcode_directory()
 
 
 def can_remux(media: object) -> bool:

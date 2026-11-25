@@ -29,6 +29,7 @@ def main(config_path: Path) -> None:
     uvicorn.run(
         create_app(
             config,
+            config_path=config_path,
             enable_local_discovery=config.network.local_discovery,
         ),
         host=config.server.bind_address,

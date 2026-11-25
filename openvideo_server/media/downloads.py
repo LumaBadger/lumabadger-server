@@ -6,6 +6,7 @@ import logging
 import tempfile
 from pathlib import Path
 
+from openvideo_server import runtime
 from openvideo_server.media.probe import MediaProbeResult, ProbeError, probe_media
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ class DownloadFfmpegUnavailableError(DownloadError):
 
 def default_download_cache_path() -> Path:
     """Return the standard macOS offline download cache directory."""
-    return Path.home() / "Library/Application Support/OpenVideo/cache/downloads"
+    return runtime.download_cache_directory()
 
 
 async def prepare_offline_download(

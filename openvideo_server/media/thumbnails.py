@@ -7,6 +7,8 @@ import math
 import tempfile
 from pathlib import Path
 
+from openvideo_server import runtime
+
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 
@@ -21,7 +23,7 @@ class ThumbnailFfmpegUnavailableError(ThumbnailError):
 
 def default_thumbnail_cache_path() -> Path:
     """Return the standard macOS thumbnail cache directory."""
-    return Path.home() / "Library/Application Support/OpenVideo/cache/thumbnails"
+    return runtime.thumbnail_cache_directory()
 
 
 def _has_content(path: Path) -> bool:

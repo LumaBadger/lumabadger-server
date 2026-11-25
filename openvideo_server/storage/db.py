@@ -6,12 +6,13 @@ from pathlib import Path
 
 import aiosqlite
 
+from openvideo_server import runtime
 from openvideo_server.storage.migrations import INITIAL_SCHEMA
 
 
 def default_database_path() -> Path:
     """Return the standard macOS application-support database path."""
-    return Path.home() / "Library/Application Support/OpenVideo/database/openvideo.db"
+    return runtime.database_path()
 
 
 @asynccontextmanager

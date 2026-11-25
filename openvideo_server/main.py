@@ -36,6 +36,7 @@ LOGGER = logging.getLogger(__name__)
 def create_app(
     config: AppConfig,
     database_path: str | Path | None = None,
+    config_path: str | Path | None = None,
     transcode_root: str | Path | None = None,
     subtitle_cache_directory: str | Path | None = None,
     thumbnail_cache_directory: str | Path | None = None,
@@ -94,6 +95,11 @@ def create_app(
     app.state.browser = browser
     app.state.session_manager = session_manager
     app.state.pairing_manager = pairing_manager
+    app.state.config = config
+    app.state.config_path = (
+        None if config_path is None else Path(config_path).expanduser()
+    )
+    app.state.database_path = resolved_database_path
     if not config.network.remote_access_enabled:
         app.add_middleware(_LoopbackOnlyMiddleware)
     app.include_router(create_server_router(config, pairing_manager))
