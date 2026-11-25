@@ -1,15 +1,29 @@
 """Methods exposed to the admin window's JavaScript context."""
 
+import re
+from pathlib import Path
 from typing import Any
 
 from openvideo_server.admin.client import AdminClient, AdminError
 
 
+def _source_id(name: str) -> str:
+    """Derive a stable source id from a folder name."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug or "source"
+
+
 class AdminBridge:
     """Wrap client calls in an envelope that JavaScript can display safely."""
 
-    def __init__(self, client: AdminClient | None = None) -> None:
+    def __init__(self, client: AdminClient | None = None, webview: Any = None) -> None:
         self._client = client or AdminClient()
+        self._webview = webview
+        self._window: Any = None
+
+    def attach_window(self, window: Any) -> None:
+        """Remember the window so the page can open native dialogs."""
+        self._window = window
 
     def get_status(self) -> dict[str, Any]:
         return self._call(self._client.status)
@@ -19,6 +33,29 @@ class AdminBridge:
 
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         return self._call(self._client.save_settings, values)
+
+    def choose_source_folder(self) -> dict[str, Any]:
+        """Open a native folder picker and describe the chosen directory."""
+        if self._webview is None or self._window is None:
+            return {
+                "ok": False,
+                "error": "Folder selection is only available in the admin window.",
+            }
+        try:
+            selection = self._window.create_file_dialog(
+                self._webview.FileDialog.FOLDER,
+                allow_multiple=False,
+            )
+        except Exception as exc:
+            return {"ok": False, "error": f"Could not open the folder picker: {exc}"}
+        if not selection:
+            return {"ok": True, "data": None}
+        selected = selection if isinstance(selection, str) else str(selection[0])
+        name = Path(selected).name or selected
+        return {
+            "ok": True,
+            "data": {"id": _source_id(name), "name": name, "path": selected},
+        }
 
     def list_devices(self) -> dict[str, Any]:
         return self._call(self._client.devices)

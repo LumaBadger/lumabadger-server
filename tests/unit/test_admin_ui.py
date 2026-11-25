@@ -61,3 +61,72 @@ def test_menu_bar_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) ->
         menubar.run_menu_bar()
 
     assert '--from ".[ui]" openvideo-server' in str(excinfo.value)
+
+
+class _FakeWindow:
+    def __init__(self, selection: object) -> None:
+        self.selection = selection
+        self.calls: list[tuple[object, bool]] = []
+
+    def create_file_dialog(
+        self, dialog_type: object, *, allow_multiple: bool = False
+    ) -> object:
+        self.calls.append((dialog_type, allow_multiple))
+        return self.selection
+
+
+class _FakeWebView:
+    class FileDialog:
+        FOLDER = 20
+
+
+def _bridge_with(selection: object) -> tuple[AdminBridge, _FakeWindow]:
+    window = _FakeWindow(selection)
+    bridge = AdminBridge(webview=_FakeWebView)
+    bridge.attach_window(window)
+    return bridge, window
+
+
+def test_bridge_choose_source_folder_describes_the_folder() -> None:
+    bridge, window = _bridge_with(("/Volumes/Media/Family & iPhone Clips",))
+
+    result = bridge.choose_source_folder()
+
+    assert result == {
+        "ok": True,
+        "data": {
+            "id": "family-iphone-clips",
+            "name": "Family & iPhone Clips",
+            "path": "/Volumes/Media/Family & iPhone Clips",
+        },
+    }
+    assert window.calls == [(20, False)]
+
+
+def test_bridge_choose_source_folder_accepts_a_single_path() -> None:
+    bridge, _ = _bridge_with("/Users/jesse/Movies")
+
+    result = bridge.choose_source_folder()
+
+    assert result["ok"] is True
+    assert result["data"]["id"] == "movies"
+    assert result["data"]["name"] == "Movies"
+
+
+def test_bridge_choose_source_folder_handles_cancel() -> None:
+    bridge, _ = _bridge_with(None)
+
+    assert bridge.choose_source_folder() == {"ok": True, "data": None}
+
+
+def test_bridge_choose_source_folder_needs_the_window() -> None:
+    result = AdminBridge(webview=_FakeWebView).choose_source_folder()
+
+    assert result["ok"] is False
+    assert "admin window" in result["error"]
+
+
+def test_admin_html_uses_the_folder_picker_for_sources() -> None:
+    assert 'id="add-source"' in ADMIN_HTML
+    assert 'id="sources-body"' in ADMIN_HTML
+    assert 'call("choose_source_folder"' in ADMIN_HTML

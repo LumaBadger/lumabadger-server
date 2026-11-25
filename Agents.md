@@ -79,7 +79,7 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: serve, setup, ffmpeg, install-agent, admin, menubar
+│   ├── cli.py                   # click commands: server, setup, ffmpeg, install-agent, admin, menubar
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)
@@ -171,6 +171,7 @@ async with db.execute(
 - Configuration writes go through `_write_config`: validate with `AppConfig.model_validate`, copy the current file to `<name>.bak`, write a temporary file, `fsync`, then `os.replace`. Never truncate `config.yaml` in place.
 - Destructive operations require explicit confirmation (`RESET` for the database) and serialize through the admin maintenance lock.
 - The UI is static HTML with no build step and no external assets. Call server operations through the `AdminBridge` envelope (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`) so failures render as messages instead of unhandled promise rejections.
+- Source folders are chosen with the native webview dialog (`window.create_file_dialog(webview.FileDialog.FOLDER)`, wired through `AdminBridge.choose_source_folder`). The page only receives the id, name, and path, and returns them through `save_settings`, so the server stays the only writer.
 - Do not add an HTTP admin listener, and do not fetch the socket from the page; the page talks to Python through the webview bridge.
 
 4.6. macOS Integration Rules

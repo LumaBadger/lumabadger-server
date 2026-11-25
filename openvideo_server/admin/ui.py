@@ -113,6 +113,8 @@ ADMIN_HTML = """<!doctype html>
   table { width: 100%; border-collapse: collapse; margin-top: 12px; }
   th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
   th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  table.sources td { vertical-align: top; }
+  table.sources td:nth-child(3) input { min-width: 200px; }
   .pin {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 34px;
@@ -155,8 +157,18 @@ ADMIN_HTML = """<!doctype html>
     <p class="muted">Saving writes config.yaml. The running server keeps its current settings until it restarts.</p>
     <div id="settings-form" class="grid"></div>
     <h3>Sources</h3>
-    <p class="muted">JSON array of sources, for example [{"id": "movies", "name": "Movies", "path": "/Volumes/Media/Movies"}].</p>
-    <textarea id="sources" rows="7" spellcheck="false"></textarea>
+    <p class="muted">Folders the server may stream from. Pick a folder, then edit the id, name, path, or enabled flag before saving.</p>
+    <table class="sources">
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Path</th><th>Enabled</th><th></th></tr>
+      </thead>
+      <tbody id="sources-body"></tbody>
+    </table>
+    <p id="sources-empty" class="muted">No sources are configured.</p>
+    <div class="row" style="margin-top: 10px">
+      <button id="add-source">Add folder…</button>
+      <span id="sources-message" class="muted"></span>
+    </div>
     <div class="row" style="margin-top: 12px">
       <button id="save-settings" class="primary">Save settings</button>
       <span id="settings-message" class="muted"></span>
@@ -348,7 +360,88 @@ function renderSettings() {
     label.appendChild(input);
     form.appendChild(label);
   });
-  el("sources").value = JSON.stringify(settingsState.sources || [], null, 2);
+  renderSources(settingsState.sources || []);
+}
+
+function sourceRow(source) {
+  const row = document.createElement("tr");
+  ["id", "name", "path"].forEach(function (key) {
+    const cell = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.dataset.key = key;
+    input.value = source[key] == null ? "" : String(source[key]);
+    cell.appendChild(input);
+    row.appendChild(cell);
+  });
+  const enabledCell = document.createElement("td");
+  const enabled = document.createElement("input");
+  enabled.type = "checkbox";
+  enabled.dataset.key = "enabled";
+  enabled.checked = source.enabled !== false;
+  enabledCell.appendChild(enabled);
+  row.appendChild(enabledCell);
+  const actions = document.createElement("td");
+  const remove = document.createElement("button");
+  remove.className = "danger small";
+  remove.textContent = "Remove";
+  remove.addEventListener("click", function () {
+    row.remove();
+    updateSourcesEmpty();
+  });
+  actions.appendChild(remove);
+  row.appendChild(actions);
+  return row;
+}
+
+function renderSources(sources) {
+  const body = el("sources-body");
+  body.textContent = "";
+  sources.forEach(function (source) {
+    body.appendChild(sourceRow(source));
+  });
+  updateSourcesEmpty();
+}
+
+function updateSourcesEmpty() {
+  el("sources-empty").className = el("sources-body").children.length ? "hidden" : "muted";
+}
+
+function collectSources() {
+  const sources = [];
+  const rows = el("sources-body").querySelectorAll("tr");
+  for (let index = 0; index < rows.length; index += 1) {
+    const source = {};
+    const inputs = rows[index].querySelectorAll("[data-key]");
+    for (let field = 0; field < inputs.length; field += 1) {
+      const input = inputs[field];
+      const key = input.dataset.key;
+      source[key] = key === "enabled" ? input.checked : input.value.trim();
+    }
+    if (!source.id || !source.name || !source.path) {
+      throw new Error("Every source needs an id, name, and path.");
+    }
+    sources.push(source);
+  }
+  return sources;
+}
+
+async function addSource() {
+  const message = el("sources-message");
+  message.textContent = "";
+  const picked = await call("choose_source_folder");
+  if (!picked) {
+    message.textContent = "No folder was selected.";
+    return;
+  }
+  el("sources-body").appendChild(sourceRow({
+    id: picked.id,
+    name: picked.name,
+    path: picked.path,
+    enabled: true
+  }));
+  updateSourcesEmpty();
 }
 
 async function loadSettings() {
@@ -382,7 +475,7 @@ function collectSettings() {
     }
     setPath(values, input.dataset.path, value);
   }
-  values.sources = JSON.parse(el("sources").value);
+  values.sources = collectSources();
   return values;
 }
 
@@ -393,7 +486,7 @@ async function saveSettings() {
   try {
     values = collectSettings();
   } catch (error) {
-    message.textContent = "Sources must be valid JSON.";
+    message.textContent = error.message;
     return;
   }
   try {
@@ -472,6 +565,11 @@ function boot() {
   el("save-settings").addEventListener("click", function (event) {
     busy(event.target, saveSettings);
   });
+  el("add-source").addEventListener("click", function (event) {
+    busy(event.target, addSource).catch(function (error) {
+      el("sources-message").textContent = error.message;
+    });
+  });
   el("pair").addEventListener("click", function (event) {
     busy(event.target, createPin);
   });
@@ -542,8 +640,8 @@ def run_admin_ui(client: AdminClient | None = None) -> None:
             "The admin window needs the optional ui dependencies. "
             'Install them with: uv tool install --from ".[ui]" openvideo-server',
         ) from exc
-    bridge = AdminBridge(client)
-    webview.create_window(
+    bridge = AdminBridge(client, webview=webview)
+    window = webview.create_window(
         "OpenVideo Admin",
         html=ADMIN_HTML,
         width=980,
@@ -551,4 +649,5 @@ def run_admin_ui(client: AdminClient | None = None) -> None:
         min_size=(760, 560),
         js_api=bridge,
     )
+    bridge.attach_window(window)
     webview.start()

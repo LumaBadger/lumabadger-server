@@ -184,8 +184,10 @@ uv sync
 uv run openvideo-server --config config.yaml
 ```
 
-`serve` is the default command, so `uv run openvideo-server --config
-config.yaml serve` is equivalent. Run `uv lock` after changing dependencies.
+`server` is the default command, so `uv run openvideo-server --config
+config.yaml server` is equivalent. `serve` remains as a hidden alias so
+LaunchAgents installed earlier keep working. Run `uv lock` after changing
+dependencies.
 
 On startup, the server initializes its SQLite schema at
 `~/Library/Application Support/OpenVideo/database/openvideo.db`. Configuration
@@ -223,6 +225,8 @@ The admin window can:
 
 - Edit and save `config.yaml` (a `.bak` copy is kept). Changes take effect after
   a restart, and the window shows a banner while disk and running settings differ.
+- Add source folders with a native folder picker, then edit the generated id,
+  name, path, or enabled flag before saving.
 - List paired devices and revoke them.
 - Generate a pairing PIN for a new client.
 - Clear derived caches, optimize the SQLite database, reset it after typing
