@@ -64,7 +64,7 @@ def build_launch_agent_plist(
             str(executable),
             "--config",
             str(config_path),
-            "serve",
+            "server",
         ],
         "RunAtLoad": True,
         "KeepAlive": {"SuccessfulExit": False},

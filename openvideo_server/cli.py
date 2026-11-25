@@ -53,12 +53,12 @@ def main(ctx: click.Context, config_path: Path | None) -> None:
     ctx.ensure_object(dict)
     ctx.obj["config_path"] = config_path
     if ctx.invoked_subcommand is None:
-        ctx.invoke(serve)
+        ctx.invoke(server)
 
 
 @main.command()
 @click.pass_context
-def serve(ctx: click.Context) -> None:
+def server(ctx: click.Context) -> None:
     """Start the API server (default command)."""
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
@@ -71,6 +71,13 @@ def serve(ctx: click.Context) -> None:
         host=config.server.bind_address,
         port=config.server.port,
     )
+
+
+@main.command(hidden=True)
+@click.pass_context
+def serve(ctx: click.Context) -> None:
+    """Deprecated alias for 'server', kept for installed LaunchAgents."""
+    ctx.invoke(server)
 
 
 @main.command()
@@ -98,7 +105,7 @@ def setup(force: bool) -> None:
     else:
         _write_default_config(config_path)
         click.echo(f"Wrote default configuration to {config_path}")
-    click.echo("Edit the configuration, then run 'openvideo-server serve'.")
+    click.echo("Edit the configuration, then run 'openvideo-server server'.")
 
 
 @main.group()

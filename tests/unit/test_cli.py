@@ -52,3 +52,10 @@ def test_main_reports_missing_default_config(
 
     assert result.exit_code == 1
     assert "setup" in result.output
+
+
+def test_server_command_is_named_server_with_a_hidden_alias() -> None:
+    commands = cli.main.commands
+
+    assert "server" in commands
+    assert commands["serve"].hidden is True

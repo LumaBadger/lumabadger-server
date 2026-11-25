@@ -32,7 +32,7 @@ def test_build_plist_sets_run_at_load_and_logs(tmp_path: Path, monkeypatch) -> N
         "/usr/local/bin/openvideo-server",
         "--config",
         str(tmp_path / "config.yaml"),
-        "serve",
+        "server",
     ]
     assert payload["RunAtLoad"] is True
     assert payload["StandardOutPath"] == str(tmp_path / "logs" / "server.log")
