@@ -354,81 +354,79 @@ for AVPlayer compatibility.
 
 ---
 
-## 6. MVP Implementation Roadmap
+## 6. Configuration Reference
 
-- [x] **Phase 1: Foundation & Config**
-  - Setup Python 3.12+ project with `pyproject.toml` and `uv`.
-  - Implement YAML configuration loader and SQLite schema initialization.
-  - Implement CLI entry point: `openvideo-server --config <path>`.
-- [x] **Phase 2: Virtual File Browser & Media Probing**
-  - Implement sandboxed directory navigation (returning directory entries with opaque IDs).
-  - Integrate `ffprobe` to inspect media properties, aspect ratios, and orientations.
-  - On-demand thumbnail extraction pipeline with filesystem caching.
-- [x] **Phase 3: Streaming Engine**
-  - HTTP Range Request streaming for native media (Direct Play).
-  - FFmpeg VideoToolbox pipeline for on-demand HLS segmented streaming.
-  - Subtitle conversion to WebVTT.
-- [x] **Phase 4: Playback Session & State Tracking**
-  - Progress tracking endpoints (`PUT /api/v1/history/{media_id}`).
-  - Dynamic decision endpoint for `direct` vs `hls`.
-- [x] **Phase 5: Networking, Discovery & Device Pairing**
-  - Bonjour (`zeroconf`) local service advertisement (`_openvideo._tcp.local`) with metadata TXT records (`server_id`, `version`, `requires_auth`).
-  - Ephemeral 6-digit PIN pairing flow:
-    - CLI/log emission and loopback endpoint (`POST /api/v1/auth/pin`) for generating short-lived PINs.
-    - Public pairing endpoint (`POST /api/v1/auth/pair`) returning a cryptographically secure client token.
-    - Device persistence table (`paired_devices`) in SQLite.
-  - FastAPI authentication dependency (`get_current_device`) enforcing `Authorization: Bearer <token>` on all protected media and browsing endpoints.
-  - Session revocation and device management endpoints (`GET /api/v1/auth/devices`, `DELETE /api/v1/auth/devices/{id}`).
-- [ ] **Phase 6: CI & Automated Quality Gate**
-  - GitHub Actions workflow (`ci.yml`) running on pull requests and main branch:
-    - Linting and format checking with `ruff`.
-    - Static type checking with `ty`.
-    - Unit tests with `pytest` (mocked subprocesses, in-memory SQLite).
-  - Dependabot configuration (`.github/dependabot.yml`) for tracking GitHub Actions and Python dependencies.
-  - Automated `uv.lock` validation and sync workflow for Dependabot PRs.
-- [~] **Phase 7: Packaging, Standalone Distribution & macOS Automation** (superseded)
-  - PyInstaller, a bundled `.app`, and Developer ID signing were dropped in favor
-    of a `uv tool` install with managed binaries and a LaunchAgent. Nothing is
-    quarantined, so there is no notarization step.
-  - [x] Managed `ffmpeg`/`ffprobe` download, SHA-256 verification, and updates.
-  - [x] Process path resolver preferring managed binaries over system `$PATH`.
-  - [x] macOS `launchd` LaunchAgent generator (`openvideo-server install-agent`) for background auto-start on login.
-  - [x] `uv tool` install and update path documented in the README.
-- [x] **Phase 8: Server Gap Remediation (Prioritized)**
-  - **P0: Correctness**
-    - [x] Return `resume_position_seconds`, `duration_seconds`, and subtitle track metadata from `/api/v1/playback/session`.
-    - [x] Make opaque media IDs resolvable after restart so history entries and existing download, playback, and thumbnail links do not disappear.
-    - [x] Harden `/api/v1/auth/pin` loopback detection for trusted reverse proxies instead of trusting the TCP peer address.
-  - **P1: High-impact gaps**
-    - [x] Replace raw-extension container matching in direct-play selection with an explicit AVPlayer-compatible container map.
-    - [x] Honor the client `quality` request and expose HLS variants instead of a fixed 4 Mbps rendition.
-    - [x] Add an audio-only transcoding fallback so incompatible audio does not return `415`.
-    - [x] Support HLS start offsets and forward seeking.
-    - [x] Add image classification and image thumbnail generation.
-    - [x] Add idle-session cleanup and return `429` or `503` when transcode slots are exhausted.
-    - [x] Add pairing rate limiting and lockout.
-    - [x] Add a remux or transcode download option for offline playback of unsupported containers.
-  - **P2: Completeness and hardening**
-    - [x] Paginate large directory listings.
-    - [x] Add remuxing for compatible codecs in unsupported containers.
-    - [x] Discover and convert sidecar subtitle files.
-    - [x] Cache `ffprobe` results by file size and modification time.
-    - [x] Define per-device history behavior and filter history by device where appropriate.
-    - [x] Add TLS termination or document the supported reverse-proxy/VPN deployment path.
-    - [x] Wire `remote_access_enabled`, cache retention, preferred video/audio codecs, and `read_only`.
-    - [x] Add a localhost-only PIN page or remove the web-dashboard reference from client documentation.
-    - [x] Return the stable Bonjour `server_id` from `/api/v1/server/info` for server and token deduplication.
-    - [x] Throttle `last_seen_at` writes to roughly once per minute per device.
-    - [x] Expand `/api/v1/server/info` capabilities with history, download, images, resume, and capability versioning.
-- [x] **Phase 9: Audio Playback & Artwork**
-  - [x] Stream and play M4A, MP3, WAV, ADTS AAC, CAF, and AIFF via Direct Play, with audio-only HLS AAC as the fallback.
-  - [x] Serve embedded cover art from audio thumbnails, with a generated placeholder when no artwork is available.
-  - [x] Declare native audio containers/codecs and the `audio_playback`, `audio_direct_play`, and `audio_artwork` capabilities.
-  - [x] Verify direct and HLS selection across native audio formats with unit tests.
-  - [x] Keep FLAC and Opus server-transcoded when the client cannot play them natively.
-- [x] **Phase 10: Local Administration UI**
-  - [x] Admin API hosted by the server process over a private `0600` Unix socket, keeping the server the single writer of state.
-  - [x] Settings editing with a `.bak` backup and restart-required detection.
-  - [x] Paired-device listing and revocation, PIN generation, cache clearing, database optimize/reset, and LaunchAgent restart.
-  - [x] Native admin window behind the optional `ui` extra, with a JavaScript bridge and no TCP admin listener.
-  - [x] Optional menu-bar status helper that launches the admin window.
+`config.yaml` is parsed by `pydantic` and validated strictly: unknown keys and
+out-of-range values are rejected at startup, so a typo fails loudly instead of
+being silently ignored. `openvideo-server setup` writes a default file to
+`~/Library/Application Support/OpenVideo/config/config.yaml`; `OPENVIDEO_HOME`
+relocates the Application Support root, and `--config <path>` on any command
+points at a different file.
+
+Settings are read once at startup. After editing the file by hand or saving from
+the admin window, restart the server (`openvideo-server restart` for the
+LaunchAgent) to apply them. The admin window writes a `.bak` copy of the previous
+file and shows a banner while the file on disk differs from the running
+configuration.
+
+### `server`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `name` | string | `OpenVideo Server` | Name shown to clients. It is also the Bonjour service name (whitespace becomes hyphens) and an input to the stable `server_id`. |
+| `port` | integer, 1–65535 | `8080` | TCP port for the REST API, HLS playlists, and segments. |
+| `bind_address` | string | `0.0.0.0` | Interface passed to uvicorn. `0.0.0.0` listens on every interface; `127.0.0.1` restricts the listener to this Mac. Reachability is still governed by `network.*`. |
+
+### `network`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
+| `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
+| `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Device-management routes always require a token. |
+| `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. |
+
+### `playback`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `max_simultaneous_transcodes` | integer, ≥ 1 | `2` | Number of concurrent HLS sessions. Further session requests return `429` with `Retry-After: 5`. |
+| `hardware_acceleration` | boolean | `true` | Use VideoToolbox encoders when the Mac and ffmpeg build support them; otherwise fall back to `libx264`/`libx265`. |
+| `preferred_video_codec` | string | `h264` | Transcode target. `hevc`/`h265` select HEVC; any other value falls back to H.264. |
+| `preferred_audio_codec` | string | `aac` | Transcode target. `aac` and `mp3` are honored; any other value falls back to AAC. |
+| `session_idle_timeout_seconds` | integer, ≥ 30 | `300` | Idle HLS sessions are stopped and their scratch directory removed after this many seconds. |
+| `hls_segment_seconds` | integer, 1–30 | `4` | HLS segment duration. Shorter segments seek sooner but produce more requests. |
+
+### `sources`
+
+A list of folders the server may stream from. The list is empty by default, and
+each entry requires `id`, `name`, and `path`:
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `id` | string | required | Unique opaque prefix used in client paths and media IDs. Changing it invalidates saved client links and history. |
+| `name` | string | required | Display name returned by `/api/v1/sources`. |
+| `path` | absolute path | required | Root of the source. `~` is expanded; relative paths are rejected. Every browse and stream request is contained under this root. |
+| `enabled` | boolean | `true` | Disabled sources are not listed or browsable. |
+| `read_only` | boolean | `true` | Reported to clients as read-only. The server never writes inside a source. |
+
+Duplicate `id` values are rejected.
+
+### `cache`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `thumbnail_max_dimension` | integer, ≥ 1 | `480` | Longest edge of generated thumbnails, in pixels. |
+| `cache_retention_days` | integer, ≥ 0 | `30` | Cache files older than this are removed when the server starts. `0` disables automatic purging. |
+
+### `binaries`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `ffmpeg` | string or null | `null` | Absolute path to an `ffmpeg` binary. |
+| `ffprobe` | string or null | `null` | Absolute path to an `ffprobe` binary. |
+
+Each binary is resolved in this order: the `binaries.*` override, the managed
+copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
+`openvideo-server ffmpeg status`, `openvideo-server ffmpeg install --force`, or
+`openvideo-server ffmpeg update` to inspect or refresh the managed copies.

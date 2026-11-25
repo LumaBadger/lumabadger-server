@@ -130,3 +130,22 @@ def test_admin_html_uses_the_folder_picker_for_sources() -> None:
     assert 'id="add-source"' in ADMIN_HTML
     assert 'id="sources-body"' in ADMIN_HTML
     assert 'call("choose_source_folder"' in ADMIN_HTML
+
+
+def test_settings_form_gives_every_field_a_tooltip() -> None:
+    field_lines = [
+        line
+        for line in ADMIN_HTML.splitlines()
+        if 'path: "' in line and "label:" in line
+    ]
+
+    assert len(field_lines) == 17
+    assert [line for line in field_lines if "hint:" not in line] == []
+    assert "caption.title = field.hint" in ADMIN_HTML
+    assert "input.title = field.hint" in ADMIN_HTML
+    assert ".hint {" in ADMIN_HTML
+
+
+def test_sources_table_keeps_fields_it_does_not_edit() -> None:
+    assert "row._source = Object.assign({}, source)" in ADMIN_HTML
+    assert "Object.assign({}, rows[index]._source || {})" in ADMIN_HTML

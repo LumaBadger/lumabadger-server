@@ -172,6 +172,8 @@ async with db.execute(
 - Destructive operations require explicit confirmation (`RESET` for the database) and serialize through the admin maintenance lock.
 - The UI is static HTML with no build step and no external assets. Call server operations through the `AdminBridge` envelope (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`) so failures render as messages instead of unhandled promise rejections.
 - Source folders are chosen with the native webview dialog (`window.create_file_dialog(webview.FileDialog.FOLDER)`, wired through `AdminBridge.choose_source_folder`). The page only receives the id, name, and path, and returns them through `save_settings`, so the server stays the only writer.
+- Every entry in the settings `FIELDS` array carries a one-sentence `hint`. The page renders it as a `title` tooltip on the label, the `?` marker, and the input, so every configuration option explains itself without a separate help page. Keep hints in sync with the configuration reference in `README.md`.
+- Source rows keep the fields the table does not edit (`read_only`, and any future keys) and merge the visible columns over them, so saving from the window never drops configuration it did not show.
 - Do not add an HTTP admin listener, and do not fetch the socket from the page; the page talks to Python through the webview bridge.
 
 4.6. macOS Integration Rules

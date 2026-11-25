@@ -115,6 +115,18 @@ ADMIN_HTML = """<!doctype html>
   th { font-size: 12px; color: var(--muted); font-weight: 600; }
   table.sources td { vertical-align: top; }
   table.sources td:nth-child(3) input { min-width: 200px; }
+  .hint {
+    display: inline-block;
+    margin-left: 5px;
+    width: 15px; height: 15px;
+    line-height: 15px;
+    text-align: center;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 10px;
+    cursor: help;
+  }
   .pin {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 34px;
@@ -160,7 +172,13 @@ ADMIN_HTML = """<!doctype html>
     <p class="muted">Folders the server may stream from. Pick a folder, then edit the id, name, path, or enabled flag before saving.</p>
     <table class="sources">
       <thead>
-        <tr><th>ID</th><th>Name</th><th>Path</th><th>Enabled</th><th></th></tr>
+        <tr>
+          <th title="Unique prefix used in client paths and media IDs.">ID</th>
+          <th title="Display name shown to clients.">Name</th>
+          <th title="Absolute folder path. Streams stay inside it.">Path</th>
+          <th title="Disabled sources are not listed or browsable.">Enabled</th>
+          <th></th>
+        </tr>
       </thead>
       <tbody id="sources-body"></tbody>
     </table>
@@ -207,23 +225,23 @@ ADMIN_HTML = """<!doctype html>
 </main>
 <script>
 const FIELDS = [
-  { path: "server.name", label: "Server name", type: "text" },
-  { path: "server.port", label: "Port", type: "number", min: 1, max: 65535 },
-  { path: "server.bind_address", label: "Bind address", type: "text" },
-  { path: "network.local_discovery", label: "Advertise on the local network", type: "checkbox" },
-  { path: "network.remote_access_enabled", label: "Allow remote access", type: "checkbox" },
-  { path: "network.require_pairing", label: "Require pairing", type: "checkbox" },
-  { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list" },
-  { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1 },
-  { path: "playback.hardware_acceleration", label: "Hardware acceleration", type: "checkbox" },
-  { path: "playback.preferred_video_codec", label: "Preferred video codec", type: "text" },
-  { path: "playback.preferred_audio_codec", label: "Preferred audio codec", type: "text" },
-  { path: "playback.session_idle_timeout_seconds", label: "Session idle timeout (seconds)", type: "number", min: 30 },
-  { path: "playback.hls_segment_seconds", label: "HLS segment length (seconds)", type: "number", min: 1, max: 30 },
-  { path: "cache.thumbnail_max_dimension", label: "Thumbnail max dimension", type: "number", min: 1 },
-  { path: "cache.cache_retention_days", label: "Cache retention (days)", type: "number", min: 0 },
-  { path: "binaries.ffmpeg", label: "ffmpeg path override", type: "text", optional: true },
-  { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true }
+  { path: "server.name", label: "Server name", type: "text", hint: "Shown to clients and used for the Bonjour service name." },
+  { path: "server.port", label: "Port", type: "number", min: 1, max: 65535, hint: "TCP port for the API and streams. Restart after changing it." },
+  { path: "server.bind_address", label: "Bind address", type: "text", hint: "0.0.0.0 listens everywhere; 127.0.0.1 only on this Mac." },
+  { path: "network.local_discovery", label: "Advertise on the local network", type: "checkbox", hint: "Advertise the server over Bonjour so local clients can find it." },
+  { path: "network.remote_access_enabled", label: "Allow remote access", type: "checkbox", hint: "Off answers every non-loopback request with 403." },
+  { path: "network.require_pairing", label: "Require pairing", type: "checkbox", hint: "Require a paired device token for media and browsing." },
+  { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list", hint: "Proxy IPs or CIDRs whose forwarded client address is trusted." },
+  { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1, hint: "Concurrent HLS sessions; extra requests get 429." },
+  { path: "playback.hardware_acceleration", label: "Hardware acceleration", type: "checkbox", hint: "Use VideoToolbox encoders when available." },
+  { path: "playback.preferred_video_codec", label: "Preferred video codec", type: "text", hint: "h264 or hevc; anything else falls back to h264." },
+  { path: "playback.preferred_audio_codec", label: "Preferred audio codec", type: "text", hint: "aac or mp3; anything else falls back to aac." },
+  { path: "playback.session_idle_timeout_seconds", label: "Session idle timeout (seconds)", type: "number", min: 30, hint: "Stop idle HLS sessions and delete their files after this." },
+  { path: "playback.hls_segment_seconds", label: "HLS segment length (seconds)", type: "number", min: 1, max: 30, hint: "Segment length in seconds (1-30)." },
+  { path: "cache.thumbnail_max_dimension", label: "Thumbnail max dimension", type: "number", min: 1, hint: "Longest edge of generated thumbnails in pixels." },
+  { path: "cache.cache_retention_days", label: "Cache retention (days)", type: "number", min: 0, hint: "Delete cache files older than this at startup. 0 disables." },
+  { path: "binaries.ffmpeg", label: "ffmpeg path override", type: "text", optional: true, hint: "Absolute ffmpeg path. Blank uses the managed copy, then PATH." },
+  { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true, hint: "Absolute ffprobe path. Blank uses the managed copy, then PATH." }
 ];
 
 let settingsState = null;
@@ -339,7 +357,16 @@ function renderSettings() {
     label.className = "field";
     const caption = document.createElement("span");
     caption.textContent = field.label;
+    if (field.hint) {
+      caption.title = field.hint;
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.textContent = "?";
+      hint.title = field.hint;
+      caption.appendChild(hint);
+    }
     const input = document.createElement("input");
+    if (field.hint) input.title = field.hint;
     const value = getPath(settingsState, field.path);
     if (field.type === "checkbox") {
       input.type = "checkbox";
@@ -365,6 +392,7 @@ function renderSettings() {
 
 function sourceRow(source) {
   const row = document.createElement("tr");
+  row._source = Object.assign({}, source);
   ["id", "name", "path"].forEach(function (key) {
     const cell = document.createElement("td");
     const input = document.createElement("input");
@@ -412,7 +440,7 @@ function collectSources() {
   const sources = [];
   const rows = el("sources-body").querySelectorAll("tr");
   for (let index = 0; index < rows.length; index += 1) {
-    const source = {};
+    const source = Object.assign({}, rows[index]._source || {});
     const inputs = rows[index].querySelectorAll("[data-key]");
     for (let field = 0; field < inputs.length; field += 1) {
       const input = inputs[field];
