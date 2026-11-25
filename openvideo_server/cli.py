@@ -185,3 +185,29 @@ def restart() -> None:
     except LaunchAgentError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo("Restarted the OpenVideo LaunchAgent")
+
+
+@main.command()
+def admin() -> None:
+    """Open the local administration window."""
+    from openvideo_server.admin.ui import AdminUiUnavailable, run_admin_ui
+
+    try:
+        run_admin_ui()
+    except AdminUiUnavailable as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@main.command()
+def menubar() -> None:
+    """Run the optional menu-bar status helper."""
+    from openvideo_server.macos.menubar import MenuBarUnavailable, run_menu_bar
+
+    try:
+        run_menu_bar()
+    except MenuBarUnavailable as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+if __name__ == "__main__":
+    main()

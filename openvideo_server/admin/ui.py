@@ -1,0 +1,554 @@
+"""Optional native window that presents the admin API to a local user."""
+
+import importlib
+from typing import Any
+
+from openvideo_server.admin.bridge import AdminBridge
+from openvideo_server.admin.client import AdminClient
+
+
+class AdminUiUnavailable(Exception):
+    """Raised when the optional window dependencies are not installed."""
+
+
+ADMIN_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVideo Admin</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1c1f24;
+    --muted: #6a7280;
+    --line: #dfe3e9;
+    --accent: #2b6cb0;
+    --danger: #b3362f;
+    --warn-bg: #fff4d6;
+    --warn-text: #6b4c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171a1f;
+      --card: #1f2329;
+      --text: #e8eaed;
+      --muted: #9aa3af;
+      --line: #323842;
+      --accent: #6aa6e0;
+      --danger: #e0736c;
+      --warn-bg: #40350f;
+      --warn-text: #f0d18a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+  h1 { margin: 0; font-size: 20px; }
+  h2 { margin: 0 0 4px; font-size: 16px; }
+  h3 { margin: 18px 0 6px; font-size: 14px; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none; }
+  main { padding: 20px 24px 48px; display: grid; gap: 18px; max-width: 920px; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .banner { margin: 0; padding: 10px 24px; font-size: 13px; }
+  .banner.info { background: var(--card); color: var(--muted); }
+  .banner.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .banner.error { background: #fbe3e1; color: #7a1f19; }
+  button {
+    font: inherit;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 7px 13px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); border-color: var(--danger); }
+  button.small { padding: 3px 9px; font-size: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row.end { justify-content: flex-end; }
+  .actions { display: flex; gap: 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+  .field { display: grid; gap: 4px; }
+  .field span { font-size: 12px; color: var(--muted); }
+  input[type="text"], input[type="number"], textarea {
+    font: inherit;
+    width: 100%;
+    padding: 7px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text);
+  }
+  input[type="checkbox"] { justify-self: start; width: 17px; height: 17px; }
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 14px; margin: 12px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .pin {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 34px;
+    letter-spacing: 6px;
+    margin-top: 10px;
+  }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35);
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+  }
+  .dialog { background: var(--card); border-radius: 10px; padding: 20px; max-width: 420px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="server-name">OpenVideo</h1>
+    <p id="server-meta" class="muted">Connecting to the server...</p>
+  </div>
+  <div class="actions">
+    <button id="refresh">Refresh</button>
+    <button id="restart" class="danger">Restart server</button>
+  </div>
+</header>
+<div id="banner" class="banner hidden"></div>
+<main>
+  <section>
+    <h2>Server</h2>
+    <p class="muted">This window talks to the server over a private local socket. Closing it does not stop the server.</p>
+    <dl>
+      <dt>Configuration</dt><dd id="status-config">-</dd>
+      <dt>Database</dt><dd id="status-database">-</dd>
+      <dt>ffmpeg</dt><dd id="status-ffmpeg">-</dd>
+      <dt>ffprobe</dt><dd id="status-ffprobe">-</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Settings</h2>
+    <p class="muted">Saving writes config.yaml. The running server keeps its current settings until it restarts.</p>
+    <div id="settings-form" class="grid"></div>
+    <h3>Sources</h3>
+    <p class="muted">JSON array of sources, for example [{"id": "movies", "name": "Movies", "path": "/Volumes/Media/Movies"}].</p>
+    <textarea id="sources" rows="7" spellcheck="false"></textarea>
+    <div class="row" style="margin-top: 12px">
+      <button id="save-settings" class="primary">Save settings</button>
+      <span id="settings-message" class="muted"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Paired devices</h2>
+    <p class="muted">Revoking a device forces it to pair again before it can stream.</p>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Device ID</th><th>Paired</th><th>Last seen</th><th></th></tr>
+      </thead>
+      <tbody id="devices-body"></tbody>
+    </table>
+    <p id="devices-empty" class="muted">No devices are paired.</p>
+    <div class="row" style="margin-top: 12px">
+      <button id="pair" class="primary">Generate pairing PIN</button>
+    </div>
+    <div id="pin"></div>
+  </section>
+
+  <section>
+    <h2>Maintenance</h2>
+    <p class="muted">Cache clearing removes derived thumbnails, subtitles, and transcodes. The database holds paired devices and playback history.</p>
+    <div class="row" style="margin-top: 12px">
+      <button id="clear-cache">Clear cache</button>
+      <button id="optimize-db">Optimize database</button>
+    </div>
+    <div class="row" style="margin-top: 14px">
+      <input id="reset-confirm" type="text" placeholder="Type RESET to confirm" style="max-width: 220px">
+      <button id="reset-db" class="danger">Reset database</button>
+    </div>
+    <p id="maintenance-message" class="muted"></p>
+  </section>
+</main>
+<script>
+const FIELDS = [
+  { path: "server.name", label: "Server name", type: "text" },
+  { path: "server.port", label: "Port", type: "number", min: 1, max: 65535 },
+  { path: "server.bind_address", label: "Bind address", type: "text" },
+  { path: "network.local_discovery", label: "Advertise on the local network", type: "checkbox" },
+  { path: "network.remote_access_enabled", label: "Allow remote access", type: "checkbox" },
+  { path: "network.require_pairing", label: "Require pairing", type: "checkbox" },
+  { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list" },
+  { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1 },
+  { path: "playback.hardware_acceleration", label: "Hardware acceleration", type: "checkbox" },
+  { path: "playback.preferred_video_codec", label: "Preferred video codec", type: "text" },
+  { path: "playback.preferred_audio_codec", label: "Preferred audio codec", type: "text" },
+  { path: "playback.session_idle_timeout_seconds", label: "Session idle timeout (seconds)", type: "number", min: 30 },
+  { path: "playback.hls_segment_seconds", label: "HLS segment length (seconds)", type: "number", min: 1, max: 30 },
+  { path: "cache.thumbnail_max_dimension", label: "Thumbnail max dimension", type: "number", min: 1 },
+  { path: "cache.cache_retention_days", label: "Cache retention (days)", type: "number", min: 0 },
+  { path: "binaries.ffmpeg", label: "ffmpeg path override", type: "text", optional: true },
+  { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true }
+];
+
+let settingsState = null;
+let booted = false;
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function getPath(object, path) {
+  return path.split(".").reduce(function (value, key) {
+    return value == null ? undefined : value[key];
+  }, object);
+}
+
+function setPath(object, path, value) {
+  const keys = path.split(".");
+  let target = object;
+  for (let index = 0; index < keys.length - 1; index += 1) {
+    if (target[keys[index]] == null || typeof target[keys[index]] !== "object") {
+      target[keys[index]] = {};
+    }
+    target = target[keys[index]];
+  }
+  target[keys[keys.length - 1]] = value;
+}
+
+async function call(method) {
+  const args = Array.prototype.slice.call(arguments, 1);
+  if (!window.pywebview || !window.pywebview.api) {
+    throw new Error("The admin bridge is not ready yet.");
+  }
+  const result = await window.pywebview.api[method].apply(window.pywebview.api, args);
+  if (!result || result.ok !== true) {
+    throw new Error((result && result.error) || "The request failed.");
+  }
+  return result.data;
+}
+
+function showBanner(message, kind) {
+  const banner = el("banner");
+  if (!message) {
+    banner.className = "banner hidden";
+    banner.textContent = "";
+    return;
+  }
+  banner.textContent = message;
+  banner.className = "banner " + (kind || "info");
+}
+
+function formatTime(seconds) {
+  if (!seconds) return "-";
+  return new Date(seconds * 1000).toLocaleString();
+}
+
+function busy(button, task) {
+  button.disabled = true;
+  return Promise.resolve().then(task).finally(function () {
+    button.disabled = false;
+  });
+}
+
+function ask(message) {
+  return new Promise(function (resolve) {
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    const dialog = document.createElement("div");
+    dialog.className = "dialog";
+    const text = document.createElement("p");
+    text.textContent = message;
+    const actions = document.createElement("div");
+    actions.className = "row end";
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancel";
+    const confirm = document.createElement("button");
+    confirm.textContent = "Confirm";
+    confirm.className = "danger";
+    function close(result) {
+      overlay.remove();
+      resolve(result);
+    }
+    cancel.addEventListener("click", function () { close(false); });
+    confirm.addEventListener("click", function () { close(true); });
+    actions.appendChild(cancel);
+    actions.appendChild(confirm);
+    dialog.appendChild(text);
+    dialog.appendChild(actions);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+  });
+}
+
+async function loadStatus() {
+  const status = await call("get_status");
+  el("server-name").textContent = status.name;
+  el("server-meta").textContent = "Version " + status.version + " - listening on " +
+    status.bind_address + ":" + status.port + " - " + status.paired_devices +
+    (status.paired_devices === 1 ? " paired device" : " paired devices");
+  el("status-config").textContent = status.config_path;
+  el("status-database").textContent = status.database_path;
+  el("status-ffmpeg").textContent = status.ffmpeg;
+  el("status-ffprobe").textContent = status.ffprobe;
+  if (status.restart_required) {
+    showBanner("Settings on disk differ from the running server. Restart to apply them.", "warn");
+  }
+}
+
+function renderSettings() {
+  const form = el("settings-form");
+  form.textContent = "";
+  FIELDS.forEach(function (field) {
+    const label = document.createElement("label");
+    label.className = "field";
+    const caption = document.createElement("span");
+    caption.textContent = field.label;
+    const input = document.createElement("input");
+    const value = getPath(settingsState, field.path);
+    if (field.type === "checkbox") {
+      input.type = "checkbox";
+      input.checked = Boolean(value);
+    } else if (field.type === "number") {
+      input.type = "number";
+      if (field.min !== undefined) input.min = field.min;
+      if (field.max !== undefined) input.max = field.max;
+      input.value = value == null ? "" : String(value);
+    } else {
+      input.type = "text";
+      input.value = Array.isArray(value) ? value.join(", ") : (value == null ? "" : String(value));
+    }
+    input.dataset.path = field.path;
+    input.dataset.kind = field.type;
+    input.dataset.optional = field.optional ? "true" : "false";
+    label.appendChild(caption);
+    label.appendChild(input);
+    form.appendChild(label);
+  });
+  el("sources").value = JSON.stringify(settingsState.sources || [], null, 2);
+}
+
+async function loadSettings() {
+  const snapshot = await call("get_settings");
+  if (snapshot.values) {
+    settingsState = snapshot.values;
+    renderSettings();
+  }
+  el("settings-message").textContent = snapshot.error || "";
+}
+
+function collectSettings() {
+  const values = JSON.parse(JSON.stringify(settingsState));
+  const inputs = el("settings-form").querySelectorAll("input");
+  for (let index = 0; index < inputs.length; index += 1) {
+    const input = inputs[index];
+    const kind = input.dataset.kind;
+    let value;
+    if (kind === "checkbox") {
+      value = input.checked;
+    } else if (kind === "number") {
+      value = input.value === "" ? null : Number(input.value);
+    } else if (kind === "list") {
+      value = input.value.split(",").map(function (item) {
+        return item.trim();
+      }).filter(Boolean);
+    } else if (input.dataset.optional === "true" && input.value.trim() === "") {
+      value = null;
+    } else {
+      value = input.value;
+    }
+    setPath(values, input.dataset.path, value);
+  }
+  values.sources = JSON.parse(el("sources").value);
+  return values;
+}
+
+async function saveSettings() {
+  const message = el("settings-message");
+  message.textContent = "";
+  let values;
+  try {
+    values = collectSettings();
+  } catch (error) {
+    message.textContent = "Sources must be valid JSON.";
+    return;
+  }
+  try {
+    const snapshot = await call("save_settings", values);
+    settingsState = snapshot.values;
+    renderSettings();
+    message.textContent = snapshot.restart_required
+      ? "Saved. Restart the server to apply the new settings."
+      : "Saved.";
+    loadStatus().catch(function () {});
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+
+async function loadDevices() {
+  const devices = await call("list_devices");
+  const body = el("devices-body");
+  body.textContent = "";
+  el("devices-empty").className = devices.length ? "hidden" : "muted";
+  devices.forEach(function (device) {
+    const row = document.createElement("tr");
+    const cells = [device.name, device.id, formatTime(device.paired_at), formatTime(device.last_seen_at)];
+    cells.forEach(function (value) {
+      const cell = document.createElement("td");
+      cell.textContent = value == null ? "-" : value;
+      row.appendChild(cell);
+    });
+    const actions = document.createElement("td");
+    const button = document.createElement("button");
+    button.textContent = "Revoke";
+    button.className = "danger small";
+    button.addEventListener("click", function () {
+      ask("Remove " + device.name + "? The device must pair again.").then(function (confirmed) {
+        if (!confirmed) return;
+        busy(button, function () {
+          return call("revoke_device", device.id).then(loadDevices).then(loadStatus).catch(function (error) {
+            showBanner(error.message, "error");
+          });
+        });
+      });
+    });
+    actions.appendChild(button);
+    row.appendChild(actions);
+    body.appendChild(row);
+  });
+}
+
+async function createPin() {
+  const target = el("pin");
+  try {
+    const data = await call("create_pin");
+    target.textContent = "";
+    const code = document.createElement("div");
+    code.className = "pin";
+    code.textContent = data.pin;
+    const note = document.createElement("p");
+    note.className = "muted";
+    note.textContent = "Enter this PIN on the client before " +
+      new Date(data.expires_at * 1000).toLocaleTimeString() + ".";
+    target.appendChild(code);
+    target.appendChild(note);
+  } catch (error) {
+    target.textContent = error.message;
+  }
+}
+
+function maintenanceMessage(message) {
+  el("maintenance-message").textContent = message;
+}
+
+function boot() {
+  if (booted) return;
+  booted = true;
+  el("refresh").addEventListener("click", function () { refreshAll(); });
+  el("save-settings").addEventListener("click", function (event) {
+    busy(event.target, saveSettings);
+  });
+  el("pair").addEventListener("click", function (event) {
+    busy(event.target, createPin);
+  });
+  el("clear-cache").addEventListener("click", function (event) {
+    busy(event.target, async function () {
+      const result = await call("clear_cache");
+      maintenanceMessage(result.message + " (" + result.removed_files + " files removed)");
+    }).catch(function (error) { maintenanceMessage(error.message); });
+  });
+  el("optimize-db").addEventListener("click", function (event) {
+    busy(event.target, async function () {
+      const result = await call("optimize_database");
+      maintenanceMessage(result.message + ".");
+    }).catch(function (error) { maintenanceMessage(error.message); });
+  });
+  el("reset-db").addEventListener("click", async function () {
+    const confirmation = el("reset-confirm").value.trim();
+    if (confirmation !== "RESET") {
+      maintenanceMessage("Type RESET to enable the database reset.");
+      return;
+    }
+    if (!(await ask("Delete all paired devices and playback history? This cannot be undone."))) return;
+    try {
+      const result = await call("reset_database", confirmation);
+      maintenanceMessage(result.message + ".");
+      el("reset-confirm").value = "";
+      loadDevices().catch(function () {});
+      loadStatus().catch(function () {});
+    } catch (error) {
+      maintenanceMessage(error.message);
+    }
+  });
+  el("restart").addEventListener("click", async function () {
+    if (!(await ask("Restart the OpenVideo server now?"))) return;
+    try {
+      await call("restart");
+      showBanner("Restart requested. The connection may drop for a few seconds.", "info");
+    } catch (error) {
+      showBanner(error.message, "error");
+    }
+  });
+  refreshAll();
+}
+
+function refreshAll() {
+  Promise.all([loadStatus(), loadSettings(), loadDevices()]).catch(function (error) {
+    showBanner(error.message, "error");
+    el("server-meta").textContent = "Could not reach the OpenVideo server.";
+  });
+}
+
+window.addEventListener("pywebviewready", boot);
+if (window.pywebview) {
+  boot();
+}
+</script>
+</body>
+</html>
+"""
+
+
+def run_admin_ui(client: AdminClient | None = None) -> None:
+    """Open the admin window and block until the user closes it."""
+    try:
+        webview: Any = importlib.import_module("webview")
+    except ImportError as exc:
+        raise AdminUiUnavailable(
+            "The admin window needs the optional ui dependencies. "
+            'Install them with: uv tool install "openvideo-server[ui]"',
+        ) from exc
+    bridge = AdminBridge(client)
+    webview.create_window(
+        "OpenVideo Admin",
+        html=ADMIN_HTML,
+        width=980,
+        height=780,
+        min_size=(760, 560),
+        js_api=bridge,
+    )
+    webview.start()

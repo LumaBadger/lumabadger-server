@@ -21,6 +21,12 @@ dependencies = [
 [project.scripts]
 openvideo-server = "openvideo_server.cli:main"
 
+[project.optional-dependencies]
+ui = [
+    "pywebview>=5.0",
+    "rumps>=0.4",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
@@ -44,3 +50,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"openvideo_server/admin/ui.py" = ["E501"]
