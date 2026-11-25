@@ -138,6 +138,7 @@ def create_playback_router(
     *,
     auth_dependency: AuthDependency,
     database_path: str | Path | None = None,
+    ffprobe_executable: str = "ffprobe",
 ) -> APIRouter:
     """Create routes for starting and serving isolated HLS sessions."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
@@ -162,7 +163,9 @@ def create_playback_router(
             raise HTTPException(status_code=404, detail="Media not found") from exc
 
         try:
-            probe_result = await probe_media(media_path)
+            probe_result = await probe_media(
+                media_path, ffprobe_executable=ffprobe_executable
+            )
         except ProbeExecutableUnavailableError as exc:
             raise HTTPException(
                 status_code=503,

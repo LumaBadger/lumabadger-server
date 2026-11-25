@@ -74,12 +74,18 @@ class CacheConfig(StrictModel):
     cache_retention_days: int = Field(default=30, ge=0)
 
 
+class BinaryConfig(StrictModel):
+    ffmpeg: str | None = None
+    ffprobe: str | None = None
+
+
 class AppConfig(StrictModel):
     server: ServerConfig = Field(default_factory=ServerConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
     sources: list[SourceConfig] = Field(default_factory=list)
     cache: CacheConfig = Field(default_factory=CacheConfig)
+    binaries: BinaryConfig = Field(default_factory=BinaryConfig)
 
     @model_validator(mode="after")
     def source_ids_are_unique(self) -> Self:

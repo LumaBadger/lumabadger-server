@@ -24,6 +24,7 @@ from openvideo_server.core.browser import Browser
 from openvideo_server.core.security import PairingManager
 from openvideo_server.core.session_manager import HlsSessionManager
 from openvideo_server.discovery.bonjour import BonjourAdvertiser
+from openvideo_server.media.binaries import BinaryPaths, resolve_binary_paths
 from openvideo_server.media.cache import purge_old_cache_files
 from openvideo_server.media.downloads import default_download_cache_path
 from openvideo_server.media.subtitles import default_subtitle_cache_path
@@ -41,17 +42,26 @@ def create_app(
     subtitle_cache_directory: str | Path | None = None,
     thumbnail_cache_directory: str | Path | None = None,
     download_cache_directory: str | Path | None = None,
+    binaries: BinaryPaths | None = None,
     enable_local_discovery: bool = False,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
         default_database_path() if database_path is None else database_path
     )
+    resolved_binaries = binaries or resolve_binary_paths(
+        ffmpeg_override=config.binaries.ffmpeg,
+        ffprobe_override=config.binaries.ffprobe,
+    )
     browser = Browser(
         config.sources,
         identifier_store_path=_identifier_store_path(resolved_database_path),
     )
-    session_manager = HlsSessionManager(config.playback, transcode_root)
+    session_manager = HlsSessionManager(
+        config.playback,
+        transcode_root,
+        ffmpeg_executable=resolved_binaries.ffmpeg,
+    )
     pairing_manager = PairingManager()
     auth_dependency = create_auth_dependency(
         resolved_database_path,
@@ -100,6 +110,7 @@ def create_app(
         None if config_path is None else Path(config_path).expanduser()
     )
     app.state.database_path = resolved_database_path
+    app.state.binaries = resolved_binaries
     if not config.network.remote_access_enabled:
         app.add_middleware(_LoopbackOnlyMiddleware)
     app.include_router(create_server_router(config, pairing_manager))
@@ -130,6 +141,8 @@ def create_app(
             thumbnail_cache_directory=thumbnail_cache_directory,
             thumbnail_max_dimension=config.cache.thumbnail_max_dimension,
             download_cache_directory=download_cache_directory,
+            ffmpeg_executable=resolved_binaries.ffmpeg,
+            ffprobe_executable=resolved_binaries.ffprobe,
         )
     )
     app.include_router(
@@ -138,6 +151,7 @@ def create_app(
             session_manager,
             auth_dependency=auth_dependency,
             database_path=resolved_database_path,
+            ffprobe_executable=resolved_binaries.ffprobe,
         )
     )
     app.include_router(
@@ -145,6 +159,8 @@ def create_app(
             browser,
             auth_dependency=auth_dependency,
             cache_directory=subtitle_cache_directory,
+            ffmpeg_executable=resolved_binaries.ffmpeg,
+            ffprobe_executable=resolved_binaries.ffprobe,
         )
     )
     return app

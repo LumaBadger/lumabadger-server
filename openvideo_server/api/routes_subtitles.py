@@ -28,6 +28,8 @@ def create_subtitle_router(
     *,
     auth_dependency: AuthDependency,
     cache_directory: str | Path | None = None,
+    ffmpeg_executable: str = "ffmpeg",
+    ffprobe_executable: str = "ffprobe",
 ) -> APIRouter:
     """Create routes that return embedded subtitle tracks as WebVTT."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
@@ -58,6 +60,7 @@ def create_subtitle_router(
                 sidecar.path,
                 sidecar.index,
                 cache_directory=cache_directory,
+                ffmpeg_executable=ffmpeg_executable,
             )
         except SubtitleFfmpegUnavailableError as exc:
             raise HTTPException(
@@ -87,7 +90,9 @@ def create_subtitle_router(
             raise HTTPException(status_code=404, detail="Media not found") from exc
 
         try:
-            probe_result = await probe_media(media_path)
+            probe_result = await probe_media(
+                media_path, ffprobe_executable=ffprobe_executable
+            )
         except ProbeError as exc:
             raise HTTPException(
                 status_code=422,
@@ -111,6 +116,7 @@ def create_subtitle_router(
                 media_path,
                 subtitle_stream.index,
                 cache_directory=cache_directory,
+                ffmpeg_executable=ffmpeg_executable,
             )
         except SubtitleFfmpegUnavailableError as exc:
             raise HTTPException(

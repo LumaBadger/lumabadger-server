@@ -112,6 +112,8 @@ def create_media_router(
     thumbnail_cache_directory: str | Path | None = None,
     thumbnail_max_dimension: int = 480,
     download_cache_directory: str | Path | None = None,
+    ffmpeg_executable: str = "ffmpeg",
+    ffprobe_executable: str = "ffprobe",
 ) -> APIRouter:
     """Create routes for streaming media from configured sources."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
@@ -129,7 +131,7 @@ def create_media_router(
             raise HTTPException(status_code=404, detail="Media not found") from exc
 
         try:
-            return await probe_media(media_path)
+            return await probe_media(media_path, ffprobe_executable=ffprobe_executable)
         except ProbeExecutableUnavailableError as exc:
             raise HTTPException(
                 status_code=503,
@@ -166,6 +168,7 @@ def create_media_router(
                 cache_directory=thumbnail_cache_directory,
                 max_dimension=thumbnail_max_dimension,
                 audio=media_path.suffix.lower() in AUDIO_EXTENSIONS,
+                ffmpeg_executable=ffmpeg_executable,
             )
         except ThumbnailFfmpegUnavailableError as exc:
             raise HTTPException(
@@ -224,6 +227,7 @@ def create_media_router(
                     media_path,
                     normalized_format,
                     cache_directory=download_cache_directory,
+                    ffmpeg_executable=ffmpeg_executable,
                 )
             except DownloadFfmpegUnavailableError as exc:
                 raise HTTPException(

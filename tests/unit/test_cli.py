@@ -38,8 +38,17 @@ def test_main_loads_config_and_starts_uvicorn(
     assert app.title == "CLI Test"
 
 
-def test_main_requires_config_option() -> None:
+def test_main_reports_missing_default_config(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        cli.runtime,
+        "default_config_path",
+        lambda: tmp_path / "config.yaml",
+    )
+
     result = click.testing.CliRunner().invoke(cli.main)
 
-    assert result.exit_code == 2
-    assert "--config" in result.output
+    assert result.exit_code == 1
+    assert "setup" in result.output
