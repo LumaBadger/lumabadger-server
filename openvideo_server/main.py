@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from openvideo_server import __version__
+from openvideo_server.admin.server import AdminServer
+from openvideo_server.admin.service import create_admin_app
 from openvideo_server.api.dependencies import create_auth_dependency
 from openvideo_server.api.routes_auth import create_auth_router, is_loopback_request
 from openvideo_server.api.routes_history import create_history_router
@@ -22,7 +24,10 @@ from openvideo_server.api.routes_subtitles import create_subtitle_router
 from openvideo_server.config import AppConfig
 from openvideo_server.core.browser import Browser
 from openvideo_server.core.security import PairingManager
-from openvideo_server.core.session_manager import HlsSessionManager
+from openvideo_server.core.session_manager import (
+    HlsSessionManager,
+    default_transcode_root,
+)
 from openvideo_server.discovery.bonjour import BonjourAdvertiser
 from openvideo_server.media.binaries import BinaryPaths, resolve_binary_paths
 from openvideo_server.media.cache import purge_old_cache_files
@@ -44,6 +49,7 @@ def create_app(
     download_cache_directory: str | Path | None = None,
     binaries: BinaryPaths | None = None,
     enable_local_discovery: bool = False,
+    enable_admin: bool = True,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
@@ -53,6 +59,12 @@ def create_app(
         ffmpeg_override=config.binaries.ffmpeg,
         ffprobe_override=config.binaries.ffprobe,
     )
+    cache_roots = [
+        Path(subtitle_cache_directory or default_subtitle_cache_path()).expanduser(),
+        Path(thumbnail_cache_directory or default_thumbnail_cache_path()).expanduser(),
+        Path(download_cache_directory or default_download_cache_path()).expanduser(),
+        Path(transcode_root or default_transcode_root()).expanduser(),
+    ]
     browser = Browser(
         config.sources,
         identifier_store_path=_identifier_store_path(resolved_database_path),
@@ -71,12 +83,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         await initialize_database(resolved_database_path)
-        await _purge_caches(
-            config,
-            subtitle_cache_directory,
-            thumbnail_cache_directory,
-            download_cache_directory,
-        )
+        await _purge_caches(config, cache_roots)
         advertiser: BonjourAdvertiser | None = None
         if enable_local_discovery:
             advertiser = BonjourAdvertiser(
@@ -90,11 +97,30 @@ def create_app(
                 await advertiser.start()
             except Exception:
                 LOGGER.warning("Could not start Bonjour advertisement", exc_info=True)
+        admin_server: AdminServer | None = None
+        if enable_admin and config_path is not None:
+            admin_server = AdminServer(
+                create_admin_app(
+                    config=config,
+                    config_path=config_path,
+                    database_path=resolved_database_path,
+                    pairing_manager=pairing_manager,
+                    cache_directories=cache_roots,
+                    binaries=resolved_binaries,
+                )
+            )
+            try:
+                await admin_server.start()
+            except Exception:
+                LOGGER.warning("Could not start the local admin service", exc_info=True)
+                admin_server = None
         try:
             yield
         finally:
             if advertiser is not None:
                 await advertiser.stop()
+            if admin_server is not None:
+                await admin_server.stop()
             await session_manager.close_all()
 
     app = FastAPI(
@@ -180,20 +206,10 @@ def _identifier_store_path(database_path: str | Path) -> Path | None:
     return Path(raw_path).expanduser().parent / "media_identifiers.json"
 
 
-async def _purge_caches(
-    config: AppConfig,
-    subtitle_cache_directory: str | Path | None,
-    thumbnail_cache_directory: str | Path | None,
-    download_cache_directory: str | Path | None,
-) -> None:
+async def _purge_caches(config: AppConfig, roots: list[Path]) -> None:
     retention_days = config.cache.cache_retention_days
     if retention_days <= 0:
         return
-    roots = [
-        subtitle_cache_directory or default_subtitle_cache_path(),
-        thumbnail_cache_directory or default_thumbnail_cache_path(),
-        download_cache_directory or default_download_cache_path(),
-    ]
     for root in roots:
         await asyncio.to_thread(purge_old_cache_files, root, retention_days)
 
