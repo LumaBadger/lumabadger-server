@@ -46,6 +46,11 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
   `NOTICE` file to carry, and an obligation to mark modified files. Never
   GPL/AGPL: ffmpeg is downloaded at runtime and never redistributed, so
   copyleft buys nothing and scares users.
+- [x] **Copyright: Jesse Almanrode, 2026.** A person can hold and license a
+  copyright, so no LLC is needed to publish. If an entity is formed later, the
+  copyright moves by written assignment and `LICENSE`/`NOTICE` change from that
+  point on. Contributors keep their own copyright; Apache-2.0 already grants
+  the rights we need, so no CLA is required.
 - [x] **ffmpeg is never bundled.** Download-and-verify into Application Support
   keeps GPL obligations off the wheel and keeps the artifact small.
 - [x] **Trunk-based branching.** `master` plus short-lived feature branches; no
@@ -127,9 +132,8 @@ git push origin release/0.2.x v0.2.1
 ## 3. Workstream A — License and package metadata (M1)
 
 - [ ] Add `LICENSE` with the full, unmodified Apache License 2.0 text — the
-      boilerplate, not a summary — and fill the copyright line in the appendix.
-      Decide the holder: your legal name, or `the OpenVideo Server
-      contributors`.
+      boilerplate, not a summary — and fill the copyright line in the appendix:
+      `Copyright 2026 Jesse Almanrode`.
 - [ ] Add `NOTICE` with exactly two lines, the project name and the copyright
       line. Apache-2.0 requires redistributors to carry it; never put license
       text or a changelog in it.
@@ -348,7 +352,6 @@ Run through this for every tag:
 
 ## 12. Open questions
 
-- [ ] Copyright holder and year for the `LICENSE` appendix and `NOTICE`.
 - [ ] Minimum supported macOS. The managed ffmpeg builds and pywebview both
       constrain this; state it in the README and in the wheel metadata
       classifiers.
