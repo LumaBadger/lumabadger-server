@@ -103,7 +103,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
         *args: str,
         **kwargs: object,
     ) -> _FakeProcess:
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=_PROBE_OUTPUT)
         if "-encoders" in args:
             return _FakeProcess(stdout=b"libx264")
@@ -171,7 +171,7 @@ async def test_playlist_request_waits_for_complete_transcode(
         *args: str,
         **kwargs: object,
     ) -> _FakeProcess:
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=_PROBE_OUTPUT)
         if "-encoders" in args:
             return _FakeProcess(stdout=b"libx264")
@@ -309,7 +309,7 @@ async def test_mkv_hevc_uses_hls_and_tags_hvc1_despite_matching_capabilities(
     transcode_commands: list[tuple[str, ...]] = []
 
     async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=probe_output)
         if "-encoders" in args:
             return _FakeProcess(stdout=b"libx264")
@@ -385,7 +385,7 @@ async def test_playback_session_falls_back_to_hls_for_unsupported_codec(
     media_id = app.state.browser.browse_source("films").entries[0].id
 
     async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=_PROBE_OUTPUT)
         if "-encoders" in args:
             return _FakeProcess(stdout=b"libx264")
@@ -541,7 +541,7 @@ async def test_flac_and_opus_transcode_when_client_cannot_play_natively(
     ).encode()
 
     async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=probe_output)
         if "-encoders" in args:
             return _FakeProcess(stdout=b"libx264")

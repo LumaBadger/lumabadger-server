@@ -50,7 +50,7 @@ async def test_subtitle_route_probes_and_returns_webvtt(tmp_path: Path) -> None:
 
     async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
         commands.append(args)
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=_PROBE_OUTPUT)
         Path(args[-1]).write_bytes(b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n")
         return _FakeProcess()
@@ -145,7 +145,7 @@ async def test_sidecar_subtitle_route_converts_external_file(tmp_path: Path) -> 
 
     async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
         commands.append(args)
-        if args[0] == "ffprobe":
+        if Path(args[0]).name == "ffprobe":
             return _FakeProcess(stdout=_PROBE_OUTPUT)
         Path(args[-1]).write_bytes(b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n")
         return _FakeProcess()

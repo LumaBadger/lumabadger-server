@@ -77,14 +77,18 @@ On macOS, OpenVideo isolates runtime, cache, and operational state inside `~/Lib
 │   └── config.yaml          # Static server definitions, configured sources, port
 ├── database/
 │   └── openvideo.db         # SQLite: pairing keys, playback history, resume positions
+├── bin/
+│   ├── ffmpeg               # Pinned, checksum-verified helper binaries
+│   └── ffprobe
 ├── cache/
 │   ├── thumbnails/          # Hash-partitioned JPEG frame previews (e.g., ab/c123.jpg)
 │   ├── subtitles/            # Hash-partitioned extracted WebVTT subtitle tracks
 │   └── metadata/            # Temporary JSON cache of ffprobe inspections
 ├── transcode/
 │   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
-└── logs/
-    └── openvideo.log        # Rolling server diagnostic logs
+├── logs/
+│   └── openvideo.log        # Rolling server diagnostic logs
+└── admin.sock               # 0600 Unix socket for the local admin window
 ```
 
 ### Configuration (`config.yaml`) Specification
@@ -123,22 +127,65 @@ sources:
 cache:
   thumbnail_max_dimension: 480
   cache_retention_days: 30
+
+binaries:
+  ffmpeg: null               # Optional absolute override
+  ffprobe: null
 ```
 
-### Local setup and startup
+Binary resolution order is the `binaries.*` override, then the managed copies in
+`bin/`, then `PATH`.
 
-Create the virtual environment and install the project:
+### Install on macOS
+
+OpenVideo is distributed as a `uv` tool rather than a bundled `.app`. `uv` pins
+the interpreter, installs the dependencies into an isolated tool environment,
+and exposes the `openvideo-server` shim on `PATH`. Nothing is quarantined, so no
+notarization step is required.
+
+```bash
+uv tool install --from /path/to/openvideo-server openvideo-server
+openvideo-server setup
+openvideo-server install-agent
+```
+
+`setup` creates the Application Support directories, downloads the pinned
+`ffmpeg` and `ffprobe` builds for the current architecture into
+`~/Library/Application Support/OpenVideo/bin/` (verified against recorded
+SHA-256 digests), and writes a default `config.yaml`. `install-agent` registers
+`com.openvideo.server` as a LaunchAgent, so the server starts at login and is
+restarted if it exits. Launchd does not inherit a login shell `PATH`, so the
+plist invokes the absolute shim path and passes `--config` explicitly.
+
+Check or refresh the media binaries at any time:
+
+```bash
+openvideo-server ffmpeg status
+openvideo-server ffmpeg install --force
+openvideo-server ffmpeg update
+```
+
+To update the server, reinstall the tool and restart the agent:
+
+```bash
+uv tool install --reinstall --from /path/to/openvideo-server openvideo-server
+openvideo-server restart
+```
+
+Uninstall with `openvideo-server uninstall-agent` and
+`uv tool uninstall openvideo-server`. The Application Support directory is left
+in place so configuration and history survive a reinstall.
+
+### Development
 
 ```bash
 uv venv
 uv sync
-```
-
-Save the server settings shown above as `config.yaml`, then start the server:
-
-```bash
 uv run openvideo-server --config config.yaml
 ```
+
+`serve` is the default command, so `uv run openvideo-server --config
+config.yaml serve` is equivalent. Run `uv lock` after changing dependencies.
 
 On startup, the server initializes its SQLite schema at
 `~/Library/Application Support/OpenVideo/database/openvideo.db`. Configuration
@@ -161,6 +208,38 @@ disables token checks on media and browsing routes for trusted networks.
 When `network.local_discovery` is enabled and the `zeroconf` dependency is
 available, the server advertises `_openvideo._tcp.local` via Bonjour with
 `server_id`, `version`, and `requires_auth` TXT records.
+
+### Administration
+
+The server process is the only writer of configuration, the database, and the
+caches. Administration is a presentation client: `openvideo-server admin` opens
+a small native window (pywebview) whose JavaScript bridge calls the server over
+a private Unix socket at `~/Library/Application Support/OpenVideo/admin.sock`.
+The socket is created with `0600` permissions and is never exposed on TCP, so
+there is no admin web surface reachable from the LAN and no CSRF or DNS-rebinding
+exposure. Closing the window exits the admin process; the server keeps running.
+
+The admin window can:
+
+- Edit and save `config.yaml` (a `.bak` copy is kept). Changes take effect after
+  a restart, and the window shows a banner while disk and running settings differ.
+- List paired devices and revoke them.
+- Generate a pairing PIN for a new client.
+- Clear derived caches, optimize the SQLite database, reset it after typing
+  `RESET`, and restart the LaunchAgent.
+
+Install the optional window dependencies with the `ui` extra:
+
+```bash
+uv tool install --from /path/to/openvideo-server "openvideo-server[ui]"
+```
+
+Without the extra, `admin` and `menubar` explain how to install it. The window
+needs a logged-in macOS GUI session; use the HTTP API for headless setups.
+
+`openvideo-server menubar` runs an optional status item showing whether the
+server answers, with **Open Admin…** (spawns the window as a separate process)
+and **Restart Server**.
 
 ### Remote access and TLS
 
@@ -294,15 +373,14 @@ for AVPlayer compatibility.
     - Unit tests with `pytest` (mocked subprocesses, in-memory SQLite).
   - Dependabot configuration (`.github/dependabot.yml`) for tracking GitHub Actions and Python dependencies.
   - Automated `uv.lock` validation and sync workflow for Dependabot PRs.
-- [ ] **Phase 7: Packaging, Standalone Distribution & macOS Automation**
-  - PyInstaller configuration (`openvideo.spec`) with explicit hidden imports for Uvicorn, FastAPI, and Pydantic.
-  - Downloader script for bundling static Apple Silicon (`arm64`) `ffmpeg` and `ffprobe` binaries inside `Contents/MacOS/bin/`.
-  - Process path resolver to prioritize bundled binaries over system `$PATH`.
-  - Tag-triggered GitHub Actions release workflow (`release.yml`) on `macos-14` runner:
-    - Builds standalone `.app` bundle.
-    - Applies ad-hoc / Developer ID code signing.
-    - Packages zipped artifact / DMG and publishes a GitHub Release.
-  - macOS `launchd` LaunchAgent generator (`openvideo-server install-agent`) for background auto-start on login.
+- [~] **Phase 7: Packaging, Standalone Distribution & macOS Automation** (superseded)
+  - PyInstaller, a bundled `.app`, and Developer ID signing were dropped in favor
+    of a `uv tool` install with managed binaries and a LaunchAgent. Nothing is
+    quarantined, so there is no notarization step.
+  - [x] Managed `ffmpeg`/`ffprobe` download, SHA-256 verification, and updates.
+  - [x] Process path resolver preferring managed binaries over system `$PATH`.
+  - [x] macOS `launchd` LaunchAgent generator (`openvideo-server install-agent`) for background auto-start on login.
+  - [x] `uv tool` install and update path documented in the README.
 - [x] **Phase 8: Server Gap Remediation (Prioritized)**
   - **P0: Correctness**
     - [x] Return `resume_position_seconds`, `duration_seconds`, and subtitle track metadata from `/api/v1/playback/session`.
@@ -335,3 +413,9 @@ for AVPlayer compatibility.
   - [x] Declare native audio containers/codecs and the `audio_playback`, `audio_direct_play`, and `audio_artwork` capabilities.
   - [x] Verify direct and HLS selection across native audio formats with unit tests.
   - [x] Keep FLAC and Opus server-transcoded when the client cannot play them natively.
+- [x] **Phase 10: Local Administration UI**
+  - [x] Admin API hosted by the server process over a private `0600` Unix socket, keeping the server the single writer of state.
+  - [x] Settings editing with a `.bak` backup and restart-required detection.
+  - [x] Paired-device listing and revocation, PIN generation, cache clearing, database optimize/reset, and LaunchAgent restart.
+  - [x] Native admin window behind the optional `ui` extra, with a JavaScript bridge and no TCP admin listener.
+  - [x] Optional menu-bar status helper that launches the admin window.
