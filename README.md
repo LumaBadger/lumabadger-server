@@ -228,10 +228,19 @@ The admin window can:
 - Clear derived caches, optimize the SQLite database, reset it after typing
   `RESET`, and restart the LaunchAgent.
 
-Install the optional window dependencies with the `ui` extra:
+Install the optional window dependencies with the `ui` extra. The extra belongs
+to the `--from` requirement; the install request stays a bare package name,
+because `uv` rejects `--from . "openvideo-server[ui]"` as a conflict.
 
 ```bash
-uv tool install --from /path/to/openvideo-server "openvideo-server[ui]"
+cd /path/to/openvideo-server
+uv tool install --from ".[ui]" openvideo-server
+```
+
+Reinstalling later drops the window dependencies unless the extra is repeated:
+
+```bash
+uv tool install --reinstall --from "/path/to/openvideo-server[ui]" openvideo-server
 ```
 
 Without the extra, `admin` and `menubar` explain how to install it. The window

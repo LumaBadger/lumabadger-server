@@ -61,6 +61,6 @@ def run_menu_bar(client: AdminClient | None = None) -> None:
     except ImportError as exc:
         raise MenuBarUnavailable(
             "The menu-bar helper needs the optional ui dependencies. "
-            'Install them with: uv tool install "openvideo-server[ui]"',
+            'Install them with: uv tool install --from ".[ui]" openvideo-server',
         ) from exc
     _MenuBar(rumps, client or AdminClient()).run()

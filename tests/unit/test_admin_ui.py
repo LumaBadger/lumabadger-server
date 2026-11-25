@@ -48,7 +48,7 @@ def test_admin_ui_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(ui.AdminUiUnavailable) as excinfo:
         ui.run_admin_ui()
 
-    assert "openvideo-server[ui]" in str(excinfo.value)
+    assert '--from ".[ui]" openvideo-server' in str(excinfo.value)
 
 
 def test_menu_bar_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,4 +60,4 @@ def test_menu_bar_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(menubar.MenuBarUnavailable) as excinfo:
         menubar.run_menu_bar()
 
-    assert "openvideo-server[ui]" in str(excinfo.value)
+    assert '--from ".[ui]" openvideo-server' in str(excinfo.value)
