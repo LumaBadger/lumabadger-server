@@ -48,8 +48,9 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
   copyleft buys nothing and scares users.
 - [x] **ffmpeg is never bundled.** Download-and-verify into Application Support
   keeps GPL obligations off the wheel and keeps the artifact small.
-- [x] **Trunk-based branching.** `master` plus short-lived feature branches. No
-  long-lived `develop`. `release/X.Y.x` exists only to patch an old line.
+- [x] **Trunk-based branching.** `master` plus short-lived feature branches; no
+  long-lived `develop`, and `release/X.Y.x` exists only to patch an old line.
+  The branch, tag, and hotfix rules are in §2.
 - [x] **PyPI is the primary channel**, git+tag is the secondary channel for
   nightlies and release candidates. Publishing uses Trusted Publishing (OIDC),
   no stored token.
@@ -62,7 +63,58 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 
 ---
 
-## 2. Workstream A — License and package metadata (M1)
+## 2. Branching and tagging model
+
+Trunk-based with one long-lived branch. Nightlies build from `master` HEAD and
+release candidates are tags on `master`, so no staging branch is needed.
+
+| Branch | Lives | Purpose |
+|---|---|---|
+| `master` | forever | The only integration branch. Every release is tagged from here. |
+| `feat/*`, `fix/*`, `ci/*` | hours to days | Short-lived work, squash-merged and deleted. |
+| `release/X.Y.x` | only when needed | Backport target for a minor that is no longer `master` HEAD. |
+
+- [ ] Require a PR and green checks, and allow only **squash merges**, so
+      `master` stays linear: one PR is one commit and one revert.
+- [ ] Rebase feature branches onto `master`; never merge `master` into them.
+- [ ] No `develop`, no permanent `release/` per minor, no git-flow.
+
+Tags are annotated, `v`-prefixed, semver, and created only on a release commit:
+
+| Tag | Meaning | Lands as |
+|---|---|---|
+| `v0.2.0` | release | GitHub Release (latest) + PyPI |
+| `v0.2.1` | patch | same |
+| `v0.2.0-rc.1` | candidate | GitHub prerelease + PyPI pre-release |
+| — | nightly | rolling `nightly` prerelease asset, never a tag |
+
+- [ ] Tags are immutable: never move or delete a published tag. A bad release is
+      yanked on PyPI and followed by a patch tag.
+- [ ] Protect `v*` with a repository ruleset so only maintainers can create
+      release tags.
+- [ ] Sign release tags (`git tag -s`) once publishing starts; it pairs with the
+      `SHA256SUMS` attached to each Release.
+- [ ] Use the hyphenated form in git (`v0.2.0-rc.1`) and the PEP 440 form in
+      release notes (`0.2.0rc1`), so copy-pasted `uv` commands work.
+
+**Hotfix on an old line.** Fixes land on `master` first, then are cherry-picked:
+
+```bash
+git switch -c release/0.2.x v0.2.0
+git cherry-pick <fix-sha>       # the commit that already landed on master
+git tag -s v0.2.1 -m "OpenVideo Server 0.2.1"
+git push origin release/0.2.x v0.2.1
+```
+
+- [ ] Support only the newest minor: patch the current line and say so in the
+      README, so nobody waits for 0.1.x fixes forever.
+- [ ] Accept a hotfix tag whose commit is the head of `release/X.Y.x` in the
+      release guard (Workstream D), since such a tag is not an ancestor of
+      `master`.
+
+---
+
+## 3. Workstream A — License and package metadata (M1)
 
 - [ ] Add `LICENSE` with the full, unmodified Apache License 2.0 text — the
       boilerplate, not a summary — and fill the copyright line in the appendix.
@@ -86,7 +138,7 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 
 ---
 
-## 3. Workstream B — Dynamic semver (M1)
+## 4. Workstream B — Dynamic semver (M1)
 
 - [ ] Switch `pyproject.toml` to `dynamic = ["version"]` with `hatch-vcs`:
       `[tool.hatch.version] source = "vcs"` and
@@ -116,7 +168,7 @@ Version behavior to expect and document:
 
 ---
 
-## 4. Workstream C — CI on every PR (M1)
+## 5. Workstream C — CI on every PR (M1)
 
 - [ ] Add `.github/workflows/ci.yml` triggered by `pull_request` and `push` to
       `master`. Never `pull_request_target`.
@@ -140,12 +192,13 @@ Version behavior to expect and document:
 - [ ] Lint the workflows themselves (`actionlint`, optionally `zizmor`).
 - [ ] Add `.github/dependabot.yml`: `uv` and `github-actions` ecosystems,
       weekly, grouped into one PR per ecosystem.
-- [ ] Turn on branch protection for `master`: required checks above, require a
-      PR, and protect `v*` tags so only maintainers can create release tags.
+- [ ] Turn on branch protection for `master`: required checks, require a PR,
+      allow only squash merges, and protect `v*` tags with a ruleset so only
+      maintainers can create release tags.
 
 ---
 
-## 5. Workstream D — Release pipeline (M1)
+## 6. Workstream D — Release pipeline (M1)
 
 Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
 
@@ -153,8 +206,9 @@ Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
       `0.1.dev0` and the release is wrong.
 - [ ] **Guard:** the version hatch-vcs computed equals the tag (`v0.2.0` →
       `0.2.0`). Catches a tag on the wrong commit.
-- [ ] **Guard:** the tagged commit is an ancestor of `master`
-      (`git merge-base --is-ancestor`). Never release from a feature branch.
+- [ ] **Guard:** the tagged commit is either an ancestor of `master`
+      (`git merge-base --is-ancestor`) or the head of a `release/X.Y.x` branch.
+      Never release from a feature or topic branch.
 - [ ] **Guard:** `CHANGELOG.md` has a section for this version.
 - [ ] Re-run the full M1 gate (ruff, ty, unit tests) on the tag commit. Never
       promote an artifact that a PR built.
@@ -178,7 +232,7 @@ Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
 
 ---
 
-## 6. Workstream E — Nightly and release candidates (M2)
+## 7. Workstream E — Nightly and release candidates (M2)
 
 - [ ] Nightly: scheduled `cron` on `master`, build a `dev` wheel, attach it to a
       single rolling `nightly` GitHub prerelease (overwrite the asset, do not
@@ -193,7 +247,7 @@ Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
 
 ---
 
-## 7. Workstream F — Install and upgrade UX (M1)
+## 8. Workstream F — Install and upgrade UX (M1)
 
 - [ ] README quick start for the real-world path, ahead of the from-checkout
       instructions:
@@ -217,7 +271,7 @@ Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
 
 ---
 
-## 8. Workstream G — Hardening for installs we cannot see (M2)
+## 9. Workstream G — Hardening for installs we cannot see (M2)
 
 Ordered by expected support pain:
 
@@ -249,7 +303,7 @@ Ordered by expected support pain:
 
 ---
 
-## 9. Workstream H — Later (M3)
+## 10. Workstream H — Later (M3)
 
 - [ ] Homebrew tap (`isaiah1112/tap/openvideo-server`) as a thin formula that
       wraps `uv tool install`, with `brew services` wiring for the LaunchAgent.
@@ -260,7 +314,7 @@ Ordered by expected support pain:
 
 ---
 
-## 10. Per-release ritual
+## 11. Per-release ritual
 
 Run through this for every tag:
 
@@ -268,7 +322,7 @@ Run through this for every tag:
 - [ ] CHANGELOG has the new section; breaking changes are called out.
 - [ ] Version bump is implied by the tag only — nothing to edit by hand.
 - [ ] Manual integration run on a Mac with real ffmpeg (`workflow_dispatch`).
-- [ ] Tag `vX.Y.Z` (or `-rc.N`) on `master` and push the tag.
+- [ ] Create a signed tag `vX.Y.Z` (or `-rc.N`) on `master` and push it.
 - [ ] Watch the release workflow: guards, gate, smoke, Release, PyPI,
       post-publish install.
 - [ ] Install from PyPI on a clean Mac (or fresh `UV_TOOL_DIR`), run `setup`,
@@ -277,7 +331,7 @@ Run through this for every tag:
 
 ---
 
-## 11. Open questions
+## 12. Open questions
 
 - [ ] Copyright holder and year for the `LICENSE` appendix and `NOTICE`.
 - [ ] Is `openvideo-server` available on PyPI, and is that the name we keep?
@@ -289,13 +343,13 @@ Run through this for every tag:
       we test?
 - [ ] Do we support Intel Macs for real, or only the `amd64` ffmpeg download?
       The manifest has both, but the smoke job only runs arm64.
-- [ ] Branch naming: the release work currently sits on a local `master` that is
-      ahead of `origin/master`; confirm the branch we tag from before enabling
-      tag-driven releases.
+- [ ] `master` or `main`? The work currently sits on a local `master` that is
+      ahead of `origin/master`. Decide before the first tag: renaming later is
+      harmless to git but churns docs, links, and forks.
 
 ---
 
-## 12. Suggested sequencing
+## 13. Suggested sequencing
 
 1. **A + B** — LICENSE, metadata, hatch-vcs, `--version`, packaging test.
 2. **C** — PR CI, Dependabot, branch protection. Get `master` green first.
