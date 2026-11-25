@@ -51,9 +51,19 @@ Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 - [x] **Trunk-based branching.** `master` plus short-lived feature branches; no
   long-lived `develop`, and `release/X.Y.x` exists only to patch an old line.
   The branch, tag, and hotfix rules are in §2.
-- [x] **PyPI is the primary channel**, git+tag is the secondary channel for
-  nightlies and release candidates. Publishing uses Trusted Publishing (OIDC),
-  no stored token.
+- [x] **PyPI is the primary channel** under the name `openvideo-server`
+  (confirmed available, so the name is settled). git+tag is the secondary
+  channel for nightlies and release candidates. Publishing uses Trusted
+  Publishing (OIDC), no stored token.
+- [x] **Python 3.12 is the floor, with no ceiling.** Support every actively
+  supported CPython release — 3.12, 3.13, 3.14, 3.15 — and test all of them.
+  `requires-python = ">=3.12"` stays uncapped.
+- [x] **Apple Silicon only.** Intel Macs are unsupported even though the ffmpeg
+  manifest still carries `amd64` entries; the README, classifiers, and error
+  path must say so, and the unused downloads should go when the manifest is next
+  touched.
+- [x] **The branch is `master`.** Keep it; do not rename to `main`. Tag from
+  `master` once it is pushed to `origin`.
 - [x] **Releases are tag-driven** and semver: `vMAJOR.MINOR.PATCH`, with
   `-rc.N` for candidates. Versions come from git, not from a hand-edited string.
 - [x] **No PyInstaller, no `.app`, no Docker, no App Store.** `uv` + `curl`
@@ -130,6 +140,10 @@ git push origin release/0.2.x v0.2.1
 - [ ] Add a short **License** section to `README.md` linking to `LICENSE` and
       `NOTICE`, noting that modified versions must be marked as modified, and
       that ffmpeg is a separate download under its own license.
+- [ ] Declare platform support in the metadata and the README: macOS on Apple
+      Silicon only. Add the macOS classifier, and either delete the `amd64`
+      entries in `openvideo_server/media/binaries.py` or make them fail with an
+      explicit "Intel Macs are not supported" message.
 - [ ] Add `SECURITY.md` with a disclosure address and enable GitHub private
       vulnerability reporting. Say plainly that the server is meant for a
       trusted LAN and that TLS belongs at a reverse proxy.
@@ -177,10 +191,11 @@ Version behavior to expect and document:
 - [ ] Jobs:
       - **lint** — `uv run ruff format --check .`, `uv run ruff check .`
       - **types** — `uv run ty check`
-      - **test** — `uv run pytest tests/unit -q` on `ubuntu-latest` with Python
-        3.12 (the declared floor) and 3.15 (what we develop on)
-      - **macos** — the same unit suite on `macos-14` (arm64), because runtime
-        paths, plist generation, and binary resolution are macOS-shaped
+      - **test** — `uv run pytest tests/unit -q` on `ubuntu-latest` for every
+        actively supported CPython: 3.12, 3.13, 3.14, and 3.15
+      - **macos** — the same unit suite on `macos-14` (arm64) with the floor and
+        the newest Python, because runtime paths, plist generation, and binary
+        resolution are macOS-shaped. Apple Silicon only: no Intel runner.
 - [ ] Do **not** install the `ui` extra on Linux: pywebview pulls GTK/Qt and
       fails without system libraries. Keep `[ui]` macOS-only and say so in the
       README.
@@ -334,18 +349,9 @@ Run through this for every tag:
 ## 12. Open questions
 
 - [ ] Copyright holder and year for the `LICENSE` appendix and `NOTICE`.
-- [ ] Is `openvideo-server` available on PyPI, and is that the name we keep?
-      (Renaming after the first publish is painful; check before M1.)
 - [ ] Minimum supported macOS. The managed ffmpeg builds and pywebview both
       constrain this; state it in the README and in the wheel metadata
       classifiers.
-- [ ] Which Python versions are supported: floor 3.12, and is 3.15 the ceiling
-      we test?
-- [ ] Do we support Intel Macs for real, or only the `amd64` ffmpeg download?
-      The manifest has both, but the smoke job only runs arm64.
-- [ ] `master` or `main`? The work currently sits on a local `master` that is
-      ahead of `origin/master`. Decide before the first tag: renaming later is
-      harmless to git but churns docs, links, and forks.
 
 ---
 
