@@ -321,7 +321,10 @@ Ordered by expected support pain:
       instead of failing later during playback.
 - [ ] **Version/capability negotiation with the iOS client.** Confirm the client
       reads `version` and `capability_version` from `/api/v1/server/info` and
-      degrades on a capability mismatch rather than on a package version.
+      degrades on a capability mismatch rather than on a package version. This
+      now includes `capability_version: 4` and the `download_jobs` capability:
+      hide convert-and-download on older servers, poll and retry per
+      `DOWNLOAD_CLIENT.md`, and verify the flow end to end on a real device.
 
 ---
 
