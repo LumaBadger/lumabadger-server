@@ -347,10 +347,18 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `DELETE` | `/api/v1/history` | Clear playback history for the current device |
 | `GET` | `/api/v1/media/{media_id}/download` | Download the original media file |
 | `GET` | `/api/v1/download/{media_id}` | Legacy download alias |
+| `POST` | `/api/v1/downloads` | Queue a background conversion for offline playback; returns `202` for a new job, `200` for a reused active job, or `429` when limits are reached |
+| `GET` | `/api/v1/downloads` | List the current device's conversion jobs |
+| `GET` | `/api/v1/downloads/{job_id}` | Poll one conversion job (`410` once expired) |
+| `GET` | `/api/v1/downloads/{job_id}/file` | Download a ready artifact with HTTP byte ranges (`409` while not ready) |
+| `POST` | `/api/v1/downloads/{job_id}/acknowledge` | Record a completed download so the artifact can be removed after the grace period |
+| `DELETE` | `/api/v1/downloads/{job_id}` | Cancel a job and remove its artifact |
 
-Media, browsing, thumbnail, streaming, subtitle, playback, and history routes
-require `Authorization: Bearer <token>` when `network.require_pairing` is
-enabled. Device-management routes always require a bearer token.
+Media, browsing, thumbnail, streaming, subtitle, playback, download, and history
+routes require `Authorization: Bearer <token>` when `network.require_pairing` is
+enabled. Pairing is mandatory, so `require_pairing: false` is rejected at
+startup rather than allowing anonymous access. Device-management routes always
+require a bearer token.
 
 Playback session requests may include `client_capabilities` with `video_codecs`,
 `audio_codecs`, and `containers` arrays. Direct Play is selected only when the
@@ -365,12 +373,27 @@ its first segment, so playback starts while the rest of the file is still being
 transcoded. A playlist request waits at most 15 seconds for that first segment
 and returns `503` with `Retry-After` if the encoder has not produced one yet.
 
-`/api/v1/server/info` reports `capability_version: 3`, an `audio_capabilities`
+`/api/v1/server/info` reports `capability_version: 4`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the
-`audio_playback`, `audio_direct_play`, and `audio_artwork` capabilities. Audio
-thumbnails use embedded cover art when present and otherwise return a generated
-neutral placeholder image. M4A audio is served with `Content-Type: audio/mp4`
-for AVPlayer compatibility.
+`audio_playback`, `audio_direct_play`, `audio_artwork`, and `download_jobs`
+capabilities. Audio thumbnails use embedded cover art when present and otherwise
+return a generated neutral placeholder image. M4A audio is served with
+`Content-Type: audio/mp4` for AVPlayer compatibility.
+
+`POST /api/v1/downloads` accepts a `media_id`, an optional `quality`
+(`low`, `medium`, or `high`), and the client's `client_capabilities`. The server
+probes the source and prefers a remux into the requested container; a re-encode
+is used only when the client cannot play the source tracks. Converted video is
+always H.264/AAC in MP4, and audio-only sources produce M4A. Conversion runs in
+its own pool so it never starves live playback. Jobs are per-device and are
+deduplicated on device, media, source fingerprint, and resolved profile while an
+active job exists. A job becomes `ready` and stays downloadable for
+`download.ttl_hours` from the time it became ready. Acknowledging shortens that
+deadline to `download.ack_grace_seconds` from the acknowledge, and the background
+sweeper removes the artifact when either deadline arrives, skipping files that
+are still streaming. Acknowledging and deleting return no content. Clients
+should poll `GET /api/v1/downloads/{job_id}` and download the artifact with
+`GET /api/v1/downloads/{job_id}/file` using byte ranges.
 
 ---
 
@@ -416,6 +439,17 @@ configuration.
 | `preferred_audio_codec` | string | `aac` | Transcode target. `aac` and `mp3` are honored; any other value falls back to AAC. |
 | `session_idle_timeout_seconds` | integer, ≥ 30 | `300` | Idle HLS sessions are stopped and their scratch directory removed after this many seconds. |
 | `hls_segment_seconds` | integer, 1–30 | `4` | HLS segment duration. Shorter segments seek sooner but produce more requests. |
+
+### `download`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `ttl_hours` | integer, ≥ 1 | `24` | Hours a ready conversion artifact is retained from the time it became ready. |
+| `ack_grace_seconds` | integer, ≥ 0 | `900` | Seconds a downloaded artifact is kept after the client acknowledges it, so retries and interrupted downloads still succeed. |
+| `conversion_sessions` | integer, ≥ 1 | `2` | Concurrent background conversion processes, independent of `playback.max_simultaneous_transcodes`. |
+| `disk_buffer_percent` | integer, 0–50 | `10` | Minimum free space, as a percentage of the cache volume's total size, required before a conversion starts. |
+| `max_active_jobs_per_device` | integer, ≥ 1 | `2` | Active queued plus converting jobs a single device may own; further requests return `429`. |
+| `queue_depth` | integer, ≥ 0 | `4` | Waiting conversions allowed beyond the running sessions; when full, new requests return `429` with `Retry-After`. |
 
 ### `sources`
 

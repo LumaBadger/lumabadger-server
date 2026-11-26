@@ -30,6 +30,9 @@ Already in the tree, nothing to build:
 - LaunchAgent install/restart/uninstall (`openvideo_server/macos/launch_agent.py`).
 - Admin over a `0600` Unix socket, presentation-only window
   (`openvideo_server/admin/`).
+- Per-device convert-and-download jobs with background FFmpeg conversion,
+  deduplication, TTL/acknowledge retention, and byte-range artifact download
+  (`openvideo_server/core/download_manager.py`, `DOWNLOAD_CLIENT.md`).
 - CLI: `server` (hidden `serve` alias), `setup`, `ffmpeg status|install|update`,
   `install-agent`, `uninstall-agent`, `restart`, `admin`, `menubar`.
 

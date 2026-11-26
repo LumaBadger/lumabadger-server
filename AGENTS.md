@@ -93,18 +93,23 @@ openvideo-server/
 │   │   └── menubar.py           # Optional rumps status item
 │   ├── api/                     # REST API routers (FastAPI endpoints)
 │   │   ├── __init__.py
+│   │   ├── capabilities.py      # Shared client codec/container capability model
 │   │   ├── dependencies.py      # Dependency injection (db connection, auth context)
+│   │   ├── ranges.py            # Shared byte-range parsing and file chunking
 │   │   ├── routes_server.py     # /server/info, /auth/pair
 │   │   ├── routes_sources.py    # /sources, /sources/{id}/browse
 │   │   ├── routes_media.py      # /media/{id}, /thumbnails/{id}.jpg
+│   │   ├── routes_downloads.py  # /downloads conversion jobs and artifacts
 │   │   ├── routes_playback.py   # /playback/session, HLS manifests, stream endpoints
 │   │   └── routes_history.py    # /history, /progress
 │   ├── core/                    # Core business logic
 │   │   ├── browser.py           # Sandboxed directory reader & opaque ID encoder
 │   │   ├── security.py          # Device pairing token validation and path containment
+│   │   ├── download_manager.py  # Background conversion jobs, dedup, expiry sweeps
 │   │   └── session_manager.py   # Active HLS transcoding processes & cleanup
 │   ├── media/                   # Media inspection & manipulation
 │   │   ├── binaries.py          # Pinned ffmpeg/ffprobe manifest, resolver, installer
+│   │   ├── downloads.py         # Download profile resolution and conversion arguments
 │   │   ├── probe.py             # ffprobe wrapper (JSON output, aspect ratio, duration)
 │   │   ├── transcoder.py        # FFmpeg subprocess management (VideoToolbox / HLS)
 │   │   ├── thumbnails.py        # Async frame extraction & JPEG caching
@@ -160,6 +165,13 @@ async with db.execute(
 - `h264_videotoolbox` can exist but fail to start (for example `Cannot create compression session`). Keep the `HARDWARE_STARTUP_WAIT_SECONDS` retry that restarts the session with the software encoder.
 - Thumbnail extraction seeks to ~10% of the duration on a cache miss, so pass a `duration_provider` (backed by `probe_media`) when the caller has no duration; without it the seek is skipped and legacy files can yield a black lead-in frame. Never add per-container thumbnail special cases.
 - Direct Play eligibility is decided from the probed container plus every audio and video codec. When adding codec support, extend the codec sets and the `/server/info` capability payload together, and cover both the direct-play and forced-transcode paths in tests.
+- Offline conversions are separate from live playback: `DownloadManager` owns its own concurrency semaphore (`download.conversion_sessions`), queue, and artifact directory, and must never consume an HLS playback slot. Start FFmpeg conversions with `nice -n 10` where available and prefer VideoToolbox encoders, falling back to software exactly as the playback path does. Read only the first audio track.
+- Prefer a remux when the client declares it can play the source container and codecs; re-encode only the tracks that are incompatible. Video artifacts are H.264/AAC MP4 and audio-only artifacts are M4A. Never claim a target codec the client did not ask for.
+- Download artifacts are per-device, never shared. Deduplicate only against a non-terminal job with the same device, media, source fingerprint, and resolved profile. Acknowledged or expired jobs are gone: a later request starts a fresh conversion. Do not add a "delete your local copy first" rule on the server.
+- Every interested client is a polling client. Return the job JSON and let it poll; do not hold a request open for the conversion. `POST /downloads` returns `202` for a new job and `200` when it reuses an active one.
+- Conversions write to a `.part` file and atomically replace the final artifact only after the process exits successfully. Check the configured disk-buffer percentage before launching, and return `DISK_LOW`/`FFMPEG_UNAVAILABLE` as `503` instead of starting a doomed encode.
+- The sweeper is the only component that deletes expired artifacts, and it must skip artifacts with an open byte-range stream (`stream_opened`/`stream_closed`). Acknowledging shortens the expiry to `download.ack_grace_seconds`; TTL and ack grace are "whichever comes first", not additive. Admin cache clearing must expire ready jobs whose artifact vanished.
+- Changing the download HTTP or job-state contract requires updating `README.md`, `DOWNLOAD_CLIENT.md`, and `capability_version` together.
 
 4.4. Error Handling & HTTP Responses
 
