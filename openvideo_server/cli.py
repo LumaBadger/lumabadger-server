@@ -2,14 +2,19 @@
 
 import json
 import logging
+import sqlite3
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 import click
 import uvicorn
 import yaml
+from pydantic import ValidationError
 
 from openvideo_server import runtime
-from openvideo_server.config import AppConfig, load_config
+from openvideo_server.config import AppConfig, ConfigError, load_config
 from openvideo_server.macos.launch_agent import (
     LaunchAgentError,
     install_launch_agent,
@@ -78,6 +83,160 @@ def server(ctx: click.Context) -> None:
 def serve(ctx: click.Context) -> None:
     """Deprecated alias for 'server', kept for installed LaunchAgents."""
     ctx.invoke(server)
+
+
+@dataclass(frozen=True)
+class ServerProbe:
+    """What a local request to the running server reported."""
+
+    reachable: bool
+    name: str | None = None
+    version: str | None = None
+    pairing_required: bool | None = None
+    pairing_available: bool | None = None
+    error: str | None = None
+
+
+def _probe_url(bind_address: str, port: int) -> str:
+    """Build a connectable info URL from a possibly wildcard bind address."""
+    host = bind_address.strip() or "0.0.0.0"
+    if host in {"0.0.0.0", "*"}:
+        host = "127.0.0.1"
+    elif host == "::":
+        host = "::1"
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    return f"http://{host}:{port}/api/v1/server/info"
+
+
+def _reason_text(reason: object) -> str:
+    """Describe a failed connection without urllib's wrapper noise."""
+    message = getattr(reason, "strerror", None)
+    return str(message or reason)
+
+
+def _probe_server(url: str, *, timeout_seconds: float = 2.0) -> ServerProbe:
+    """Ask the running server for its information endpoint."""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout_seconds) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.URLError as exc:
+        return ServerProbe(reachable=False, error=_reason_text(exc.reason))
+    except (OSError, ValueError) as exc:
+        return ServerProbe(reachable=False, error=_reason_text(exc))
+    if not isinstance(payload, dict):
+        return ServerProbe(reachable=False, error="unexpected response")
+    return ServerProbe(
+        reachable=True,
+        name=payload.get("name"),
+        version=payload.get("version"),
+        pairing_required=payload.get("pairing_required"),
+        pairing_available=payload.get("pairing_available"),
+    )
+
+
+def _database_counts(database_path: Path) -> tuple[int, int] | None:
+    """Return paired-device and history counts, or None when unreadable."""
+    if not database_path.is_file():
+        return None
+    try:
+        connection = sqlite3.connect(f"{database_path.as_uri()}?mode=ro", uri=True)
+        try:
+            devices = connection.execute(
+                "SELECT COUNT(*) FROM paired_devices"
+            ).fetchone()
+            history = connection.execute(
+                "SELECT COUNT(*) FROM playback_history"
+            ).fetchone()
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return None
+    if devices is None or history is None:
+        return None
+    return int(devices[0]), int(history[0])
+
+
+def _human_size(size: int) -> str:
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
+@main.command()
+@click.pass_context
+def status(ctx: click.Context) -> None:
+    """Report configuration, server, and database state.
+
+    Exit status is zero whenever the report could be produced, even if the
+    server is stopped; an invalid configuration file exits with one.
+    """
+    config_path = ctx.obj.get("config_path") or runtime.default_config_path()
+    config_path = Path(config_path).expanduser()
+    config: AppConfig | None = None
+    invalid_config = False
+    if not config_path.is_file():
+        click.echo(f"Configuration: {config_path} (missing, run 'setup')")
+    else:
+        try:
+            config = load_config(config_path)
+        except (ConfigError, ValidationError, OSError) as exc:
+            invalid_config = True
+            click.echo(f"Configuration: {config_path} (invalid)")
+            click.echo(f"  {exc}")
+        else:
+            click.echo(f"Configuration: {config_path} (valid)")
+
+    if config is None:
+        click.echo("Server: unknown (no usable configuration)")
+    else:
+        url = _probe_url(config.server.bind_address, config.server.port)
+        probe = _probe_server(url)
+        if probe.reachable:
+            version = probe.version or "unknown version"
+            name = probe.name or config.server.name
+            click.echo(f"Server: running at {url} ({name}, {version})")
+        else:
+            click.echo(f"Server: not running at {url} ({probe.error})")
+        if (
+            probe.reachable
+            and probe.pairing_required is not None
+            and probe.pairing_available is not None
+        ):
+            pin = "PIN waiting" if probe.pairing_available else "no active pairing PIN"
+            requirement = "required" if probe.pairing_required else "optional"
+            click.echo(f"Pairing: {requirement}, {pin}")
+        else:
+            requirement = "required" if config.network.require_pairing else "optional"
+            click.echo(f"Pairing: {requirement}")
+        enabled = sum(1 for source in config.sources if source.enabled)
+        click.echo(f"Sources: {len(config.sources)} ({enabled} enabled)")
+
+    database_path = runtime.database_path()
+    if not database_path.is_file():
+        click.echo(f"Database: {database_path} (missing)")
+    else:
+        counts = _database_counts(database_path)
+        size = _human_size(database_path.stat().st_size)
+        if counts is None:
+            click.echo(f"Database: {database_path} (unreadable, {size})")
+        else:
+            devices, history = counts
+            click.echo(
+                f"Database: {database_path} "
+                f"({devices} paired devices, {history} history records, {size})"
+            )
+
+    plist_path = runtime.launch_agent_plist_path()
+    if plist_path.is_file():
+        click.echo(f"LaunchAgent: installed at {plist_path}")
+    else:
+        click.echo("LaunchAgent: not installed")
+
+    if invalid_config:
+        ctx.exit(1)
 
 
 @main.command()

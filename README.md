@@ -157,6 +157,19 @@ SHA-256 digests), and writes a default `config.yaml`. `install-agent` registers
 restarted if it exits. Launchd does not inherit a login shell `PATH`, so the
 plist invokes the absolute shim path and passes `--config` explicitly.
 
+Check the server's state without opening the admin window:
+
+```bash
+openvideo-server status
+```
+
+It reports the configuration path and validity, whether the configured address
+answers `/api/v1/server/info` (name, version, pairing state), the source count,
+paired-device and playback-history totals in the database, and whether the
+LaunchAgent is installed. It exits zero even when the server is stopped; only an
+unreadable configuration file fails. Pass `--config PATH` to inspect a
+non-default configuration.
+
 Check or refresh the media binaries at any time:
 
 ```bash
