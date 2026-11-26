@@ -449,7 +449,39 @@ async def test_wait_for_playlist_start_returns_for_partial_playlist(
     ):
         session = await manager.start_session(tmp_path / "movie.mp4")
         await manager.wait_for_playlist_start(session.id, timeout_seconds=1)
-        assert "#EXT-X-ENDLIST" not in manager.get_media_playlist(session.id)
+        playlist = manager.get_media_playlist(session.id)
+        assert "#EXT-X-ENDLIST" not in playlist
+        assert playlist.splitlines()[1] == "#EXT-X-START:TIME-OFFSET=0.0"
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_media_playlist_keeps_existing_start_offset(tmp_path: Path) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0.0\n#EXTINF:4.0,\nsegment_00000.ts\n",
+            encoding="utf-8",
+        )
+        return _RunningProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        playlist = manager.get_media_playlist(session.id)
+        assert playlist.count("#EXT-X-START:") == 1
         await manager.close_all()
 
 

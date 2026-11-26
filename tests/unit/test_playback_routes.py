@@ -219,6 +219,7 @@ async def test_media_playlist_is_served_before_transcode_completes(
     assert playlist.text.startswith("#EXTM3U")
     assert media_playlist.status_code == 200
     assert "segment_00000.ts" in media_playlist.text
+    assert media_playlist.text.splitlines()[1] == "#EXT-X-START:TIME-OFFSET=0.0"
     assert "#EXT-X-ENDLIST" not in media_playlist.text
 
 

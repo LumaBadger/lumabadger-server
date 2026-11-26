@@ -19,6 +19,7 @@ PLAYLIST_START_TIMEOUT_SECONDS = 15.0
 IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
 MASTER_PLAYLIST_NAME = "master.m3u8"
 MEDIA_PLAYLIST_NAME = "stream.m3u8"
+PLAYLIST_START_OFFSET_TAG = "#EXT-X-START:TIME-OFFSET=0.0"
 _SEGMENT_NAME_PATTERN = re.compile(r"(?:segment_\d{5,}\.ts|seg_\d{5,}\.m4s|init\.mp4)")
 
 _DIRECT_COPY_VIDEO_CODECS = frozenset({"h264", "hevc"})
@@ -436,13 +437,14 @@ class HlsSessionManager:
         if session.error is not None:
             raise TranscodeError("HLS transcoding failed")
         try:
-            return session.media_playlist_path.read_text(encoding="utf-8")
+            playlist = session.media_playlist_path.read_text(encoding="utf-8")
         except FileNotFoundError as exc:
             if not session.finished:
                 raise SessionNotReadyError("HLS playlist is not ready") from exc
             raise SessionNotFoundError("HLS playlist is unavailable") from exc
         except OSError as exc:
             raise TranscodeError("Could not read HLS playlist") from exc
+        return _start_at_first_segment(playlist)
 
     def get_segment_path(self, session_id: str, segment_name: str) -> Path:
         """Resolve a generated segment by its restricted filename."""
@@ -657,6 +659,24 @@ def _codecs_attribute(
         if audio_value is not None:
             values.append(audio_value)
     return ",".join(values)
+
+
+def _start_at_first_segment(playlist: str) -> str:
+    """Hint players to begin at segment zero instead of the live edge.
+
+    FFmpeg publishes EVENT playlists incrementally, so an unfinished
+    playlist has no ENDLIST and AVPlayer would otherwise start near the
+    newest segment. EXT-X-START pins the initial position to the first
+    segment, which is correct for both full and resume transcodes.
+    """
+    if "#EXT-X-START:" in playlist:
+        return playlist
+    header, separator, remainder = playlist.partition("\n")
+    if header.strip() != "#EXTM3U":
+        return playlist
+    if not separator:
+        return f"{header}\n{PLAYLIST_START_OFFSET_TAG}\n"
+    return f"{header}\n{PLAYLIST_START_OFFSET_TAG}\n{remainder}"
 
 
 def _master_playlist(
