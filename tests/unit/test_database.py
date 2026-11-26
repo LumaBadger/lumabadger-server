@@ -31,7 +31,7 @@ async def test_initialize_database_creates_schema_and_is_idempotent(
             assert row is not None
             foreign_keys_enabled = row[0]
 
-    assert tables == {"paired_devices", "playback_history"}
+    assert tables == {"paired_devices", "playback_history", "download_jobs"}
     assert journal_mode.lower() == "wal"
     assert foreign_keys_enabled == 1
 

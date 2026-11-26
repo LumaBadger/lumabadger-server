@@ -1,9 +1,18 @@
-"""Parameterized playback-history and paired-device queries."""
+"""Parameterized playback-history, paired-device and download-job queries."""
 
 import uuid
 from dataclasses import dataclass
 
 import aiosqlite
+
+DOWNLOAD_ACTIVE_STATUSES = ("queued", "converting", "ready")
+DOWNLOAD_PENDING_STATUSES = ("queued", "converting")
+
+_DOWNLOAD_JOB_COLUMNS = """
+    id, device_id, dedup_key, media_id, source_path, source_fingerprint,
+    profile, extension, status, progress, error_code, error_message,
+    output_path, bytes, created_at, updated_at, ready_at, acked_at, expires_at
+"""
 
 
 @dataclass(frozen=True)
@@ -25,6 +34,56 @@ class PlaybackHistoryEntry:
     duration_seconds: float
     completed: bool
     updated_at: int
+
+
+@dataclass(frozen=True)
+class DownloadJob:
+    """One device-scoped conversion job and its artifact metadata."""
+
+    id: str
+    device_id: str
+    dedup_key: str
+    media_id: str
+    source_path: str
+    source_fingerprint: str
+    profile: str
+    extension: str
+    status: str
+    progress: float | None
+    error_code: str | None
+    error_message: str | None
+    output_path: str | None
+    size_bytes: int | None
+    created_at: int
+    updated_at: int
+    ready_at: int | None
+    acked_at: int | None
+    expires_at: int | None
+
+
+def _download_job_from_row(row: aiosqlite.Row) -> DownloadJob:
+    values = tuple(row)
+    return DownloadJob(
+        id=str(values[0]),
+        device_id=str(values[1]),
+        dedup_key=str(values[2]),
+        media_id=str(values[3]),
+        source_path=str(values[4]),
+        source_fingerprint=str(values[5]),
+        profile=str(values[6]),
+        extension=str(values[7]),
+        status=str(values[8]),
+        progress=None if values[9] is None else float(values[9]),
+        error_code=None if values[10] is None else str(values[10]),
+        error_message=None if values[11] is None else str(values[11]),
+        output_path=None if values[12] is None else str(values[12]),
+        size_bytes=None if values[13] is None else int(values[13]),
+        created_at=int(values[14]),
+        updated_at=int(values[15]),
+        ready_at=None if values[16] is None else int(values[16]),
+        acked_at=None if values[17] is None else int(values[17]),
+        expires_at=None if values[18] is None else int(values[18]),
+    )
 
 
 async def upsert_playback_progress(
@@ -308,3 +367,320 @@ async def touch_device_last_seen(
         (last_seen_at, device_id),
     )
     await database.commit()
+
+
+async def create_download_job(
+    database: aiosqlite.Connection,
+    job: DownloadJob,
+) -> DownloadJob:
+    """Persist a new conversion job."""
+    await database.execute(
+        f"""
+        INSERT INTO download_jobs ({_DOWNLOAD_JOB_COLUMNS})
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            job.id,
+            job.device_id,
+            job.dedup_key,
+            job.media_id,
+            job.source_path,
+            job.source_fingerprint,
+            job.profile,
+            job.extension,
+            job.status,
+            job.progress,
+            job.error_code,
+            job.error_message,
+            job.output_path,
+            job.size_bytes,
+            job.created_at,
+            job.updated_at,
+            job.ready_at,
+            job.acked_at,
+            job.expires_at,
+        ),
+    )
+    await database.commit()
+    return job
+
+
+async def get_download_job(
+    database: aiosqlite.Connection,
+    job_id: str,
+) -> DownloadJob | None:
+    """Return one conversion job by identifier."""
+    async with database.execute(
+        f"SELECT {_DOWNLOAD_JOB_COLUMNS} FROM download_jobs WHERE id = ?",
+        (job_id,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return None
+    return _download_job_from_row(row)
+
+
+async def list_download_jobs(
+    database: aiosqlite.Connection,
+    device_id: str,
+) -> list[DownloadJob]:
+    """List one device's conversion jobs, newest first."""
+    async with database.execute(
+        f"""
+        SELECT {_DOWNLOAD_JOB_COLUMNS}
+        FROM download_jobs
+        WHERE device_id = ?
+        ORDER BY created_at DESC, id DESC
+        """,
+        (device_id,),
+    ) as cursor:
+        rows = await cursor.fetchall()
+    return [_download_job_from_row(row) for row in rows]
+
+
+async def find_active_download_job(
+    database: aiosqlite.Connection,
+    dedup_key: str,
+) -> DownloadJob | None:
+    """Find a queued, converting or ready job for a dedup key."""
+    async with database.execute(
+        f"""
+        SELECT {_DOWNLOAD_JOB_COLUMNS}
+        FROM download_jobs
+        WHERE dedup_key = ? AND status IN ('queued', 'converting', 'ready')
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        """,
+        (dedup_key,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return None
+    return _download_job_from_row(row)
+
+
+async def count_pending_download_jobs(
+    database: aiosqlite.Connection,
+    device_id: str,
+) -> int:
+    """Count one device's queued or converting jobs."""
+    async with database.execute(
+        """
+        SELECT COUNT(*)
+        FROM download_jobs
+        WHERE device_id = ? AND status IN ('queued', 'converting')
+        """,
+        (device_id,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    return int(row[0]) if row is not None else 0
+
+
+async def count_queued_download_jobs(database: aiosqlite.Connection) -> int:
+    """Count jobs waiting for a conversion slot."""
+    async with database.execute(
+        "SELECT COUNT(*) FROM download_jobs WHERE status = 'queued'"
+    ) as cursor:
+        row = await cursor.fetchone()
+    return int(row[0]) if row is not None else 0
+
+
+async def mark_download_job_converting(
+    database: aiosqlite.Connection,
+    job_id: str,
+    now: int,
+) -> None:
+    """Move a job from queued to converting."""
+    await database.execute(
+        """
+        UPDATE download_jobs
+        SET status = 'converting', progress = 0.0, updated_at = ?
+        WHERE id = ?
+        """,
+        (now, job_id),
+    )
+    await database.commit()
+
+
+async def update_download_job_progress(
+    database: aiosqlite.Connection,
+    job_id: str,
+    progress: float,
+    now: int,
+) -> None:
+    """Record conversion progress as a 0.0-1.0 fraction."""
+    await database.execute(
+        "UPDATE download_jobs SET progress = ?, updated_at = ? WHERE id = ?",
+        (progress, now, job_id),
+    )
+    await database.commit()
+
+
+async def mark_download_job_ready(
+    database: aiosqlite.Connection,
+    job_id: str,
+    *,
+    output_path: str,
+    extension: str,
+    size_bytes: int,
+    ready_at: int,
+    expires_at: int,
+) -> None:
+    """Mark a job ready with its finished artifact metadata."""
+    await database.execute(
+        """
+        UPDATE download_jobs
+        SET status = 'ready', progress = 1.0, output_path = ?, extension = ?,
+            bytes = ?, ready_at = ?, expires_at = ?, updated_at = ?,
+            error_code = NULL, error_message = NULL
+        WHERE id = ?
+        """,
+        (output_path, extension, size_bytes, ready_at, expires_at, ready_at, job_id),
+    )
+    await database.commit()
+
+
+async def mark_download_job_failed(
+    database: aiosqlite.Connection,
+    job_id: str,
+    *,
+    error_code: str,
+    error_message: str,
+    now: int,
+) -> None:
+    """Mark a job failed and drop any partial output reference."""
+    await database.execute(
+        """
+        UPDATE download_jobs
+        SET status = 'failed', progress = NULL, error_code = ?,
+            error_message = ?, output_path = NULL, bytes = NULL, updated_at = ?
+        WHERE id = ?
+        """,
+        (error_code, error_message, now, job_id),
+    )
+    await database.commit()
+
+
+async def mark_download_job_canceled(
+    database: aiosqlite.Connection,
+    job_id: str,
+    now: int,
+) -> None:
+    """Mark a job canceled and drop any partial output reference."""
+    await database.execute(
+        """
+        UPDATE download_jobs
+        SET status = 'canceled', progress = NULL, output_path = NULL,
+            bytes = NULL, updated_at = ?
+        WHERE id = ?
+        """,
+        (now, job_id),
+    )
+    await database.commit()
+
+
+async def acknowledge_download_job(
+    database: aiosqlite.Connection,
+    job_id: str,
+    *,
+    acked_at: int,
+    expires_at: int,
+) -> bool:
+    """Acknowledge a ready job, moving its expiry to the earlier bound."""
+    async with database.execute(
+        """
+        UPDATE download_jobs
+        SET acked_at = COALESCE(acked_at, ?),
+            expires_at = MIN(COALESCE(expires_at, ?), ?),
+            updated_at = ?
+        WHERE id = ? AND status = 'ready'
+        """,
+        (acked_at, expires_at, expires_at, acked_at, job_id),
+    ) as cursor:
+        await database.commit()
+        return cursor.rowcount > 0
+
+
+async def delete_download_job(
+    database: aiosqlite.Connection,
+    job_id: str,
+) -> bool:
+    """Delete one conversion job record."""
+    async with database.execute(
+        "DELETE FROM download_jobs WHERE id = ?",
+        (job_id,),
+    ) as cursor:
+        await database.commit()
+        return cursor.rowcount > 0
+
+
+async def expire_due_download_jobs(
+    database: aiosqlite.Connection,
+    now: int,
+) -> list[DownloadJob]:
+    """Mark ready jobs past their expiry and return their old metadata."""
+    async with database.execute(
+        f"""
+        SELECT {_DOWNLOAD_JOB_COLUMNS}
+        FROM download_jobs
+        WHERE status = 'ready' AND expires_at IS NOT NULL AND expires_at <= ?
+        """,
+        (now,),
+    ) as cursor:
+        rows = await cursor.fetchall()
+    jobs = [_download_job_from_row(row) for row in rows]
+    if not jobs:
+        return []
+    placeholders = ", ".join("?" for _ in jobs)
+    await database.execute(
+        f"""
+        UPDATE download_jobs
+        SET status = 'expired', output_path = NULL, updated_at = ?
+        WHERE id IN ({placeholders})
+        """,
+        (now, *(job.id for job in jobs)),
+    )
+    await database.commit()
+    return jobs
+
+
+async def recover_interrupted_download_jobs(
+    database: aiosqlite.Connection,
+    now: int,
+) -> list[DownloadJob]:
+    """Fail jobs that were queued or converting when the server stopped."""
+    async with database.execute(
+        f"""
+        SELECT {_DOWNLOAD_JOB_COLUMNS}
+        FROM download_jobs
+        WHERE status IN ('queued', 'converting')
+        """
+    ) as cursor:
+        rows = await cursor.fetchall()
+    jobs = [_download_job_from_row(row) for row in rows]
+    if not jobs:
+        return []
+    placeholders = ", ".join("?" for _ in jobs)
+    await database.execute(
+        f"""
+        UPDATE download_jobs
+        SET status = 'failed', progress = NULL, error_code = 'SERVER_RESTART',
+            error_message = 'Server restarted during conversion',
+            output_path = NULL, bytes = NULL, updated_at = ?
+        WHERE id IN ({placeholders})
+        """,
+        (now, *(job.id for job in jobs)),
+    )
+    await database.commit()
+    return jobs
+
+
+async def list_download_output_paths(
+    database: aiosqlite.Connection,
+) -> list[str]:
+    """List every artifact path still referenced by a job."""
+    async with database.execute(
+        "SELECT output_path FROM download_jobs WHERE output_path IS NOT NULL"
+    ) as cursor:
+        rows = await cursor.fetchall()
+    return [str(row[0]) for row in rows]

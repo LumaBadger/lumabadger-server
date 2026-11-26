@@ -24,4 +24,35 @@ CREATE INDEX IF NOT EXISTS idx_playback_media
     ON playback_history(media_id);
 CREATE INDEX IF NOT EXISTS idx_playback_device
     ON playback_history(device_id);
+
+CREATE TABLE IF NOT EXISTS download_jobs (
+    id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL,
+    dedup_key TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    source_path TEXT NOT NULL,
+    source_fingerprint TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    extension TEXT NOT NULL,
+    status TEXT NOT NULL,
+    progress REAL,
+    error_code TEXT,
+    error_message TEXT,
+    output_path TEXT,
+    bytes INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    ready_at INTEGER,
+    acked_at INTEGER,
+    expires_at INTEGER,
+    FOREIGN KEY(device_id) REFERENCES paired_devices(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_download_jobs_device
+    ON download_jobs(device_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_download_jobs_status
+    ON download_jobs(status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_download_jobs_dedup_active
+    ON download_jobs(dedup_key)
+    WHERE status IN ('queued', 'converting', 'ready');
 """
