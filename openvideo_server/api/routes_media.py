@@ -19,11 +19,6 @@ from openvideo_server.core.browser import (
     PathOutsideSourceError,
     SourceUnavailableError,
 )
-from openvideo_server.media.downloads import (
-    DownloadError,
-    DownloadFfmpegUnavailableError,
-    prepare_offline_download,
-)
 from openvideo_server.media.probe import (
     MediaProbeResult,
     ProbeError,
@@ -111,7 +106,6 @@ def create_media_router(
     auth_dependency: AuthDependency,
     thumbnail_cache_directory: str | Path | None = None,
     thumbnail_max_dimension: int = 480,
-    download_cache_directory: str | Path | None = None,
     ffmpeg_executable: str = "ffmpeg",
     ffprobe_executable: str = "ffprobe",
 ) -> APIRouter:
@@ -226,40 +220,8 @@ def create_media_router(
             raise HTTPException(status_code=404, detail="Media not found") from exc
         return media_path
 
-    async def _download_for(media_id: str, target_format: str | None) -> FileResponse:
+    async def _download_for(media_id: str) -> FileResponse:
         media_path = _resolve_for_download(media_id)
-
-        if target_format is not None:
-            normalized_format = target_format.strip().casefold().lstrip(".")
-            if normalized_format not in {"mp4", "m4v"}:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Download format must be mp4 or m4v",
-                )
-            try:
-                download_path = await prepare_offline_download(
-                    media_id,
-                    media_path,
-                    normalized_format,
-                    cache_directory=download_cache_directory,
-                    ffmpeg_executable=ffmpeg_executable,
-                )
-            except DownloadFfmpegUnavailableError as exc:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Download conversion is unavailable",
-                ) from exc
-            except DownloadError as exc:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Could not prepare offline download",
-                ) from exc
-            return FileResponse(
-                download_path,
-                media_type="video/mp4",
-                filename=f"{media_path.stem}.{normalized_format}",
-            )
-
         return FileResponse(
             media_path,
             media_type=_media_type_for(media_path),
@@ -267,18 +229,12 @@ def create_media_router(
         )
 
     @router.get("/api/v1/media/{media_id}/download")
-    async def download_media(
-        media_id: str,
-        format: str | None = None,
-    ) -> FileResponse:
-        return await _download_for(media_id, format)
+    async def download_media(media_id: str) -> FileResponse:
+        return await _download_for(media_id)
 
     @router.get("/api/v1/download/{media_id}", include_in_schema=False)
-    async def download_media_legacy(
-        media_id: str,
-        format: str | None = None,
-    ) -> FileResponse:
-        return await _download_for(media_id, format)
+    async def download_media_legacy(media_id: str) -> FileResponse:
+        return await _download_for(media_id)
 
     @router.get("/api/v1/media/{media_id}/stream")
     def stream_media(media_id: str, request: Request) -> StreamingResponse:

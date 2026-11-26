@@ -166,7 +166,6 @@ def create_app(
             auth_dependency=auth_dependency,
             thumbnail_cache_directory=thumbnail_cache_directory,
             thumbnail_max_dimension=config.cache.thumbnail_max_dimension,
-            download_cache_directory=download_cache_directory,
             ffmpeg_executable=resolved_binaries.ffmpeg,
             ffprobe_executable=resolved_binaries.ffprobe,
         )
