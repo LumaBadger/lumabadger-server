@@ -108,7 +108,12 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
             == "h264_videotoolbox"
         )
         playlist_type_index = transcode_arguments.index("-hls_playlist_type")
-        assert transcode_arguments[playlist_type_index + 1] == "vod"
+        assert transcode_arguments[playlist_type_index + 1] == "event"
+        video_filter_index = transcode_arguments.index("-vf")
+        assert (
+            transcode_arguments[video_filter_index + 1]
+            == "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+        )
         list_size_index = transcode_arguments.index("-hls_list_size")
         assert transcode_arguments[list_size_index + 1] == "0"
         keyframe_index = transcode_arguments.index("-force_key_frames")
@@ -413,6 +418,96 @@ async def test_wait_for_playlist_returns_after_endlist(tmp_path: Path) -> None:
     ):
         session = await manager.start_session(tmp_path / "movie.mp4")
         await manager.wait_for_playlist(session.id)
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_playlist_start_returns_for_partial_playlist(
+    tmp_path: Path,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:4.0,\nsegment_00000.ts\n",
+            encoding="utf-8",
+        )
+        return _RunningProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        await manager.wait_for_playlist_start(session.id, timeout_seconds=1)
+        assert "#EXT-X-ENDLIST" not in manager.get_media_playlist(session.id)
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_playlist_start_times_out_without_segments(
+    tmp_path: Path,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        return _RunningProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        with pytest.raises(SessionNotReadyError):
+            await manager.wait_for_playlist_start(session.id, timeout_seconds=0.01)
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_wait_for_playlist_start_rejects_finished_empty_playlist(
+    tmp_path: Path,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n",
+            encoding="utf-8",
+        )
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "movie.mp4")
+        with pytest.raises(TranscodeError):
+            await manager.wait_for_playlist_start(session.id)
         await manager.close_all()
 
 

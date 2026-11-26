@@ -265,8 +265,8 @@ def create_playback_router(
 
     async def _playlist_response(session_id: str, media_playlist: bool) -> Response:
         try:
-            await session_manager.wait_for_playlist(session_id)
             if media_playlist:
+                await session_manager.wait_for_playlist_start(session_id)
                 playlist = session_manager.get_media_playlist(session_id)
             else:
                 playlist = session_manager.get_playlist(session_id)

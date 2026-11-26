@@ -151,7 +151,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
 
 
 @pytest.mark.asyncio
-async def test_playlist_request_waits_for_complete_transcode(
+async def test_media_playlist_is_served_before_transcode_completes(
     tmp_path: Path,
 ) -> None:
     source_path = tmp_path / "media"
@@ -180,15 +180,22 @@ async def test_playlist_request_waits_for_complete_transcode(
 
         process = _RunningProcess()
 
+        def publish_first_segment() -> None:
+            (session_directory / "stream.m3u8").write_text(
+                "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:4.0,\nsegment_00000.ts\n",
+                encoding="utf-8",
+            )
+
         def complete_transcode() -> None:
             (session_directory / "stream.m3u8").write_text(
-                "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n"
                 "#EXTINF:4.0,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
                 encoding="utf-8",
             )
             process.finish()
 
-        asyncio.get_running_loop().call_later(0.1, complete_transcode)
+        asyncio.get_running_loop().call_later(0.05, publish_first_segment)
+        asyncio.get_running_loop().call_later(5.0, complete_transcode)
         return process
 
     with patch(
@@ -211,7 +218,8 @@ async def test_playlist_request_waits_for_complete_transcode(
     assert playlist.status_code == 200
     assert playlist.text.startswith("#EXTM3U")
     assert media_playlist.status_code == 200
-    assert "#EXT-X-ENDLIST" in media_playlist.text
+    assert "segment_00000.ts" in media_playlist.text
+    assert "#EXT-X-ENDLIST" not in media_playlist.text
 
 
 @pytest.mark.asyncio

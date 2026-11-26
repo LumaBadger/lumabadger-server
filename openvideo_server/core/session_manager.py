@@ -15,6 +15,7 @@ from openvideo_server.config import PlaybackConfig
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 HARDWARE_STARTUP_WAIT_SECONDS = 3.0
+PLAYLIST_START_TIMEOUT_SECONDS = 15.0
 IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
 MASTER_PLAYLIST_NAME = "master.m3u8"
 MEDIA_PLAYLIST_NAME = "stream.m3u8"
@@ -385,6 +386,36 @@ class HlsSessionManager:
                 raise SessionNotReadyError("HLS playlist is not ready")
             await asyncio.sleep(min(0.05, remaining))
 
+    async def wait_for_playlist_start(
+        self,
+        session_id: str,
+        timeout_seconds: float = PLAYLIST_START_TIMEOUT_SECONDS,
+    ) -> None:
+        """Wait until the media playlist advertises at least one segment."""
+        session = self._get_session(session_id)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+        while True:
+            session.last_accessed = time.monotonic()
+            if session.error is not None:
+                raise TranscodeError("HLS transcoding failed")
+            try:
+                playlist = session.media_playlist_path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                playlist = ""
+            except OSError as exc:
+                raise TranscodeError("Could not read HLS playlist") from exc
+            if "#EXTINF" in playlist:
+                return
+            if session.finished:
+                if not playlist:
+                    raise SessionNotFoundError("HLS playlist is unavailable")
+                raise TranscodeError("HLS playlist is incomplete")
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise SessionNotReadyError("HLS playlist is not ready")
+            await asyncio.sleep(min(0.05, remaining))
+
     def get_playlist(self, session_id: str) -> str:
         """Read the master playlist without exposing the session directory."""
         session = self._get_session(session_id)
@@ -746,13 +777,11 @@ def _transcode_arguments(
         arguments.extend(["-c", "copy"])
     else:
         if not audio_only:
+            filters: list[str] = []
             if rendition.max_height is not None:
-                arguments.extend(
-                    [
-                        "-vf",
-                        f"scale=-2:min(ih\\,{rendition.max_height})",
-                    ]
-                )
+                filters.append(f"scale=-2:min(ih\\,{rendition.max_height})")
+            filters.append("crop=trunc(iw/2)*2:trunc(ih/2)*2")
+            arguments.extend(["-vf", ",".join(filters)])
             arguments.extend(_video_arguments(video_encoder, rendition))
             arguments.extend(["-pix_fmt", "yuv420p"])
         audio_codec = _encoded_audio_codec(preferred_audio_codec)
@@ -770,7 +799,7 @@ def _transcode_arguments(
             "-force_key_frames",
             f"expr:gte(t,n_forced*{segment_seconds})",
             "-hls_playlist_type",
-            "vod",
+            "event",
             "-hls_list_size",
             "0",
             "-hls_flags",
