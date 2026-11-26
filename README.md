@@ -60,8 +60,8 @@ The server is implemented in **Python 3 (AsyncIO) + FastAPI + Uvicorn**, interac
 4. **Transcoding Pipeline (`ffmpeg`):**
    - Direct Play: Serves native MP4/M4V/MOV video and M4A/MP3/WAV/ADTS AAC/CAF/AIFF audio directly via HTTP Byte-Range requests.
    - Remuxing: Repackages compatible video/audio streams into an MPEG-TS / fragmented MP4 container.
-   - Transcoding: Converts incompatible streams to H.264 (`h264_videotoolbox`) + AAC stereo in an HLS (`.m3u8` + `.ts`) pipeline.
-5. **Thumbnail Generator:** Grabs a keyframe frame (~10% into the media) asynchronously, scales it (max 480px), and persists it into the filesystem cache.
+   - Transcoding: Converts incompatible streams to H.264 (`h264_videotoolbox`, falling back to `libx264`) + AAC stereo in an HLS (`.m3u8` + `.ts`) pipeline. Legacy containers such as AVI (DivX/Xvid MPEG-4 Part 2) and WMV (WMV3) always take this path, and the video filter crops to even dimensions so odd-sized sources still encode.
+5. **Thumbnail Generator:** Grabs a keyframe frame (~10% into the media) asynchronously, scales it (max 480px), and persists it into the filesystem cache. When the client has not already supplied a duration, the route asks `ffprobe` first, because seeking into legacy files without a duration can land on the black lead-in.
 6. **Subtitle Processor:** Extracts embedded SRT/SSA/ASS tracks or locates external sidecar files, converting text tracks into WebVTT for native iOS rendering.
 7. **Discovery Service:** Broadcasts local service advertisements via Bonjour (`_openvideo._tcp.local`) using `zeroconf`.
 
@@ -359,6 +359,11 @@ or incompatible, video media falls back to HLS. Audio-only media that cannot be
 played directly falls back to audio-only HLS with AAC, so clients always receive
 a playable session for supported audio files. FLAC and Opus are server-transcoded
 unless the client declares native support.
+
+HLS sessions use an EVENT media playlist that is served as soon as FFmpeg writes
+its first segment, so playback starts while the rest of the file is still being
+transcoded. A playlist request waits at most 15 seconds for that first segment
+and returns `503` with `Retry-After` if the encoder has not produced one yet.
 
 `/api/v1/server/info` reports `capability_version: 3`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the

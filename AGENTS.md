@@ -65,6 +65,7 @@ uv run openvideo-server install-agent
 uv run openvideo-server admin
 uv run openvideo-server menubar
 uv run openvideo-server restart
+uv run openvideo-server status
 ```
 
 3. Directory Layout & Module Responsibilities
@@ -79,7 +80,7 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: server, setup, ffmpeg, install-agent, admin, menubar
+│   ├── cli.py                   # click commands: server, status, setup, ffmpeg, install-agent, admin, menubar
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)
@@ -154,6 +155,11 @@ async with db.execute(
 - Capture stderr on failure and log the tail of the FFmpeg output for debugging.
 - Use h264_videotoolbox when hardware acceleration is enabled; fall back to software libx264 if unavailable.
 - Always isolate HLS segments into unique per-session directories (~/Library/Application Support/OpenVideo/transcode//). Clean up these directories when sessions terminate.
+- Write the HLS media playlist as an EVENT playlist (`-hls_playlist_type event`) and publish it as soon as the first segment exists. On-demand sessions must never wait for `#EXT-X-ENDLIST` before answering a playlist request; that reintroduces the "Preparing stream" hang on long files. `HlsSessionManager.wait_for_playlist_start` handles this with `PLAYLIST_START_TIMEOUT_SECONDS`, and the API answers `503` plus `Retry-After` when the encoder is slower than the timeout.
+- Keep the transcode filter chain ending in `crop=trunc(iw/2)*2:trunc(ih/2)*2`. Legacy AVI and WMV sources routinely have odd dimensions, and H.264 encoders reject them without the crop.
+- `h264_videotoolbox` can exist but fail to start (for example `Cannot create compression session`). Keep the `HARDWARE_STARTUP_WAIT_SECONDS` retry that restarts the session with the software encoder.
+- Thumbnail extraction seeks to ~10% of the duration on a cache miss, so pass a `duration_provider` (backed by `probe_media`) when the caller has no duration; without it the seek is skipped and legacy files can yield a black lead-in frame. Never add per-container thumbnail special cases.
+- Direct Play eligibility is decided from the probed container plus every audio and video codec. When adding codec support, extend the codec sets and the `/server/info` capability payload together, and cover both the direct-play and forced-transcode paths in tests.
 
 4.4. Error Handling & HTTP Responses
 
@@ -170,6 +176,8 @@ async with db.execute(
 - The admin app receives the running `AppConfig`, the config path, the database path, the pairing manager, cache roots, and resolved binaries. It must not import the public API routers.
 - Configuration writes go through `_write_config`: validate with `AppConfig.model_validate`, copy the current file to `<name>.bak`, write a temporary file, `fsync`, then `os.replace`. Never truncate `config.yaml` in place.
 - Destructive operations require explicit confirmation (`RESET` for the database) and serialize through the admin maintenance lock.
+- Revoking a device removes its playback history. `delete_paired_device` deletes the rows explicitly (so databases created before the `playback_history.device_id` foreign key still lose them) and `ON DELETE CASCADE` covers current schemas.
+- "Optimize database" purges history rows whose `device_id` no longer exists (`repository.purge_orphaned_playback_history`) before `PRAGMA optimize`, `wal_checkpoint(TRUNCATE)`, and `VACUUM`, and reports the count through `MaintenanceResult.removed_records`. Keep that order: orphans must be gone before `VACUUM` reclaims the pages.
 - The UI is static HTML with no build step and no external assets. Call server operations through the `AdminBridge` envelope (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`) so failures render as messages instead of unhandled promise rejections.
 - Source folders are chosen with the native webview dialog (`window.create_file_dialog(webview.FileDialog.FOLDER)`, wired through `AdminBridge.choose_source_folder`). The page only receives the id, name, and path, and returns them through `save_settings`, so the server stays the only writer.
 - Every entry in the settings `FIELDS` array carries a one-sentence `hint`. The page renders it as a `title` tooltip on the label, the `?` marker, and the input, so every configuration option explains itself without a separate help page. Keep hints in sync with the configuration reference in `README.md`.
@@ -204,3 +212,8 @@ async with db.execute(
   - Use `fastapi.testclient.TestClient` against `create_admin_app` for admin routes; assert on-disk YAML, the `.bak` copy, and `restart_required`.
   - Exercise `AdminClient` with an injected `connection_factory` instead of a real socket; restricted sandboxes may deny `AF_UNIX` bind.
   - Do not require `pywebview` or `rumps` in tests; monkeypatch `importlib.import_module` to assert the friendly missing-dependency errors.
+
+5. CLI Tests:
+   - Drive commands with `click.testing.CliRunner` and pass `--config` explicitly.
+   - Stub the HTTP probe (`urllib.request.urlopen`) instead of starting a server, and seed SQLite fixtures through `connect_database` rather than hand-written inserts.
+   - `status` must exit zero when the server is stopped or the configuration is missing; only an unreadable configuration file exits non-zero.
