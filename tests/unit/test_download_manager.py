@@ -167,8 +167,8 @@ async def test_queue_full_rejects_second_request(tmp_path: Path) -> None:
             await manager.request_job(_request(source, media_id="media-2"))
         assert error.value.code == QUEUE_FULL
     finally:
-        gate.set()
         await manager.close()
+        gate.set()
 
 
 @pytest.mark.asyncio
@@ -197,8 +197,8 @@ async def test_device_limit_rejects_second_request(tmp_path: Path) -> None:
             await manager.request_job(_request(source, media_id="media-2"))
         assert error.value.code == DEVICE_LIMIT
     finally:
-        gate.set()
         await manager.close()
+        gate.set()
 
 
 @pytest.mark.asyncio

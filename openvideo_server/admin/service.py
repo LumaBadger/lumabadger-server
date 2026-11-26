@@ -30,7 +30,9 @@ from openvideo_server.storage.db import connect_database
 from openvideo_server.storage.migrations import INITIAL_SCHEMA
 from openvideo_server.storage.repository import (
     delete_paired_device,
+    expire_download_jobs,
     list_paired_devices,
+    list_ready_download_jobs,
     purge_orphaned_playback_history,
 )
 
@@ -204,6 +206,7 @@ def create_admin_app(
             removed = 0
             for directory in state.cache_directories:
                 removed += await asyncio.to_thread(_clear_directory, directory)
+            await _expire_missing_download_artifacts(state.database_path)
         return MaintenanceResult(message="Cache cleared", removed_files=removed)
 
     @app.post("/admin/api/maintenance/database/optimize")
@@ -287,6 +290,17 @@ async def _count_devices(database_path: Path) -> int:
         async with database.execute("SELECT COUNT(*) FROM paired_devices") as cursor:
             row = await cursor.fetchone()
     return 0 if row is None else int(row[0])
+
+
+async def _expire_missing_download_artifacts(database_path: Path) -> None:
+    async with connect_database(database_path) as database:
+        jobs = await list_ready_download_jobs(database)
+        missing = [
+            job.id
+            for job in jobs
+            if job.output_path is None or not Path(job.output_path).is_file()
+        ]
+        await expire_download_jobs(database, missing, int(time.time()))
 
 
 def _clear_directory(root: Path) -> int:

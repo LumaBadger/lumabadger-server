@@ -11,7 +11,10 @@ from openvideo_server.config import load_config
 from openvideo_server.core.security import PairingManager
 from openvideo_server.storage.db import connect_database, initialize_database
 from openvideo_server.storage.repository import (
+    DownloadJob,
+    create_download_job,
     create_paired_device,
+    get_download_job,
     upsert_playback_progress,
 )
 
@@ -227,6 +230,66 @@ def test_cache_clear_removes_files(tmp_path: Path) -> None:
     assert response.json()["removed_files"] == 2
     assert list(cache_directories[0].iterdir()) == []
     assert list(cache_directories[1].iterdir()) == []
+
+
+def test_cache_clear_expires_download_jobs_with_missing_artifacts(
+    tmp_path: Path,
+) -> None:
+    app, _, database_path, _ = _make_app(tmp_path)
+    _add_device(database_path, "device-1", "Laptop", paired_at=100)
+    artifact = tmp_path / "artifact.mp4"
+    artifact.write_bytes(b"converted")
+
+    def add_job(job_id: str, output_path: Path) -> None:
+        async def insert() -> None:
+            async with connect_database(database_path) as database:
+                await create_download_job(
+                    database,
+                    DownloadJob(
+                        id=job_id,
+                        device_id="device-1",
+                        dedup_key=f"key-{job_id}",
+                        media_id="media-1",
+                        source_path=str(tmp_path / "source.mkv"),
+                        source_fingerprint="fingerprint",
+                        profile="mp4-h264",
+                        extension="mp4",
+                        status="ready",
+                        progress=1.0,
+                        error_code=None,
+                        error_message=None,
+                        output_path=str(output_path),
+                        size_bytes=9,
+                        created_at=100,
+                        updated_at=100,
+                        ready_at=100,
+                        acked_at=None,
+                        expires_at=10_000,
+                    ),
+                )
+
+        asyncio.run(insert())
+
+    add_job("kept", artifact)
+    add_job("missing", tmp_path / "gone.mp4")
+
+    with TestClient(app) as client:
+        response = client.post("/admin/api/maintenance/cache/clear")
+
+    assert response.status_code == 200
+
+    async def statuses() -> tuple[str, str, str | None, str | None]:
+        async with connect_database(database_path) as database:
+            kept = await get_download_job(database, "kept")
+            missing = await get_download_job(database, "missing")
+        assert kept is not None and missing is not None
+        return kept.status, missing.status, missing.output_path, kept.output_path
+
+    kept_status, missing_status, missing_output, kept_output = asyncio.run(statuses())
+    assert kept_status == "ready"
+    assert missing_status == "expired"
+    assert missing_output is None
+    assert kept_output == str(artifact)
 
 
 def test_database_optimize_succeeds(tmp_path: Path) -> None:

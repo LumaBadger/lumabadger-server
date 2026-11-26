@@ -1,6 +1,7 @@
 """Parameterized playback-history, paired-device and download-job queries."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import aiosqlite
@@ -684,3 +685,38 @@ async def list_download_output_paths(
     ) as cursor:
         rows = await cursor.fetchall()
     return [str(row[0]) for row in rows]
+
+
+async def list_ready_download_jobs(
+    database: aiosqlite.Connection,
+) -> list[DownloadJob]:
+    """List ready jobs that still reference an artifact path."""
+    async with database.execute(
+        f"""
+        SELECT {_DOWNLOAD_JOB_COLUMNS}
+        FROM download_jobs
+        WHERE status = 'ready' AND output_path IS NOT NULL
+        """
+    ) as cursor:
+        rows = await cursor.fetchall()
+    return [_download_job_from_row(row) for row in rows]
+
+
+async def expire_download_jobs(
+    database: aiosqlite.Connection,
+    job_ids: Sequence[str],
+    now: int,
+) -> None:
+    """Mark specific jobs expired and drop their artifact references."""
+    if not job_ids:
+        return
+    placeholders = ", ".join("?" for _ in job_ids)
+    await database.execute(
+        f"""
+        UPDATE download_jobs
+        SET status = 'expired', output_path = NULL, updated_at = ?
+        WHERE id IN ({placeholders})
+        """,
+        (now, *job_ids),
+    )
+    await database.commit()
