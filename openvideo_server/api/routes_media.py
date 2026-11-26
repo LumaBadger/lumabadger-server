@@ -161,6 +161,16 @@ def create_media_router(
                     "Thumbnails are only available for video, audio, and image files"
                 ),
             )
+
+        async def thumbnail_duration() -> float | None:
+            try:
+                probe_result = await probe_media(
+                    media_path, ffprobe_executable=ffprobe_executable
+                )
+            except ProbeError:
+                return None
+            return probe_result.duration_seconds
+
         try:
             thumbnail_path = await get_or_create_thumbnail(
                 media_id,
@@ -169,6 +179,11 @@ def create_media_router(
                 max_dimension=thumbnail_max_dimension,
                 audio=media_path.suffix.lower() in AUDIO_EXTENSIONS,
                 ffmpeg_executable=ffmpeg_executable,
+                duration_provider=(
+                    thumbnail_duration
+                    if media_path.suffix.lower() in VIDEO_EXTENSIONS
+                    else None
+                ),
             )
         except ThumbnailFfmpegUnavailableError as exc:
             raise HTTPException(

@@ -226,3 +226,94 @@ async def test_thumbnail_reports_missing_media_and_executable(tmp_path: Path) ->
                 media_path,
                 cache_directory=tmp_path / "cache",
             )
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_duration_provider_runs_only_on_cache_miss(
+    tmp_path: Path,
+) -> None:
+    media_path = tmp_path / "clip.avi"
+    media_path.write_bytes(b"media")
+    cache_directory = tmp_path / "cache"
+    calls: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        calls.append(args)
+        Path(args[-1]).write_bytes(b"jpeg-data")
+        return _FakeProcess()
+
+    duration_provider = AsyncMock(return_value=20.0)
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        first_path = await get_or_create_thumbnail(
+            "opaque-media-id",
+            media_path,
+            cache_directory=cache_directory,
+            duration_provider=duration_provider,
+        )
+        second_path = await get_or_create_thumbnail(
+            "opaque-media-id",
+            media_path,
+            cache_directory=cache_directory,
+            duration_provider=duration_provider,
+        )
+
+    assert first_path == second_path
+    duration_provider.assert_awaited_once()
+    assert len(calls) == 1
+    assert calls[0][calls[0].index("-ss") + 1] == "2.000"
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_duration_provider_skipped_for_audio(tmp_path: Path) -> None:
+    media_path = tmp_path / "track.m4a"
+    media_path.write_bytes(b"audio")
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        Path(args[-1]).write_bytes(b"artwork")
+        return _FakeProcess()
+
+    duration_provider = AsyncMock(return_value=20.0)
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        await get_or_create_thumbnail(
+            "audio-media-id",
+            media_path,
+            cache_directory=tmp_path / "cache",
+            audio=True,
+            duration_provider=duration_provider,
+        )
+
+    duration_provider.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_duration_provider_failure_falls_back_to_first_frame(
+    tmp_path: Path,
+) -> None:
+    media_path = tmp_path / "clip.avi"
+    media_path.write_bytes(b"media")
+    calls: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        calls.append(args)
+        Path(args[-1]).write_bytes(b"jpeg-data")
+        return _FakeProcess()
+
+    duration_provider = AsyncMock(return_value=None)
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        await get_or_create_thumbnail(
+            "opaque-media-id",
+            media_path,
+            cache_directory=tmp_path / "cache",
+            duration_provider=duration_provider,
+        )
+
+    assert calls[0][calls[0].index("-ss") + 1] == "0.000"

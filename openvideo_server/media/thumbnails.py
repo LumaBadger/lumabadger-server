@@ -5,6 +5,7 @@ import hashlib
 import logging
 import math
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from openvideo_server import runtime
@@ -85,6 +86,7 @@ async def get_or_create_thumbnail(
     max_dimension: int = 480,
     audio: bool = False,
     ffmpeg_executable: str = "ffmpeg",
+    duration_provider: Callable[[], Awaitable[float | None]] | None = None,
 ) -> Path:
     """Return a cached thumbnail, extracting a frame or audio artwork as JPEG."""
     if max_dimension < 1:
@@ -118,6 +120,13 @@ async def get_or_create_thumbnail(
             return cached_path
     except FileNotFoundError:
         pass
+
+    if not audio and duration_seconds is None and duration_provider is not None:
+        duration_seconds = await duration_provider()
+        if duration_seconds is not None and (
+            not math.isfinite(duration_seconds) or duration_seconds < 0
+        ):
+            duration_seconds = None
 
     try:
         cached_path.parent.mkdir(parents=True, exist_ok=True)
