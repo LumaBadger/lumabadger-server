@@ -15,6 +15,7 @@ from openvideo_server.admin.server import AdminServer
 from openvideo_server.admin.service import create_admin_app
 from openvideo_server.api.dependencies import create_auth_dependency
 from openvideo_server.api.routes_auth import create_auth_router, is_loopback_request
+from openvideo_server.api.routes_downloads import create_downloads_router
 from openvideo_server.api.routes_history import create_history_router
 from openvideo_server.api.routes_media import create_media_router
 from openvideo_server.api.routes_playback import create_playback_router
@@ -23,6 +24,7 @@ from openvideo_server.api.routes_sources import create_sources_router
 from openvideo_server.api.routes_subtitles import create_subtitle_router
 from openvideo_server.config import AppConfig
 from openvideo_server.core.browser import Browser
+from openvideo_server.core.download_manager import DownloadManager
 from openvideo_server.core.security import PairingManager
 from openvideo_server.core.session_manager import (
     HlsSessionManager,
@@ -75,6 +77,13 @@ def create_app(
         ffmpeg_executable=resolved_binaries.ffmpeg,
     )
     pairing_manager = PairingManager()
+    download_cache_directory_path = cache_roots[2]
+    download_manager = DownloadManager(
+        config.download,
+        database_path=resolved_database_path,
+        cache_directory=download_cache_directory_path,
+        ffmpeg_executable=resolved_binaries.ffmpeg,
+    )
     auth_dependency = create_auth_dependency(
         resolved_database_path,
         require_pairing=config.network.require_pairing,
@@ -114,6 +123,7 @@ def create_app(
             except Exception:
                 LOGGER.warning("Could not start the local admin service", exc_info=True)
                 admin_server = None
+        await download_manager.start()
         try:
             yield
         finally:
@@ -121,6 +131,7 @@ def create_app(
                 await advertiser.stop()
             if admin_server is not None:
                 await admin_server.stop()
+            await download_manager.close()
             await session_manager.close_all()
 
     app = FastAPI(
@@ -130,6 +141,7 @@ def create_app(
     )
     app.state.browser = browser
     app.state.session_manager = session_manager
+    app.state.download_manager = download_manager
     app.state.pairing_manager = pairing_manager
     app.state.config = config
     app.state.config_path = (
@@ -167,6 +179,14 @@ def create_app(
             thumbnail_cache_directory=thumbnail_cache_directory,
             thumbnail_max_dimension=config.cache.thumbnail_max_dimension,
             ffmpeg_executable=resolved_binaries.ffmpeg,
+            ffprobe_executable=resolved_binaries.ffprobe,
+        )
+    )
+    app.include_router(
+        create_downloads_router(
+            browser,
+            download_manager,
+            auth_dependency=auth_dependency,
             ffprobe_executable=resolved_binaries.ffprobe,
         )
     )

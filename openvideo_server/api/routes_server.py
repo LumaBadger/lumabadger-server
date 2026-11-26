@@ -8,7 +8,7 @@ from openvideo_server.config import AppConfig
 from openvideo_server.core.security import PairingManager
 from openvideo_server.discovery.bonjour import server_id_for
 
-CAPABILITY_VERSION = 3
+CAPABILITY_VERSION = 4
 
 NATIVE_AUDIO_CONTAINERS = [
     "aac",
@@ -89,7 +89,7 @@ def create_server_router(
                 "history",
                 "resume",
                 "download",
-                "offline_download",
+                "download_jobs",
             ],
             audio_capabilities=AudioCapabilities(
                 containers=NATIVE_AUDIO_CONTAINERS,

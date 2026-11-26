@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from support import authed_client_for
 
-from openvideo_server.api.routes_media import (
+from openvideo_server.api.ranges import (
     ByteRange,
     RangeNotSatisfiable,
     parse_range_header,
