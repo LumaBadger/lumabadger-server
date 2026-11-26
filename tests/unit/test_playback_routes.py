@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import authed_client_for
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
@@ -91,7 +92,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -159,7 +160,7 @@ async def test_media_playlist_is_served_before_transcode_completes(
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -238,7 +239,7 @@ async def test_playback_routes_require_pairing_when_configured(tmp_path: Path) -
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         response = await client.post(
             "/api/v1/playback/session",
             json={"media_id": media_id},
@@ -256,7 +257,7 @@ async def test_playback_session_selects_direct_when_client_supports_media(
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -299,7 +300,7 @@ async def test_mkv_hevc_uses_hls_and_tags_hvc1_despite_matching_capabilities(
     (source_path / "clip.mkv").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -385,7 +386,7 @@ async def test_playback_session_falls_back_to_hls_for_unsupported_codec(
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -429,7 +430,7 @@ async def test_audio_only_media_uses_audio_hls(tmp_path: Path) -> None:
     (source_path / "audio.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -479,7 +480,7 @@ async def test_native_audio_formats_use_direct_play(
     (source_path / filename).write_bytes(b"audio")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="music", name="Music", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -535,7 +536,7 @@ async def test_flac_and_opus_transcode_when_client_cannot_play_natively(
     (source_path / filename).write_bytes(b"audio")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="music", name="Music", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -584,6 +585,14 @@ async def test_flac_and_opus_transcode_when_client_cannot_play_natively(
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),

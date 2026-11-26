@@ -307,23 +307,6 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
 
 
 @pytest.mark.asyncio
-async def test_device_management_requires_auth_when_pairing_is_disabled(
-    tmp_path: Path,
-) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=False)
-
-    async with _client_for(app) as client:
-        assert (await client.get("/api/v1/sources")).status_code == 200
-        assert (await client.get("/api/v1/auth/devices")).status_code == 401
-
-        paired = await _pair(client)
-        headers = {"Authorization": f"Bearer {paired['client_token']}"}
-        listing = await client.get("/api/v1/auth/devices", headers=headers)
-
-    assert listing.status_code == 200
-
-
-@pytest.mark.asyncio
 async def test_progress_updates_record_the_authenticated_device(
     tmp_path: Path,
 ) -> None:
@@ -349,27 +332,3 @@ async def test_progress_updates_record_the_authenticated_device(
             row = await cursor.fetchone()
 
     assert row == (paired["device_id"],)
-
-
-@pytest.mark.asyncio
-async def test_progress_updates_store_no_device_when_pairing_is_disabled(
-    tmp_path: Path,
-) -> None:
-    app, database_path = _make_app(tmp_path, require_pairing=False)
-    media_id = app.state.browser.browse_source("films").entries[0].id
-
-    async with _client_for(app) as client:
-        response = await client.put(
-            f"/api/v1/history/{media_id}",
-            json={"position_seconds": 10, "duration_seconds": 100},
-        )
-        assert response.status_code == 200
-
-        async with connect_database(database_path) as database:
-            cursor = await database.execute(
-                "SELECT device_id FROM playback_history WHERE media_id = ?",
-                (media_id,),
-            )
-            row = await cursor.fetchone()
-
-    assert row == (None,)

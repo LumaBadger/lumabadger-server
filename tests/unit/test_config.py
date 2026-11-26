@@ -5,7 +5,47 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from openvideo_server.config import AppConfig, ConfigError, load_config
+from openvideo_server.config import (
+    AppConfig,
+    ConfigError,
+    DownloadConfig,
+    NetworkConfig,
+    load_config,
+)
+
+
+def test_network_config_rejects_anonymous_mode() -> None:
+    with pytest.raises(ValidationError, match="pairing is required"):
+        NetworkConfig(require_pairing=False)
+
+
+def test_download_config_defaults() -> None:
+    config = AppConfig()
+
+    assert config.download.ttl_hours == 24
+    assert config.download.ack_grace_seconds == 900
+    assert config.download.conversion_sessions == 2
+    assert config.download.disk_buffer_percent == 10
+    assert config.download.max_active_jobs_per_device == 2
+    assert config.download.queue_depth == 4
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"ttl_hours": 0},
+        {"ack_grace_seconds": -1},
+        {"conversion_sessions": 0},
+        {"disk_buffer_percent": 51},
+        {"max_active_jobs_per_device": 0},
+        {"queue_depth": -1},
+    ],
+)
+def test_download_config_rejects_out_of_range_values(
+    values: dict[str, int],
+) -> None:
+    with pytest.raises(ValidationError):
+        DownloadConfig(**values)
 
 
 def test_load_config_with_defaults_and_source_path_expansion(

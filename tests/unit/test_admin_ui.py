@@ -139,7 +139,14 @@ def test_settings_form_gives_every_field_a_tooltip() -> None:
         if 'path: "' in line and "label:" in line
     ]
 
-    assert len(field_lines) == 17
+    leaves = {
+        f"{name}.{nested}"
+        for name, model_field in AppConfig.model_fields.items()
+        if isinstance(model_field.annotation, type)
+        and issubclass(model_field.annotation, BaseModel)
+        for nested in model_field.annotation.model_fields
+    }
+    assert len(field_lines) == len(leaves)
     assert [line for line in field_lines if "hint:" not in line] == []
     assert "caption.title = field.hint" in ADMIN_HTML
     assert "input.title = field.hint" in ADMIN_HTML

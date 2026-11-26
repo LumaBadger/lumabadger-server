@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import TEST_DEVICE_ID, authed_client_for, ensure_test_device
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
@@ -25,7 +26,7 @@ async def test_progress_update_is_idempotent_and_derives_completed(
     database_path = tmp_path / "database.db"
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=database_path,
@@ -61,7 +62,7 @@ async def test_progress_update_is_idempotent_and_derives_completed(
 
     assert row is not None
     assert count_row is not None
-    assert row == (media_id, None, 95.0, 100.0, 1)
+    assert row == (media_id, TEST_DEVICE_ID, 95.0, 100.0, 1)
     assert count_row[0] == 1
 
 
@@ -74,7 +75,7 @@ async def test_progress_update_rejects_invalid_values_and_unknown_media(
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -114,7 +115,7 @@ async def test_progress_update_obeys_pairing_gate(tmp_path: Path) -> None:
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         response = await client.put(
             f"/api/v1/history/{media_id}",
             json={"position_seconds": 50, "duration_seconds": 100},
@@ -134,7 +135,7 @@ async def test_history_listing_returns_known_media_newest_first(
     database_path = tmp_path / "database.db"
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=database_path,
@@ -147,6 +148,7 @@ async def test_history_listing_returns_known_media_newest_first(
     song_id = entries["song.mp3"]
 
     await initialize_database(database_path)
+    await ensure_test_device(database_path)
     async with connect_database(database_path) as database:
         await upsert_playback_progress(
             database,
@@ -155,6 +157,7 @@ async def test_history_listing_returns_known_media_newest_first(
             120.0,
             False,
             1_700_000_000,
+            device_id=TEST_DEVICE_ID,
         )
         await upsert_playback_progress(
             database,
@@ -163,6 +166,7 @@ async def test_history_listing_returns_known_media_newest_first(
             240.0,
             False,
             1_700_000_100,
+            device_id=TEST_DEVICE_ID,
         )
         await upsert_playback_progress(
             database,
@@ -197,7 +201,7 @@ async def test_history_listing_returns_empty_items(tmp_path: Path) -> None:
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -222,7 +226,7 @@ async def test_history_listing_obeys_pairing_gate(tmp_path: Path) -> None:
         database_path=tmp_path / "database.db",
     )
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         response = await client.get("/api/v1/history")
 
     assert response.status_code == 401
@@ -236,7 +240,7 @@ async def test_delete_history_item_removes_only_that_media(tmp_path: Path) -> No
     (source_path / "song.mp3").write_bytes(b"audio")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -276,7 +280,7 @@ async def test_clear_history_removes_all_items(tmp_path: Path) -> None:
     (source_path / "song.mp3").write_bytes(b"audio")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -312,7 +316,7 @@ async def test_history_deletion_obeys_pairing_gate(tmp_path: Path) -> None:
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         item = await client.delete(f"/api/v1/history/{media_id}")
         everything = await client.delete("/api/v1/history")
 
@@ -322,6 +326,14 @@ async def test_history_deletion_obeys_pairing_gate(tmp_path: Path) -> None:
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),

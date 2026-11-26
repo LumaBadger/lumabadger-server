@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import authed_client_for
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
@@ -52,7 +53,7 @@ async def test_media_metadata_route_returns_probe_result_without_path(
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -90,7 +91,7 @@ async def test_media_metadata_route_obeys_pairing_gate(tmp_path: Path) -> None:
     create_process = AsyncMock()
 
     with patch("asyncio.create_subprocess_exec", create_process):
-        async with _client_for(app) as client:
+        async with _unauth_client_for(app) as client:
             response = await client.get(f"/api/v1/media/{media_id}")
 
     assert response.status_code == 401
@@ -99,6 +100,14 @@ async def test_media_metadata_route_obeys_pairing_gate(tmp_path: Path) -> None:
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),

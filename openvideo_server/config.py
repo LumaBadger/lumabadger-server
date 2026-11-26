@@ -28,6 +28,15 @@ class NetworkConfig(StrictModel):
     require_pairing: bool = True
     trusted_proxies: list[str] = Field(default_factory=list)
 
+    @field_validator("require_pairing")
+    @classmethod
+    def pairing_is_required(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError(
+                "pairing is required; trusted-LAN anonymous mode was removed"
+            )
+        return value
+
     @field_validator("trusted_proxies")
     @classmethod
     def validate_trusted_proxies(cls, values: list[str]) -> list[str]:
@@ -74,6 +83,15 @@ class CacheConfig(StrictModel):
     cache_retention_days: int = Field(default=30, ge=0)
 
 
+class DownloadConfig(StrictModel):
+    ttl_hours: int = Field(default=24, ge=1)
+    ack_grace_seconds: int = Field(default=900, ge=0)
+    conversion_sessions: int = Field(default=2, ge=1)
+    disk_buffer_percent: int = Field(default=10, ge=0, le=50)
+    max_active_jobs_per_device: int = Field(default=2, ge=1)
+    queue_depth: int = Field(default=4, ge=0)
+
+
 class BinaryConfig(StrictModel):
     ffmpeg: str | None = None
     ffprobe: str | None = None
@@ -85,6 +103,7 @@ class AppConfig(StrictModel):
     playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
     sources: list[SourceConfig] = Field(default_factory=list)
     cache: CacheConfig = Field(default_factory=CacheConfig)
+    download: DownloadConfig = Field(default_factory=DownloadConfig)
     binaries: BinaryConfig = Field(default_factory=BinaryConfig)
 
     @model_validator(mode="after")

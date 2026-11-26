@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import authed_client_for
 
 from openvideo_server.api.routes_media import (
     ByteRange,
@@ -48,7 +49,7 @@ async def test_range_request_streams_requested_bytes(tmp_path: Path) -> None:
     media_path = source_path / "clip.mp4"
     media_path.write_bytes(b"0123456789")
     app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "database.db",
     )
     entry_id = app.state.browser.browse_source("films").entries[0].id
@@ -72,7 +73,7 @@ async def test_stream_returns_full_file_without_range_header(tmp_path: Path) -> 
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "database.db",
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
@@ -92,7 +93,7 @@ async def test_m4a_stream_uses_audio_mp4_content_type(tmp_path: Path) -> None:
     source_path.mkdir()
     (source_path / "track.m4a").write_bytes(b"audio")
     app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "database.db",
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
@@ -115,7 +116,7 @@ async def test_stream_rejects_unsatisfiable_range_and_requires_pairing(
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"video")
     public_app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "public.db",
     )
     media_id = public_app.state.browser.browse_source("films").entries[0].id
@@ -135,7 +136,7 @@ async def test_stream_rejects_unsatisfiable_range_and_requires_pairing(
     protected_media_id = (
         protected_app.state.browser.browse_source("films").entries[0].id
     )
-    async with _client_for(protected_app) as client:
+    async with _unauth_client_for(protected_app) as client:
         protected = await client.get(f"/api/v1/media/{protected_media_id}/stream")
     assert protected.status_code == 401
 
@@ -146,7 +147,7 @@ async def test_download_route_serves_original_file(tmp_path: Path) -> None:
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "database.db",
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
@@ -170,7 +171,7 @@ async def test_m4a_download_uses_audio_mp4_content_type(tmp_path: Path) -> None:
     source_path.mkdir()
     (source_path / "track.m4a").write_bytes(b"audio")
     app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "database.db",
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
@@ -193,7 +194,7 @@ async def test_download_route_rejects_unknown_media_and_requires_pairing(
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"video")
     public_app = create_app(
-        _config(source_path, require_pairing=False),
+        _config(source_path),
         database_path=tmp_path / "public.db",
     )
 
@@ -208,13 +209,21 @@ async def test_download_route_rejects_unknown_media_and_requires_pairing(
     protected_media_id = (
         protected_app.state.browser.browse_source("films").entries[0].id
     )
-    async with _client_for(protected_app) as client:
+    async with _unauth_client_for(protected_app) as client:
         protected = await client.get(f"/api/v1/media/{protected_media_id}/download")
     assert protected.status_code == 401
 
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
@@ -223,7 +232,7 @@ async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
             yield client
 
 
-def _config(source_path: Path, *, require_pairing: bool) -> AppConfig:
+def _config(source_path: Path, *, require_pairing: bool = True) -> AppConfig:
     return AppConfig(
         network=NetworkConfig(require_pairing=require_pairing),
         sources=[SourceConfig(id="films", name="Films", path=source_path)],

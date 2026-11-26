@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import authed_client_for
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
@@ -39,7 +40,7 @@ async def test_subtitle_route_probes_and_returns_webvtt(tmp_path: Path) -> None:
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -77,7 +78,7 @@ async def test_subtitle_route_rejects_non_subtitle_stream(tmp_path: Path) -> Non
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -113,7 +114,7 @@ async def test_subtitle_route_respects_pairing_requirement(tmp_path: Path) -> No
     )
     media_id = app.state.browser.browse_source("films").entries[0].id
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         response = await client.get(f"/api/v1/subtitles/{media_id}/1.vtt")
 
     assert response.status_code == 401
@@ -130,7 +131,7 @@ async def test_sidecar_subtitle_route_converts_external_file(tmp_path: Path) -> 
     )
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -167,6 +168,14 @@ async def test_sidecar_subtitle_route_converts_external_file(tmp_path: Path) -> 
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),

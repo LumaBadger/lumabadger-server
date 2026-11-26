@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import authed_client_for
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
@@ -20,7 +21,7 @@ async def test_list_sources_returns_only_enabled_ids_and_names(tmp_path: Path) -
     disabled_source.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[
                 SourceConfig(
                     id="films",
@@ -59,7 +60,7 @@ async def test_list_sources_requires_pairing_when_configured(tmp_path: Path) -> 
         database_path=tmp_path / "database.db",
     )
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         response = await client.get("/api/v1/sources")
 
     assert response.status_code == 401
@@ -75,7 +76,7 @@ async def test_browse_source_returns_opaque_entries_without_paths(
     (source_path / "collection").mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -97,7 +98,7 @@ async def test_browse_source_returns_not_found_for_unknown_source(
     tmp_path: Path,
 ) -> None:
     app = create_app(
-        AppConfig(network=NetworkConfig(require_pairing=False)),
+        AppConfig(network=NetworkConfig()),
         database_path=tmp_path / "database.db",
     )
 
@@ -116,7 +117,7 @@ async def test_browse_directory_supports_nested_navigation(tmp_path: Path) -> No
     (nested_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -138,7 +139,7 @@ async def test_browse_directory_supports_nested_navigation(tmp_path: Path) -> No
 @pytest.mark.asyncio
 async def test_browse_directory_rejects_unknown_identifier(tmp_path: Path) -> None:
     app = create_app(
-        AppConfig(network=NetworkConfig(require_pairing=False)),
+        AppConfig(network=NetworkConfig()),
         database_path=tmp_path / "database.db",
     )
 
@@ -155,7 +156,7 @@ async def test_browse_path_lists_sources_at_root(tmp_path: Path) -> None:
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -196,7 +197,7 @@ async def test_browse_path_lists_source_contents_and_supports_navigation(
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -239,7 +240,7 @@ async def test_browse_path_rejects_unknown_source_and_traversal(
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -273,7 +274,7 @@ async def test_browse_path_requires_pairing_when_configured(tmp_path: Path) -> N
         database_path=tmp_path / "database.db",
     )
 
-    async with _client_for(app) as client:
+    async with _unauth_client_for(app) as client:
         response = await client.get("/api/v1/browse", params={"path": "/"})
 
     assert response.status_code == 401
@@ -281,6 +282,14 @@ async def test_browse_path_requires_pairing_when_configured(tmp_path: Path) -> N
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),

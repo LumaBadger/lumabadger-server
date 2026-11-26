@@ -230,7 +230,7 @@ const FIELDS = [
   { path: "server.bind_address", label: "Bind address", type: "text", hint: "0.0.0.0 listens everywhere; 127.0.0.1 only on this Mac." },
   { path: "network.local_discovery", label: "Advertise on the local network", type: "checkbox", hint: "Advertise the server over Bonjour so local clients can find it." },
   { path: "network.remote_access_enabled", label: "Allow remote access", type: "checkbox", hint: "Off answers every non-loopback request with 403." },
-  { path: "network.require_pairing", label: "Require pairing", type: "checkbox", hint: "Require a paired device token for media and browsing." },
+  { path: "network.require_pairing", label: "Require pairing (always on)", type: "checkbox", locked: true, hint: "Pairing is required; trusted-LAN anonymous mode was removed." },
   { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list", hint: "Proxy IPs or CIDRs whose forwarded client address is trusted." },
   { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1, hint: "Concurrent HLS sessions; extra requests get 429." },
   { path: "playback.hardware_acceleration", label: "Hardware acceleration", type: "checkbox", hint: "Use VideoToolbox encoders when available." },
@@ -240,6 +240,12 @@ const FIELDS = [
   { path: "playback.hls_segment_seconds", label: "HLS segment length (seconds)", type: "number", min: 1, max: 30, hint: "Segment length in seconds (1-30)." },
   { path: "cache.thumbnail_max_dimension", label: "Thumbnail max dimension", type: "number", min: 1, hint: "Longest edge of generated thumbnails in pixels." },
   { path: "cache.cache_retention_days", label: "Cache retention (days)", type: "number", min: 0, hint: "Delete cache files older than this at startup. 0 disables." },
+  { path: "download.ttl_hours", label: "Download artifact retention (hours)", type: "number", min: 1, hint: "Delete finished conversion artifacts this many hours after they become ready." },
+  { path: "download.ack_grace_seconds", label: "Download delete-after-ack grace (seconds)", type: "number", min: 0, hint: "Keep an artifact this long after a client acknowledges it, so interrupted clients can retry." },
+  { path: "download.conversion_sessions", label: "Conversion sessions", type: "number", min: 1, hint: "Concurrent ffmpeg conversions for downloads, separate from playback transcodes." },
+  { path: "download.disk_buffer_percent", label: "Disk free buffer (% of volume)", type: "number", min: 0, max: 50, hint: "Refuse new conversions while free space is at or below this percent of the volume." },
+  { path: "download.max_active_jobs_per_device", label: "Max active download jobs per device", type: "number", min: 1, hint: "Maximum queued or converting download jobs a single device may have." },
+  { path: "download.queue_depth", label: "Download queue depth", type: "number", min: 0, hint: "Maximum jobs waiting for a conversion slot; extra requests get 429." },
   { path: "binaries.ffmpeg", label: "ffmpeg path override", type: "text", optional: true, hint: "Absolute ffmpeg path. Blank uses the managed copy, then PATH." },
   { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true, hint: "Absolute ffprobe path. Blank uses the managed copy, then PATH." }
 ];
@@ -383,6 +389,7 @@ function renderSettings() {
     input.dataset.path = field.path;
     input.dataset.kind = field.type;
     input.dataset.optional = field.optional ? "true" : "false";
+    if (field.locked) input.disabled = true;
     label.appendChild(caption);
     label.appendChild(input);
     form.appendChild(label);

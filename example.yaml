@@ -30,9 +30,10 @@ network:
   remote_access_enabled: true
   # Require a paired-device bearer token
   # (Authorization: Bearer <token>) on media, browsing, thumbnail, streaming,
-  # subtitle, playback, and history routes. Set false to disable token checks
-  # for clients on a trusted network. Device-management routes always require
-  # a token.
+  # subtitle, playback, history, and download routes. Pairing is mandatory:
+  # setting this to false is rejected at load time because Convert and Download
+  # artifacts are owned by the requesting device. Device-management routes always
+  # require a token.
   require_pairing: true
   # CIDR ranges of reverse proxies you control (e.g. Caddy, nginx, Tailscale
   # funnel). When the direct TCP peer matches one of these, the server reads
@@ -60,6 +61,26 @@ playback:
   session_idle_timeout_seconds: 300
   # Target HLS segment length in seconds (1-30).
   hls_segment_seconds: 4
+
+download:
+  # Server-side "Convert and Download" artifacts are per-device. A ready file is
+  # deleted after the requesting device acknowledges it, or after this TTL from
+  # the moment it became ready, whichever happens first (>= 1 hour).
+  ttl_hours: 24
+  # After the device acknowledges a download, keep the artifact for this many
+  # seconds before deleting it so a retried request can still finish (>= 0).
+  ack_grace_seconds: 900
+  # Concurrent FFmpeg conversion processes for downloads. This pool is separate
+  # from playback.max_simultaneous_transcodes, so downloads never consume a
+  # playback slot (>= 1).
+  conversion_sessions: 2
+  # Do not start a new conversion when free space on the download volume is at
+  # or below this percentage of the volume's total size (0-50).
+  disk_buffer_percent: 10
+  # Maximum queued or converting downloads per device (>= 1).
+  max_active_jobs_per_device: 2
+  # Additional requests a device may queue behind its active jobs (>= 0).
+  queue_depth: 4
 
 sources:
   # Each entry is a sandboxed media root. Clients can only navigate inside

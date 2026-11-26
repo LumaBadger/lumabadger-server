@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi import FastAPI
+from support import authed_client_for
 
 from openvideo_server.config import AppConfig, CacheConfig, NetworkConfig, SourceConfig
 from openvideo_server.main import create_app
@@ -31,7 +32,7 @@ async def test_thumbnail_route_returns_cached_jpeg_and_uses_configured_dimension
     cache_path = tmp_path / "thumbnails"
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             cache=CacheConfig(thumbnail_max_dimension=320),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
@@ -75,7 +76,7 @@ async def test_thumbnail_route_accepts_size_query_without_extension(
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -115,7 +116,7 @@ async def test_thumbnail_route_serves_audio_artwork_without_seeking(
     (source_path / "track.m4a").write_bytes(b"audio")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="music", name="Music", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -154,7 +155,7 @@ async def test_thumbnail_route_without_extension_rejects_unknown_media(
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -190,7 +191,7 @@ async def test_thumbnail_route_requires_pairing(tmp_path: Path) -> None:
     create_process = AsyncMock()
 
     with patch("asyncio.create_subprocess_exec", create_process):
-        async with _client_for(app) as client:
+        async with _unauth_client_for(app) as client:
             response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
 
     assert response.status_code == 401
@@ -204,7 +205,7 @@ async def test_thumbnail_route_generates_wmv_thumbnail(tmp_path: Path) -> None:
     (source_path / "clip.wmv").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -243,7 +244,7 @@ async def test_thumbnail_route_still_renders_when_probe_fails(
     (source_path / "clip.avi").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=False),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -274,6 +275,14 @@ async def test_thumbnail_route_still_renders_when_probe_fails(
 
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
+    async with authed_client_for(app) as client:
+        yield client
+
+
+@asynccontextmanager
+async def _unauth_client_for(
+    app: FastAPI,
+) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
