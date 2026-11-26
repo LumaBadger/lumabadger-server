@@ -428,6 +428,12 @@ class DownloadManager:
         _unlink_path(temp_path)
         _unlink_path(output_path)
         video_encoder = _video_encoder_for(profile)
+        logger.info(
+            "Starting download conversion job %s (profile=%s, encoder=%s)",
+            job.id,
+            profile.key,
+            "copy" if profile.remux or profile.audio_only else video_encoder,
+        )
 
         try:
             return_code, stderr_tail = await self._runner(
@@ -468,6 +474,7 @@ class DownloadManager:
         self._durations.pop(job.id, None)
 
     async def _fail(self, job_id: str, code: str, message: str) -> None:
+        logger.error("Download job %s failed (%s): %s", job_id, code, message)
         async with connect_database(self._database_path) as database:
             await mark_download_job_failed(
                 database,

@@ -186,8 +186,20 @@ def build_conversion_arguments(
         arguments.extend(["-tag:v", "hvc1"])
 
     arguments.extend(["-movflags", "+faststart"])
+    arguments.extend(["-f", _muxer_for(profile)])
     arguments.extend(["-progress", "pipe:1", "-nostats", str(output_path)])
     return tuple(arguments)
+
+
+def _muxer_for(profile: DownloadProfile) -> str:
+    """Return the FFmpeg muxer name for the profile's final container.
+
+    The conversion writes to a temporary ``*.part`` path, so FFmpeg cannot infer
+    the format from the file extension.
+    """
+    if profile.extension == CONTAINER_M4A:
+        return "ipod"
+    return "mp4"
 
 
 def parse_progress_line(

@@ -202,7 +202,10 @@ async def test_device_limit_rejects_second_request(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_failed_conversion_records_error(tmp_path: Path) -> None:
+async def test_failed_conversion_records_error(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     source = tmp_path / "clip.mkv"
     source.write_bytes(b"source")
 
@@ -219,6 +222,8 @@ async def test_failed_conversion_records_error(tmp_path: Path) -> None:
         job = await _wait_for_status(manager, result.job.id, "failed")
         assert job.error_code == "CONVERSION_FAILED"
         assert job.error_message == "boom"
+        assert "CONVERSION_FAILED" in caplog.text
+        assert "boom" in caplog.text
     finally:
         await manager.close()
 

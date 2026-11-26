@@ -137,6 +137,7 @@ def test_build_arguments_for_remux() -> None:
     assert "-c" in arguments and arguments[arguments.index("-c") + 1] == "copy"
     assert "-vf" not in arguments
     assert "-movflags" in arguments
+    assert ("-f", "mp4") == arguments[arguments.index("-f") : arguments.index("-f") + 2]
     assert "-progress" in arguments
     assert arguments[-1] == "/tmp/out.mp4"
 
@@ -178,6 +179,23 @@ def test_build_arguments_for_audio_only() -> None:
     assert ("-c:a", "copy") == arguments[
         arguments.index("-c:a") : arguments.index("-c:a") + 2
     ]
+    assert ("-f", "ipod") == arguments[
+        arguments.index("-f") : arguments.index("-f") + 2
+    ]
+
+
+def test_temporary_part_output_has_explicit_muxer() -> None:
+    profile = resolve_download_profile(_probe(("video", "h264"), ("audio", "aac")))
+    arguments = build_conversion_arguments(
+        profile,
+        source_path="/tmp/in.mkv",
+        output_path="/tmp/job.mp4.part",
+        video_encoder="libx264",
+    )
+
+    assert arguments[-1] == "/tmp/job.mp4.part"
+    assert arguments[arguments.index("-f") + 1] == "mp4"
+    assert arguments.index("-f") < arguments.index("/tmp/job.mp4.part")
 
 
 def test_progress_parsing() -> None:
