@@ -6,8 +6,9 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
+from openvideo_server.api.capabilities import ClientCapabilities
 from openvideo_server.api.dependencies import AuthContext, AuthDependency
 from openvideo_server.core.browser import (
     IMAGE_EXTENSIONS,
@@ -59,33 +60,11 @@ _AVPLAYER_UNSUPPORTED_FORMAT_NAMES = frozenset(
 _AVPLAYER_UNSUPPORTED_EXTENSIONS = frozenset({".mkv", ".webm", ".avi", ".wmv"})
 
 
-class ClientPlaybackCapabilities(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    video_codecs: set[str] = Field(default_factory=set)
-    audio_codecs: set[str] = Field(default_factory=set)
-    containers: set[str] = Field(default_factory=set)
-
-    @field_validator("video_codecs", "audio_codecs", "containers")
-    @classmethod
-    def normalize_capabilities(cls, values: set[str]) -> set[str]:
-        normalized = {value.strip().casefold().lstrip(".") for value in values}
-        if "" in normalized:
-            raise ValueError("capability values cannot be empty")
-        return normalized
-
-    @property
-    def has_any(self) -> bool:
-        return bool(self.video_codecs or self.audio_codecs or self.containers)
-
-
 class PlaybackSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     media_id: str
-    client_capabilities: ClientPlaybackCapabilities = Field(
-        default_factory=ClientPlaybackCapabilities
-    )
+    client_capabilities: ClientCapabilities = Field(default_factory=ClientCapabilities)
     quality: str | None = Field(default=None, max_length=32)
     start_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
 
@@ -352,7 +331,7 @@ def create_playback_router(
 
 def _supports_direct_play(
     media: MediaProbeResult,
-    client: ClientPlaybackCapabilities,
+    client: ClientCapabilities,
     media_path: Path,
 ) -> bool:
     if media_path.suffix.casefold() in _AVPLAYER_UNSUPPORTED_EXTENSIONS:
