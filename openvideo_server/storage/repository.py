@@ -182,6 +182,26 @@ async def clear_playback_history(
         return cursor.rowcount
 
 
+async def purge_orphaned_playback_history(
+    database: aiosqlite.Connection,
+) -> int:
+    """Delete progress left behind by devices that are no longer paired.
+
+    Current databases cascade device deletion to its history, but databases
+    created before that foreign key existed kept their playback rows when a
+    device was revoked. Optimize uses this to reclaim them.
+    """
+    async with database.execute(
+        """
+        DELETE FROM playback_history
+        WHERE device_id IS NOT NULL
+          AND device_id NOT IN (SELECT id FROM paired_devices)
+        """
+    ) as cursor:
+        await database.commit()
+        return cursor.rowcount
+
+
 async def create_paired_device(
     database: aiosqlite.Connection,
     *,
@@ -259,6 +279,12 @@ async def delete_paired_device(
     device_id: str,
 ) -> bool:
     """Revoke a paired device and its device-scoped history."""
+    async with database.execute(
+        "SELECT 1 FROM paired_devices WHERE id = ?",
+        (device_id,),
+    ) as cursor:
+        if await cursor.fetchone() is None:
+            return False
     await database.execute(
         "DELETE FROM playback_history WHERE device_id = ?",
         (device_id,),

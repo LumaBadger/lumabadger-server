@@ -31,6 +31,7 @@ from openvideo_server.storage.migrations import INITIAL_SCHEMA
 from openvideo_server.storage.repository import (
     delete_paired_device,
     list_paired_devices,
+    purge_orphaned_playback_history,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ class MaintenanceResult(BaseModel):
 
     message: str
     removed_files: int = 0
+    removed_records: int = 0
 
 
 class ResetRequest(BaseModel):
@@ -207,8 +209,8 @@ def create_admin_app(
     @app.post("/admin/api/maintenance/database/optimize")
     async def optimize_database() -> MaintenanceResult:
         async with state.maintenance_lock:
-            await _optimize_database(state.database_path)
-        return MaintenanceResult(message="Database optimized")
+            removed = await _optimize_database(state.database_path)
+        return MaintenanceResult(message="Database optimized", removed_records=removed)
 
     @app.post("/admin/api/maintenance/database/reset")
     async def reset_database(request: ResetRequest) -> MaintenanceResult:
@@ -305,13 +307,15 @@ def _clear_directory(root: Path) -> int:
     return removed
 
 
-async def _optimize_database(database_path: Path) -> None:
+async def _optimize_database(database_path: Path) -> int:
     async with connect_database(database_path) as database:
+        removed = await purge_orphaned_playback_history(database)
         await database.execute("PRAGMA optimize")
         await database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         await database.commit()
         await database.execute("VACUUM")
         await database.commit()
+    return removed
 
 
 async def _reset_database(database_path: Path) -> None:

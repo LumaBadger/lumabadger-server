@@ -227,9 +227,11 @@ The admin window can:
   a restart, and the window shows a banner while disk and running settings differ.
 - Add source folders with a native folder picker, then edit the generated id,
   name, path, or enabled flag before saving.
-- List paired devices and revoke them.
+- List paired devices and revoke them, which also deletes that device's playback
+  history.
 - Generate a pairing PIN for a new client.
-- Clear derived caches, optimize the SQLite database, reset it after typing
+- Clear derived caches, optimize the SQLite database (vacuuming away playback
+  history left by devices that are no longer paired), reset it after typing
   `RESET`, and restart the LaunchAgent.
 
 Install the optional window dependencies with the `ui` extra. The extra belongs

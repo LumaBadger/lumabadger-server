@@ -548,7 +548,7 @@ async function loadDevices() {
     button.textContent = "Revoke";
     button.className = "danger small";
     button.addEventListener("click", function () {
-      ask("Remove " + device.name + "? The device must pair again.").then(function (confirmed) {
+      ask("Remove " + device.name + "? The device must pair again and its playback history is deleted.").then(function (confirmed) {
         if (!confirmed) return;
         busy(button, function () {
           return call("revoke_device", device.id).then(loadDevices).then(loadStatus).catch(function (error) {
@@ -610,7 +610,7 @@ function boot() {
   el("optimize-db").addEventListener("click", function (event) {
     busy(event.target, async function () {
       const result = await call("optimize_database");
-      maintenanceMessage(result.message + ".");
+      maintenanceMessage(result.message + " (" + result.removed_records + " playback records for unpaired devices removed).");
     }).catch(function (error) { maintenanceMessage(error.message); });
   });
   el("reset-db").addEventListener("click", async function () {

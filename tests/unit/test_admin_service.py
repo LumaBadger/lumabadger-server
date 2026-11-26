@@ -10,7 +10,10 @@ from openvideo_server.admin.service import create_admin_app
 from openvideo_server.config import load_config
 from openvideo_server.core.security import PairingManager
 from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import create_paired_device
+from openvideo_server.storage.repository import (
+    create_paired_device,
+    upsert_playback_progress,
+)
 
 
 def _make_app(
@@ -52,6 +55,67 @@ def _add_device(database_path: Path, device_id: str, name: str, paired_at: int) 
             )
 
     asyncio.run(insert())
+
+
+def _add_history(
+    database_path: Path,
+    media_id: str,
+    device_id: str | None,
+) -> None:
+    async def insert() -> None:
+        async with connect_database(database_path) as database:
+            await upsert_playback_progress(
+                database,
+                media_id,
+                position_seconds=10,
+                duration_seconds=100,
+                completed=False,
+                updated_at=1000,
+                device_id=device_id,
+            )
+
+    asyncio.run(insert())
+
+
+def _history_device_ids(database_path: Path) -> set[str | None]:
+    async def fetch() -> set[str | None]:
+        async with connect_database(database_path) as database:
+            async with database.execute(
+                "SELECT device_id FROM playback_history"
+            ) as cursor:
+                return {row[0] for row in await cursor.fetchall()}
+
+    return asyncio.run(fetch())
+
+
+def _use_legacy_history_schema(database_path: Path) -> None:
+    """Recreate ``playback_history`` as it was before the cascading FK.
+
+    Databases created by older releases keep the original table (``CREATE TABLE
+    IF NOT EXISTS`` never rewrites it), so they can still hold history rows for
+    devices that were revoked before the foreign key existed.
+    """
+    legacy_schema = """
+    DROP TABLE playback_history;
+    CREATE TABLE playback_history (
+        id TEXT PRIMARY KEY,
+        media_id TEXT NOT NULL,
+        device_id TEXT,
+        position_seconds REAL DEFAULT 0.0,
+        duration_seconds REAL NOT NULL,
+        completed INTEGER DEFAULT 0,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_playback_media ON playback_history(media_id);
+    CREATE INDEX idx_playback_device ON playback_history(device_id);
+    """
+
+    async def rewrite() -> None:
+        async with connect_database(database_path) as database:
+            await database.executescript(legacy_schema)
+            await database.commit()
+
+    asyncio.run(rewrite())
 
 
 def test_status_reports_running_configuration(tmp_path: Path) -> None:
@@ -173,6 +237,64 @@ def test_database_optimize_succeeds(tmp_path: Path) -> None:
 
     assert response.status_code == 200
     assert response.json()["message"] == "Database optimized"
+    assert response.json()["removed_records"] == 0
+
+
+def test_revoking_device_removes_its_playback_history(tmp_path: Path) -> None:
+    app, _, database_path, _ = _make_app(tmp_path)
+    _add_device(database_path, "device-a", "Living Room", 100)
+    _add_device(database_path, "device-b", "Bedroom", 200)
+    _add_history(database_path, "media-1", "device-a")
+    _add_history(database_path, "media-1", "device-b")
+
+    with TestClient(app) as client:
+        revoked = client.delete("/admin/api/devices/device-a")
+
+    assert revoked.status_code == 200
+    assert _history_device_ids(database_path) == {"device-b"}
+
+
+def test_revoking_device_removes_history_on_legacy_schema(tmp_path: Path) -> None:
+    app, _, database_path, _ = _make_app(tmp_path)
+    _use_legacy_history_schema(database_path)
+    _add_device(database_path, "device-a", "Living Room", 100)
+    _add_history(database_path, "media-1", "device-a")
+
+    with TestClient(app) as client:
+        revoked = client.delete("/admin/api/devices/device-a")
+
+    assert revoked.status_code == 200
+    assert _history_device_ids(database_path) == set()
+
+
+def test_revoking_unknown_device_leaves_orphaned_history(tmp_path: Path) -> None:
+    app, _, database_path, _ = _make_app(tmp_path)
+    _use_legacy_history_schema(database_path)
+    _add_history(database_path, "media-1", "device-gone")
+
+    with TestClient(app) as client:
+        missing = client.delete("/admin/api/devices/device-gone")
+
+    assert missing.status_code == 404
+    assert _history_device_ids(database_path) == {"device-gone"}
+
+
+def test_database_optimize_purges_history_for_unpaired_devices(
+    tmp_path: Path,
+) -> None:
+    app, _, database_path, _ = _make_app(tmp_path)
+    _use_legacy_history_schema(database_path)
+    _add_device(database_path, "device-b", "Bedroom", 200)
+    _add_history(database_path, "media-1", "device-b")
+    _add_history(database_path, "media-1", "device-gone")
+    _add_history(database_path, "media-1", None)
+
+    with TestClient(app) as client:
+        response = client.post("/admin/api/maintenance/database/optimize")
+
+    assert response.status_code == 200
+    assert response.json()["removed_records"] == 1
+    assert _history_device_ids(database_path) == {None, "device-b"}
 
 
 def test_database_reset_requires_confirmation(tmp_path: Path) -> None:
