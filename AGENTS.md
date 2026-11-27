@@ -80,7 +80,7 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: server, pair, status, setup, ffmpeg, agent, admin
+│   ├── cli.py                   # click commands: server [--background], pair, status, setup, ffmpeg, agent, admin
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)

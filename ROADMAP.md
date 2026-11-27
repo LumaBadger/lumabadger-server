@@ -37,7 +37,7 @@ Already in the tree, nothing to build:
   `GET /api/v1/server/endpoints` for external/Bonjour/LAN base URLs, with the
   public `GET /api/v1/server/info` serving as the pre-auth identity probe
   (`openvideo_server/api/routes_server.py`).
-- CLI: `server` (hidden `serve` alias), `pair`, `setup`,
+- CLI: `server [--background]` (hidden `serve` alias), `pair`, `setup`,
   `ffmpeg status|install|update`, `agent install|uninstall|restart`, `admin`.
 
 Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,

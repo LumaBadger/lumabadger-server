@@ -3,6 +3,8 @@
 import json
 import logging
 import sqlite3
+import subprocess
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -58,15 +60,23 @@ def main(ctx: click.Context, config_path: Path | None) -> None:
     ctx.ensure_object(dict)
     ctx.obj["config_path"] = config_path
     if ctx.invoked_subcommand is None:
-        ctx.invoke(server)
+        ctx.invoke(server, background=False)
 
 
 @main.command()
+@click.option(
+    "--background",
+    is_flag=True,
+    help="Detach the server and log to the OpenVideo log directory",
+)
 @click.pass_context
-def server(ctx: click.Context) -> None:
+def server(ctx: click.Context, background: bool) -> None:
     """Start the API server (default command)."""
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
+    if background:
+        _start_background_server(config_path, config)
+        return
     uvicorn.run(
         create_app(
             config,
@@ -82,7 +92,7 @@ def server(ctx: click.Context) -> None:
 @click.pass_context
 def serve(ctx: click.Context) -> None:
     """Deprecated alias for 'server', kept for installed LaunchAgents."""
-    ctx.invoke(server)
+    ctx.invoke(server, background=False)
 
 
 @dataclass(frozen=True)
@@ -152,6 +162,45 @@ def _probe_server(url: str, *, timeout_seconds: float = 2.0) -> ServerProbe:
         pairing_required=payload.get("pairing_required"),
         pairing_available=payload.get("pairing_available"),
     )
+
+
+def _start_background_server(config_path: Path, config: AppConfig) -> None:
+    """Start a detached server process that logs beside the LaunchAgent logs."""
+    url = _probe_url(config.server.bind_address, config.server.port)
+    probe = _probe_server(url)
+    if probe.reachable:
+        raise click.ClickException(f"An OpenVideo server is already running at {url}.")
+    log_directory = runtime.ensure_directory(runtime.log_directory())
+    stdout_path = log_directory / "server.log"
+    stderr_path = log_directory / "server.error.log"
+    command = [
+        sys.executable,
+        "-m",
+        "openvideo_server.cli",
+        "--config",
+        str(config_path.expanduser().resolve()),
+        "server",
+    ]
+    try:
+        with (
+            stdout_path.open("ab") as stdout_file,
+            stderr_path.open("ab") as stderr_file,
+        ):
+            process = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=stdout_file,
+                stderr=stderr_file,
+                start_new_session=True,
+                close_fds=True,
+            )
+    except OSError as exc:
+        raise click.ClickException(
+            f"Could not start the OpenVideo server in the background: {exc}"
+        ) from exc
+    click.echo(f"Started the OpenVideo server in the background (pid {process.pid}).")
+    click.echo(f"Logs: {stdout_path}")
+    click.echo(f"Errors: {stderr_path}")
 
 
 def _request_pairing_pin(url: str, *, timeout_seconds: float = 5.0) -> PairingPin:

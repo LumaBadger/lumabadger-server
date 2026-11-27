@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -129,6 +130,90 @@ def test_install_agent_alias_still_installs_the_launch_agent(
     assert result.exit_code == 0, result.output
     assert calls == [(config_file, None)]
     assert f"Installed LaunchAgent at {plist_path}" in result.output
+
+
+def test_server_background_starts_a_detached_process(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",
+        encoding="utf-8",
+    )
+    log_directory = tmp_path / "logs"
+    monkeypatch.setattr(cli.runtime, "log_directory", lambda: log_directory)
+    monkeypatch.setattr(
+        cli,
+        "_probe_server",
+        lambda url, *, timeout_seconds=2.0: cli.ServerProbe(
+            reachable=False,
+            error="Connection refused",
+        ),
+    )
+    popen_calls: list[tuple[list[str], dict[str, object]]] = []
+
+    class FakePopen:
+        pid = 4321
+
+    def fake_popen(command: list[str], **kwargs: object) -> FakePopen:
+        popen_calls.append((command, kwargs))
+        return FakePopen()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fake_popen)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "server", "--background"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert len(popen_calls) == 1
+    command, kwargs = popen_calls[0]
+    assert command == [
+        sys.executable,
+        "-m",
+        "openvideo_server.cli",
+        "--config",
+        str(config_file.resolve()),
+        "server",
+    ]
+    assert kwargs["stdin"] == cli.subprocess.DEVNULL
+    assert kwargs["start_new_session"] is True
+    assert kwargs["close_fds"] is True
+    assert (log_directory / "server.log").exists()
+    assert (log_directory / "server.error.log").exists()
+    assert "pid 4321" in result.output
+    assert str(log_directory / "server.log") in result.output
+
+
+def test_server_background_refuses_to_start_when_already_running(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        cli,
+        "_probe_server",
+        lambda url, *, timeout_seconds=2.0: cli.ServerProbe(reachable=True),
+    )
+
+    def fail_popen(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Popen must not be called")
+
+    monkeypatch.setattr(cli.subprocess, "Popen", fail_popen)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "server", "--background"],
+    )
+
+    assert result.exit_code == 1
+    assert "already running" in result.output
 
 
 def test_probe_url_rewrites_wildcard_binds() -> None:
