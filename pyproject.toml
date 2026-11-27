@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs>=0.4"]
 build-backend = "hatchling.build"
 
 [project]
 name = "openvideo-server"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A lightweight personal media streaming server"
 readme = "README.md"
 license = "Apache-2.0"
@@ -52,10 +52,20 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["openvideo_server"]
 
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "openvideo_server/_version.py"
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+    "packaging: builds and installs the wheel in an isolated uv tool environment",
+]
 
 [tool.ruff]
 line-length = 88

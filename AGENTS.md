@@ -71,6 +71,22 @@ uv run openvideo-server admin
 uv run openvideo-server agent restart
 uv run openvideo-server status
 uv run openvideo-server pair
+uv run openvideo-server --version
+```
+
+`--version` prints the installed package version, configuration path, and
+managed FFmpeg version. `openvideo_server.__version__` comes from the ignored,
+hatch-vcs-generated `openvideo_server/_version.py`; never hardcode it. The
+package version is not `CAPABILITY_VERSION` in `api/routes_server.py`: clients
+gate features on the capability version, while humans and `uv tool upgrade` use
+the package version.
+
+Set `OPENVIDEO_PACKAGING_TEST=1` to run the opt-in wheel test, which builds the
+wheel, installs it into a temporary `uv tool` directory, and exercises the
+console script:
+
+```bash
+OPENVIDEO_PACKAGING_TEST=1 uv run pytest tests/packaging -v
 ```
 
 3. Directory Layout & Module Responsibilities

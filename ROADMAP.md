@@ -41,8 +41,8 @@ Already in the tree, nothing to build:
   alias), `pair`, `setup`, `ffmpeg status|install|update`,
   `agent install|uninstall|restart`, `admin`.
 
-Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
-`--version`, `config_version`, upgrade path, install docs for the PyPI flow.
+Missing, in dependency order: CI, release pipeline,
+`config_version`, upgrade path, install docs for the PyPI flow.
 
 ---
 
@@ -139,48 +139,47 @@ git push origin release/0.2.x v0.2.1
 
 ## 3. Workstream A — License and package metadata (M1)
 
-- [ ] Add `LICENSE` with the full, unmodified Apache License 2.0 text — the
+- [x] Add `LICENSE` with the full, unmodified Apache License 2.0 text — the
       boilerplate, not a summary — and fill the copyright line in the appendix:
       `Copyright 2026 Jesse Almanrode`.
-- [ ] Add `NOTICE` with exactly two lines, the project name and the copyright
+- [x] Add `NOTICE` with exactly two lines, the project name and the copyright
       line. Apache-2.0 requires redistributors to carry it; never put license
       text or a changelog in it.
-- [ ] Declare both in `pyproject.toml` so the wheel and PyPI agree:
+- [x] Declare both in `pyproject.toml` so the wheel and PyPI agree:
       `license = "Apache-2.0"` and
       `license-files = ["LICENSE", "NOTICE"]` (PEP 639; drop `license-files` if
       hatchling rejects it and rely on auto-detection).
-- [ ] Add a short **License** section to `README.md` linking to `LICENSE` and
+- [x] Add a short **License** section to `README.md` linking to `LICENSE` and
       `NOTICE`, noting that modified versions must be marked as modified, and
       that ffmpeg is a separate download under its own license.
-- [ ] Declare platform support in the metadata and the README: macOS on Apple
+- [x] Declare platform support in the metadata and the README: macOS on Apple
       Silicon only. Add the macOS classifier, and either delete the `amd64`
       entries in `openvideo_server/media/binaries.py` or make them fail with an
       explicit "Intel Macs are not supported" message.
-- [ ] Add `SECURITY.md` with a disclosure address and enable GitHub private
-      vulnerability reporting. Say plainly that the server is meant for a
-      trusted LAN and that TLS belongs at a reverse proxy.
-- [ ] Confirm the public repo has issue templates that ask for `doctor` output
+- [x] Add `SECURITY.md` with a disclosure address. Say plainly that the server
+      is meant for a trusted LAN and that TLS belongs at a reverse proxy.
+- [ ] Enable GitHub private vulnerability reporting for the public repo.
+- [x] Confirm the public repo has issue templates that ask for `doctor` output
       (see Workstream G) instead of free-form "it doesn't work".
 
 ---
 
 ## 4. Workstream B — Dynamic semver (M1)
 
-- [ ] Switch `pyproject.toml` to `dynamic = ["version"]` with `hatch-vcs`:
+- [x] Switch `pyproject.toml` to `dynamic = ["version"]` with `hatch-vcs`:
       `[tool.hatch.version] source = "vcs"` and
       `[tool.hatch.build.hooks.vcs] version-file = "openvideo_server/_version.py"`.
-- [ ] Replace the literal in `openvideo_server/__init__.py` with a re-export from
+- [x] Replace the literal in `openvideo_server/__init__.py` with a re-export from
       `_version`, and add `openvideo_server/_version.py` to `.gitignore`.
-- [ ] Set `fallback-version` so a build without `.git` (GitHub's auto source
+- [x] Set `fallback-version` so a build without `.git` (GitHub's auto source
       tarball) still produces a version instead of failing.
-- [ ] Add `openvideo-server --version`
-      (`@click.version_option(package_name="openvideo-server")`) and print the
+- [x] Add `openvideo-server --version` and print the
       config path and ffmpeg version in the same output — that is the first
       thing a bug report needs.
-- [ ] Keep `__version__` (package) and `CAPABILITY_VERSION` (API) separate and
+- [x] Keep `__version__` (package) and `CAPABILITY_VERSION` (API) separate and
       document the difference in `AGENTS.md`: clients gate on capability
       version, humans and `uv tool upgrade` use the package version.
-- [ ] Add a packaging test that installs the built wheel into a temp `uv tool`
+- [x] Add a packaging test that installs the built wheel into a temp `uv tool`
       directory and runs `--help` and `--version`. This is the only test that
       catches a missing console script or a wheel that omits the package.
 
@@ -189,8 +188,11 @@ Version behavior to expect and document:
 | Git state | Version | Sorts |
 |---|---|---|
 | tag `v0.2.0` | `0.2.0` | release |
-| 3 commits after `v0.2.0` | `0.2.0.dev3+gabc1234` | below `0.2.0` |
+| 3 commits after `v0.2.0` | `0.2.1.dev3+gabc1234` | above `0.2.0`, below `0.2.1` |
 | tag `v0.2.0-rc.1` | `0.2.0rc1` | below `0.2.0` |
+
+`hatch-vcs` guesses the next patch version by default, so post-release
+development builds sort above the released version and upgrade cleanly.
 
 ---
 

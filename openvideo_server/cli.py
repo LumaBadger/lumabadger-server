@@ -18,7 +18,7 @@ import uvicorn
 import yaml
 from pydantic import ValidationError
 
-from openvideo_server import runtime
+from openvideo_server import __version__, runtime
 from openvideo_server.config import AppConfig, ConfigError, load_config
 from openvideo_server.macos.launch_agent import (
     LaunchAgentError,
@@ -48,6 +48,25 @@ def _resolve_config_path(config_path: Path | None) -> Path:
     return path
 
 
+def _print_version(config_path: Path | None) -> None:
+    """Print the package version and the first diagnostics a bug report needs."""
+    click.echo(f"openvideo-server {__version__}")
+    path = (config_path or runtime.default_config_path()).expanduser()
+    state = "present" if path.is_file() else "missing"
+    click.echo(f"Configuration: {path} ({state})")
+    try:
+        status = FFmpegManager().status()
+    except BinaryError as exc:
+        click.echo(f"ffmpeg: unavailable ({exc})")
+        return
+    if status.ffmpeg_installed:
+        click.echo(f"ffmpeg: {status.version} at {status.ffmpeg_path}")
+    else:
+        click.echo(
+            f"ffmpeg: {status.version} not installed (run 'openvideo-server setup')"
+        )
+
+
 @click.group(invoke_without_command=True)
 @click.option(
     "--config",
@@ -56,12 +75,25 @@ def _resolve_config_path(config_path: Path | None) -> Path:
     default=None,
     help="Path to the YAML configuration file",
 )
+@click.option(
+    "--version",
+    "show_version",
+    is_flag=True,
+    help="Show version, configuration path, and ffmpeg status",
+)
 @click.pass_context
-def main(ctx: click.Context, config_path: Path | None) -> None:
+def main(
+    ctx: click.Context,
+    config_path: Path | None,
+    show_version: bool,
+) -> None:
     """Run and administer the OpenVideo server."""
     _configure_logging()
     ctx.ensure_object(dict)
     ctx.obj["config_path"] = config_path
+    if show_version:
+        _print_version(config_path)
+        return
     if ctx.invoked_subcommand is None:
         ctx.invoke(server, background=False)
 

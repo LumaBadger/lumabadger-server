@@ -215,6 +215,21 @@ Uninstall with `openvideo-server agent uninstall` and
 `uv tool uninstall openvideo-server`. The Application Support directory is left
 in place so configuration and history survive a reinstall.
 
+### Versioning
+
+The package version is derived from Git tags by `hatch-vcs`; do not edit a
+version literal. A `v0.2.0` tag produces `0.2.0`, commits after the tag produce
+the guessed next patch version such as `0.2.1.dev3+gabc1234`, and a release
+candidate tag `v0.2.0-rc.1` produces `0.2.0rc1`. A source archive without `.git`
+falls back to `0.0.0`. The generated `openvideo_server/_version.py` is ignored
+and is not committed.
+
+`openvideo-server --version` prints the package version, the resolved
+configuration path and whether it exists, and the managed FFmpeg version and
+path. That is the minimum information to include in a bug report. The package
+version is separate from the API `capability_version` that clients use for
+feature negotiation.
+
 ### Development
 
 ```bash

@@ -12,7 +12,8 @@ import click.testing
 import pytest
 from fastapi import FastAPI
 
-from openvideo_server import cli
+from openvideo_server import __version__, cli
+from openvideo_server.media import binaries
 from openvideo_server.storage.db import connect_database, initialize_database
 from openvideo_server.storage.repository import (
     create_paired_device,
@@ -38,6 +39,83 @@ async def _seed_database(database_path: Path) -> None:
             updated_at=1,
             device_id="device-a",
         )
+
+
+def _binary_status(tmp_path: Path, *, installed: bool = True) -> binaries.BinaryStatus:
+    return binaries.BinaryStatus(
+        version="9.1",
+        architecture="arm64",
+        directory=tmp_path,
+        ffmpeg_path=tmp_path / "ffmpeg",
+        ffprobe_path=tmp_path / "ffprobe",
+        ffmpeg_installed=installed,
+        ffprobe_installed=installed,
+    )
+
+
+def test_version_reports_package_config_and_ffmpeg(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("", encoding="utf-8")
+    status = _binary_status(tmp_path)
+
+    class FakeManager:
+        def status(self) -> binaries.BinaryStatus:
+            return status
+
+    monkeypatch.setattr(cli, "FFmpegManager", FakeManager)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "--version"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines() == [
+        f"openvideo-server {__version__}",
+        f"Configuration: {config_file} (present)",
+        f"ffmpeg: 9.1 at {tmp_path / 'ffmpeg'}",
+    ]
+
+
+def test_version_reports_missing_ffmpeg(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status = _binary_status(tmp_path, installed=False)
+
+    class FakeManager:
+        def status(self) -> binaries.BinaryStatus:
+            return status
+
+    monkeypatch.setattr(cli, "FFmpegManager", FakeManager)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(tmp_path / "missing.yaml"), "--version"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Configuration:" in result.output
+    assert "(missing)" in result.output
+    assert "ffmpeg: 9.1 not installed" in result.output
+
+
+def test_version_reports_unsupported_architecture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeManager:
+        def status(self) -> binaries.BinaryStatus:
+            raise binaries.BinaryError("Intel Macs are not supported")
+
+    monkeypatch.setattr(cli, "FFmpegManager", FakeManager)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["--version"])
+
+    assert result.exit_code == 0, result.output
+    assert "ffmpeg: unavailable (Intel Macs are not supported)" in result.output
 
 
 def test_main_loads_config_and_starts_uvicorn(
