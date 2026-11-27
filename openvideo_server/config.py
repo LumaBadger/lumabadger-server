@@ -3,6 +3,7 @@
 import ipaddress
 from pathlib import Path
 from typing import Self
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -10,6 +11,42 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 class ConfigError(ValueError):
     """Raised when a configuration file cannot be parsed."""
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _normalize_advertised_url(value: str) -> str:
+    """Validate an advertised URL and return its normalized form."""
+    candidate = value.strip()
+    if not candidate:
+        raise ValueError("advertised URL cannot be blank")
+    try:
+        parsed = urlsplit(candidate)
+    except ValueError as exc:
+        raise ValueError(f"invalid advertised URL: {value}") from exc
+    scheme = parsed.scheme.casefold()
+    if scheme not in _DEFAULT_PORTS:
+        raise ValueError(f"advertised URL must use http or https: {value}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"advertised URL must not contain credentials: {value}")
+    if parsed.query or parsed.fragment:
+        raise ValueError(
+            f"advertised URL must not contain a query or fragment: {value}"
+        )
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"advertised URL must include a host: {value}")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"advertised URL has an invalid port: {value}") from exc
+    host_part = f"[{host}]" if ":" in host else host
+    netloc = (
+        host_part if port in (None, _DEFAULT_PORTS[scheme]) else (f"{host_part}:{port}")
+    )
+    path = parsed.path.rstrip("/")
+    return f"{scheme}://{netloc}{path}"
 
 
 class StrictModel(BaseModel):
@@ -27,6 +64,7 @@ class NetworkConfig(StrictModel):
     remote_access_enabled: bool = True
     require_pairing: bool = True
     trusted_proxies: list[str] = Field(default_factory=list)
+    advertised_urls: list[str] = Field(default_factory=list)
 
     @field_validator("require_pairing")
     @classmethod
@@ -50,6 +88,17 @@ class NetworkConfig(StrictModel):
             except ValueError as exc:
                 raise ValueError(f"invalid trusted proxy address: {candidate}") from exc
             normalized.append(candidate)
+        return normalized
+
+    @field_validator("advertised_urls")
+    @classmethod
+    def validate_advertised_urls(cls, values: list[str]) -> list[str]:
+        normalized: list[str] = []
+        for value in values:
+            url = _normalize_advertised_url(value)
+            if url in normalized:
+                raise ValueError(f"duplicate advertised URL: {url}")
+            normalized.append(url)
         return normalized
 
 

@@ -43,6 +43,17 @@ network:
   # so a proxied remote request could look like loopback. Entries are validated
   # as IP networks; blank or invalid values raise a config error.
   trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
+  # Optional client-facing base URLs for reaching this server through a
+  # reverse proxy, Tailscale, or DDNS. Clients learn them only after pairing
+  # (GET /api/v1/server/endpoints); the server never verifies reachability,
+  # because hairpin NAT often makes self-checks misleading. Each entry must be
+  # an absolute http or https URL with a host and no credentials, query string,
+  # or fragment. HTTPS is recommended. A path prefix is allowed for a proxy
+  # that mounts the API below a subpath. Exact duplicates after normalization
+  # (case, default ports, trailing slashes) are rejected. List every reachable
+  # name, such as a VPN DNS name plus a public DDNS name; clients try them in
+  # order.
+  advertised_urls: [] # e.g. ["https://media.example.com:8443"]
 
 playback:
   # Maximum number of concurrent HLS transcode sessions (>= 1). Requests beyond

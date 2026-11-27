@@ -96,3 +96,54 @@ def test_load_config_reports_invalid_yaml(tmp_path: Path) -> None:
 
     with pytest.raises(ConfigError, match="Invalid YAML"):
         load_config(config_file)
+
+
+def test_network_config_accepts_absolute_advertised_urls() -> None:
+    config = NetworkConfig(
+        advertised_urls=[
+            "https://media.example.com:8443/",
+            "http://vpn.example.net/openvideo/",
+        ]
+    )
+
+    assert config.advertised_urls == [
+        "https://media.example.com:8443",
+        "http://vpn.example.net/openvideo",
+    ]
+
+
+def test_network_config_normalizes_advertised_urls() -> None:
+    config = NetworkConfig(advertised_urls=["HTTPS://Media.Example.com:443/OpenVideo/"])
+
+    assert config.advertised_urls == ["https://media.example.com/OpenVideo"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "media.example.com:8443",
+        "ftp://media.example.com",
+        "https://user:secret@media.example.com",
+        "https://media.example.com?token=abc",
+        "https://media.example.com#fragment",
+        "https://:8443",
+        "",
+    ],
+)
+def test_network_config_rejects_invalid_advertised_urls(url: str) -> None:
+    with pytest.raises(ValidationError):
+        NetworkConfig(advertised_urls=[url])
+
+
+def test_network_config_rejects_duplicate_advertised_urls() -> None:
+    with pytest.raises(ValidationError, match="duplicate advertised URL"):
+        NetworkConfig(
+            advertised_urls=[
+                "https://media.example.com:8443",
+                "https://MEDIA.example.com:8443/",
+            ]
+        )
+
+
+def test_network_config_defaults_to_no_advertised_urls() -> None:
+    assert NetworkConfig().advertised_urls == []
