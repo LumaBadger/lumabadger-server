@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a reproducible problem with OpenVideo Server.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Remove pairing tokens, PINs, private
+        media paths, and other secrets from logs before submitting.
+  - type: input
+    id: version
+    attributes:
+      label: OpenVideo Server version
+      description: Paste the output of `openvideo-server --version`.
+      placeholder: openvideo-server 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and architecture
+      description: For example, macOS 15.2 on Apple Silicon.
+      placeholder: macOS 15.2, arm64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the smallest sequence that triggers the problem.
+      placeholder: |
+        1. Start the server with ...
+        2. Pair the client ...
+        3. Open ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exact error and relevant redacted log lines.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Paste redacted output from `openvideo-server status`.
+      render: text
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I removed secrets and private paths from this report.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true
