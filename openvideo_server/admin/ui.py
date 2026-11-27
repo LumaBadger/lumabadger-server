@@ -239,6 +239,8 @@ const FIELDS = [
   { path: "playback.preferred_audio_codec", label: "Preferred audio codec", type: "text", hint: "aac or mp3; anything else falls back to aac." },
   { path: "playback.session_idle_timeout_seconds", label: "Session idle timeout (seconds)", type: "number", min: 30, hint: "Stop idle HLS sessions and delete their files after this." },
   { path: "playback.hls_segment_seconds", label: "HLS segment length (seconds)", type: "number", min: 1, max: 30, hint: "Segment length in seconds (1-30)." },
+  { path: "playback.disk_buffer_percent", label: "Playback disk free buffer (% of volume)", type: "number", min: 0, max: 50, hint: "Refuse new HLS sessions while free space is at or below this percent of the transcode volume." },
+  { path: "playback.transcode_cache_quota_gb", label: "HLS transcode cache quota (GB)", type: "number", min: 0, hint: "Stop least recently accessed HLS sessions when scratch usage exceeds this. 0 disables." },
   { path: "cache.thumbnail_max_dimension", label: "Thumbnail max dimension", type: "number", min: 1, hint: "Longest edge of generated thumbnails in pixels." },
   { path: "cache.cache_retention_days", label: "Cache retention (days)", type: "number", min: 0, hint: "Delete cache files older than this at startup. 0 disables." },
   { path: "download.ttl_hours", label: "Download artifact retention (hours)", type: "number", min: 1, hint: "Delete finished conversion artifacts this many hours after they become ready." },

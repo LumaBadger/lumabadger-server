@@ -113,6 +113,8 @@ class PlaybackConfig(StrictModel):
     preferred_audio_codec: str = "aac"
     session_idle_timeout_seconds: int = Field(default=300, ge=30)
     hls_segment_seconds: int = Field(default=4, ge=1, le=30)
+    disk_buffer_percent: int = Field(default=10, ge=0, le=50)
+    transcode_cache_quota_gb: int = Field(default=20, ge=0)
 
 
 class SourceConfig(StrictModel):

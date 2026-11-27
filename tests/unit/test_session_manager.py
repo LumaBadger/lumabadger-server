@@ -129,6 +129,123 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
 
 
 @pytest.mark.asyncio
+async def test_hls_master_playlist_reports_scaled_resolution(
+    tmp_path: Path,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(
+            tmp_path / "movie.mp4",
+            quality="720p",
+            width=1920,
+            height=1080,
+        )
+        playlist = manager.get_playlist(session.id)
+        assert "RESOLUTION=1280x720" in playlist
+        video_filter_index = commands[0].index("-vf")
+        assert "scale=-2:min(ih\\,720)" in commands[0][video_filter_index + 1]
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_session_rejects_start_when_disk_is_low(
+    tmp_path: Path,
+) -> None:
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with (
+        patch(
+            "openvideo_server.core.session_manager.disk_space_available",
+            return_value=False,
+        ),
+        pytest.raises(TranscodeError, match="disk space"),
+    ):
+        await manager.start_session(tmp_path / "movie.mp4")
+    await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_session_rejects_start_when_transcode_quota_is_full(
+    tmp_path: Path,
+) -> None:
+    transcode_root = tmp_path / "transcode"
+    transcode_root.mkdir()
+    with (transcode_root / "leftover.ts").open("wb") as file:
+        file.truncate(1024**3)
+    manager = HlsSessionManager(
+        PlaybackConfig(
+            hardware_acceleration=False,
+            transcode_cache_quota_gb=1,
+        ),
+        transcode_root,
+    )
+    with pytest.raises(TranscodeError, match="quota"):
+        await manager.start_session(tmp_path / "movie.mp4")
+    await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_hls_quota_enforcement_stops_least_recent_session(
+    tmp_path: Path,
+) -> None:
+    transcode_root = tmp_path / "transcode"
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _RunningProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(
+            hardware_acceleration=False,
+            transcode_cache_quota_gb=1,
+        ),
+        transcode_root,
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        oldest = await manager.start_session(tmp_path / "one.mp4")
+        newest = await manager.start_session(tmp_path / "two.mp4")
+        for session in (oldest, newest):
+            with (session.directory / "segment_00000.ts").open("wb") as file:
+                file.truncate(600 * 1024**2)
+        oldest.last_accessed = 1.0
+        newest.last_accessed = 2.0
+
+        await manager._enforce_transcode_quota()
+
+        assert not oldest.directory.exists()
+        assert newest.directory.exists()
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
 async def test_hls_session_falls_back_to_libx264_when_videotoolbox_is_unavailable(
     tmp_path: Path,
 ) -> None:

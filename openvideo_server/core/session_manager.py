@@ -11,6 +11,7 @@ from pathlib import Path
 
 from openvideo_server import runtime
 from openvideo_server.config import PlaybackConfig
+from openvideo_server.storage.disk import disk_space_available
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
@@ -259,6 +260,11 @@ class HlsSessionManager:
         source_audio_codec: str | None = None,
     ) -> HlsSession:
         self._acquire_slot()
+        try:
+            await self._ensure_start_capacity()
+        except TranscodeError:
+            self._release_slot()
+            raise
 
         session_id = uuid.uuid4().hex
         session_directory = self._transcode_root / session_id
@@ -279,14 +285,23 @@ class HlsSessionManager:
             not audio_only
             and (video_codec or "").strip().casefold() in _HEVC_VIDEO_CODECS
         )
+        output_width, output_height = (
+            (None, None)
+            if audio_only
+            else _output_dimensions(
+                width,
+                height,
+                None if remux else rendition.max_height,
+            )
+        )
         try:
             session_directory.mkdir(parents=True, exist_ok=False)
             master_playlist_path.write_text(
                 _master_playlist(
                     rendition=rendition,
                     bandwidth=bandwidth,
-                    width=width,
-                    height=height,
+                    width=output_width,
+                    height=output_height,
                     codecs=_codecs_attribute(video_codec, audio_codec),
                     fmp4=fmp4,
                 ),
@@ -509,6 +524,57 @@ class HlsSessionManager:
     def _release_slot(self) -> None:
         self._active_sessions = max(0, self._active_sessions - 1)
 
+    def _quota_bytes(self) -> int:
+        return self._playback_config.transcode_cache_quota_gb * 1024**3
+
+    async def _ensure_start_capacity(self) -> None:
+        if not disk_space_available(
+            self._transcode_root,
+            self._playback_config.disk_buffer_percent,
+        ):
+            raise TranscodeError("Not enough free disk space for HLS transcoding")
+        quota_bytes = self._quota_bytes()
+        if quota_bytes <= 0:
+            return
+        await self._enforce_transcode_quota()
+        used = await asyncio.to_thread(_directory_size, self._transcode_root)
+        if used >= quota_bytes:
+            raise TranscodeError("HLS transcode cache quota is exhausted")
+
+    async def _enforce_transcode_quota(self) -> None:
+        quota_bytes = self._quota_bytes()
+        if quota_bytes <= 0:
+            return
+        used = await asyncio.to_thread(_directory_size, self._transcode_root)
+        if used <= quota_bytes:
+            return
+        sessions = sorted(
+            self._sessions.values(),
+            key=lambda session: session.last_accessed,
+        )
+        for session in sessions:
+            if used <= quota_bytes:
+                return
+            session_bytes = await asyncio.to_thread(
+                _directory_size,
+                session.directory,
+            )
+            logger.warning(
+                "Stopping HLS session %s to keep transcode cache under quota",
+                session.id,
+            )
+            try:
+                await self.close_session(session.id)
+            except SessionNotFoundError:
+                continue
+            except TranscodeError as exc:
+                logger.warning(
+                    "Could not stop session %s under cache pressure: %s",
+                    session.id,
+                    exc,
+                )
+            used = max(0, used - session_bytes)
+
     def _ensure_cleanup_task(self) -> None:
         try:
             loop = asyncio.get_running_loop()
@@ -536,6 +602,7 @@ class HlsSessionManager:
                     logger.warning(
                         "Could not clean up idle session %s: %s", session_id, exc
                     )
+            await self._enforce_transcode_quota()
 
     def _software_encoder(self) -> str:
         preferred = self._playback_config.preferred_video_codec.casefold()
@@ -677,6 +744,40 @@ def _start_at_first_segment(playlist: str) -> str:
     if not separator:
         return f"{header}\n{PLAYLIST_START_OFFSET_TAG}\n"
     return f"{header}\n{PLAYLIST_START_OFFSET_TAG}\n{remainder}"
+
+
+def _output_dimensions(
+    width: int | None,
+    height: int | None,
+    max_height: int | None,
+) -> tuple[int | None, int | None]:
+    """Return the even dimensions FFmpeg writes after scaling and cropping."""
+    if width is None or height is None or width <= 0 or height <= 0:
+        return (None, None)
+    target_width = width
+    target_height = height
+    if max_height is not None and height > max_height:
+        target_height = max_height
+        scaled_width = width * target_height / height
+        target_width = max(2, int(round(scaled_width / 2)) * 2)
+    return (
+        max(2, target_width - target_width % 2),
+        max(2, target_height - target_height % 2),
+    )
+
+
+def _directory_size(directory: Path) -> int:
+    """Return the total size of regular files below a directory."""
+    if not directory.exists():
+        return 0
+    total = 0
+    for path in directory.rglob("*"):
+        try:
+            if path.is_file():
+                total += path.stat().st_size
+        except OSError:
+            continue
+    return total
 
 
 def _master_playlist(

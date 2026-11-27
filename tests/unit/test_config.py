@@ -10,6 +10,7 @@ from openvideo_server.config import (
     ConfigError,
     DownloadConfig,
     NetworkConfig,
+    PlaybackConfig,
     load_config,
 )
 
@@ -46,6 +47,24 @@ def test_download_config_rejects_out_of_range_values(
 ) -> None:
     with pytest.raises(ValidationError):
         DownloadConfig(**values)
+
+
+def test_playback_transcode_storage_defaults() -> None:
+    config = PlaybackConfig()
+
+    assert config.disk_buffer_percent == 10
+    assert config.transcode_cache_quota_gb == 20
+
+
+@pytest.mark.parametrize("value", [-1, 51])
+def test_playback_config_rejects_out_of_range_disk_buffer(value: int) -> None:
+    with pytest.raises(ValidationError):
+        PlaybackConfig(disk_buffer_percent=value)
+
+
+def test_playback_config_rejects_negative_transcode_quota() -> None:
+    with pytest.raises(ValidationError):
+        PlaybackConfig(transcode_cache_quota_gb=-1)
 
 
 def test_load_config_with_defaults_and_source_path_expansion(

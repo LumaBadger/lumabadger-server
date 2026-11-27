@@ -23,6 +23,7 @@ from openvideo_server.media.downloads import (
 )
 from openvideo_server.media.probe import MediaProbeResult
 from openvideo_server.storage.db import connect_database
+from openvideo_server.storage.disk import disk_space_available
 from openvideo_server.storage.repository import (
     DownloadJob,
     acknowledge_download_job,
@@ -205,7 +206,7 @@ class DownloadManager:
                     FFMPEG_UNAVAILABLE,
                     "FFmpeg is unavailable for conversions",
                 )
-            if not _disk_space_available(
+            if not disk_space_available(
                 self._cache_directory,
                 self._config.disk_buffer_percent,
             ):
@@ -415,7 +416,7 @@ class DownloadManager:
         if current_fingerprint != job.source_fingerprint:
             await self._fail(job.id, SOURCE_CHANGED, "Source media changed")
             return
-        if not _disk_space_available(
+        if not disk_space_available(
             self._cache_directory,
             self._config.disk_buffer_percent,
         ):
@@ -573,21 +574,6 @@ def _executable_available(executable: str) -> bool:
     if path.is_absolute() or "/" in executable:
         return path.is_file()
     return shutil.which(executable) is not None
-
-
-def _disk_space_available(cache_directory: Path, buffer_percent: int) -> bool:
-    try:
-        usage = shutil.disk_usage(cache_directory)
-    except OSError:
-        parent = cache_directory
-        while not parent.exists() and parent != parent.parent:
-            parent = parent.parent
-        try:
-            usage = shutil.disk_usage(parent)
-        except OSError:
-            return False
-    threshold = int(usage.total * buffer_percent / 100)
-    return usage.free > threshold
 
 
 def _video_encoder_for(profile: DownloadProfile) -> str:

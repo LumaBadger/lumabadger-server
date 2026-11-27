@@ -114,6 +114,8 @@ playback:
   preferred_audio_codec: "aac"
   session_idle_timeout_seconds: 300
   hls_segment_seconds: 4
+  disk_buffer_percent: 10
+  transcode_cache_quota_gb: 20
 
 sources:
   - id: "src-movies"
@@ -534,6 +536,8 @@ configuration.
 | `preferred_audio_codec` | string | `aac` | Transcode target. `aac` and `mp3` are honored; any other value falls back to AAC. |
 | `session_idle_timeout_seconds` | integer, ≥ 30 | `300` | Idle HLS sessions are stopped and their scratch directory removed after this many seconds. |
 | `hls_segment_seconds` | integer, 1–30 | `4` | HLS segment duration. Shorter segments seek sooner but produce more requests. |
+| `disk_buffer_percent` | integer, 0–50 | `10` | Minimum free space, as a percentage of the transcode volume's total size, required before an HLS session starts. |
+| `transcode_cache_quota_gb` | integer, ≥ 0 | `20` | Total scratch-space quota for HLS sessions. When exceeded, the least recently accessed sessions are stopped. `0` disables the quota. |
 
 ### `download`
 
