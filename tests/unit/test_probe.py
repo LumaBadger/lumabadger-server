@@ -1,10 +1,12 @@
 """Tests for asynchronous ffprobe integration."""
 
 import asyncio
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from openvideo_server.media import probe
 from openvideo_server.media.probe import MediaProbeResult, ProbeError, probe_media
 
 
@@ -16,6 +18,11 @@ class _FakeProcess:
 
     async def communicate(self) -> tuple[bytes, bytes]:
         return self._stdout, self._stderr
+
+
+@pytest.fixture(autouse=True)
+def _clear_probe_cache() -> None:
+    probe._PROBE_CACHE.clear()
 
 
 @pytest.mark.asyncio
@@ -130,3 +137,60 @@ async def test_probe_media_reports_missing_executable() -> None:
     ):
         with pytest.raises(ProbeError, match="executable was not found"):
             await probe_media("/media/clip.mp4")
+
+
+@pytest.mark.asyncio
+async def test_probe_media_caches_by_size_and_modification_time(
+    tmp_path: Path,
+) -> None:
+    media_path = tmp_path / "clip.mp4"
+    media_path.write_bytes(b"media")
+    output = b'{"format": {"format_name": "mp4"}, "streams": []}'
+    create_process = AsyncMock(
+        return_value=_FakeProcess(output, b"", 0),
+    )
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        first = await probe_media(media_path)
+        second = await probe_media(media_path)
+
+        assert second is first
+        assert create_process.await_count == 1
+
+        media_path.write_bytes(b"changed media")
+        await probe_media(media_path)
+
+        assert create_process.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_probe_media_times_out_and_stops_ffprobe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _HangingProcess:
+        returncode = None
+
+        def __init__(self) -> None:
+            self.killed = False
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            await asyncio.sleep(60)
+            return b"", b""
+
+        def kill(self) -> None:
+            self.killed = True
+
+        async def wait(self) -> int:
+            return 0
+
+    process = _HangingProcess()
+    monkeypatch.setattr(probe, "PROBE_TIMEOUT_SECONDS", 0.01)
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(return_value=process),
+    ):
+        with pytest.raises(ProbeError, match="timed out"):
+            await probe_media("/media/clip.mp4")
+
+    assert process.killed

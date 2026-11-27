@@ -11,8 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 PROBE_CACHE_LIMIT = 512
+PROBE_TIMEOUT_SECONDS = 30.0
+PROBE_CONCURRENCY = 4
 
 _PROBE_CACHE: OrderedDict[tuple[str, int, int], "MediaProbeResult"] = OrderedDict()
+_PROBE_SEMAPHORE = asyncio.Semaphore(PROBE_CONCURRENCY)
 
 
 class ProbeError(Exception):
@@ -117,25 +120,49 @@ async def probe_media(
     ffprobe_executable: str = "ffprobe",
 ) -> MediaProbeResult:
     """Inspect one media file using ffprobe's JSON output."""
+    source_path = Path(media_path)
+    cache_key: tuple[str, int, int] | None = None
     try:
-        process = await asyncio.create_subprocess_exec(
-            ffprobe_executable,
-            "-v",
-            "error",
-            "-show_format",
-            "-show_streams",
-            "-of",
-            "json",
-            str(media_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-    except FileNotFoundError as exc:
-        raise ProbeExecutableUnavailableError(
-            "ffprobe executable was not found"
-        ) from exc
+        source_stat = source_path.stat()
+    except OSError:
+        pass
+    else:
+        cache_key = (str(source_path), source_stat.st_size, source_stat.st_mtime_ns)
+        cached = _PROBE_CACHE.get(cache_key)
+        if cached is not None:
+            _PROBE_CACHE.move_to_end(cache_key)
+            return cached
 
-    stdout, stderr = await process.communicate()
+    async with _PROBE_SEMAPHORE:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                ffprobe_executable,
+                "-v",
+                "error",
+                "-show_format",
+                "-show_streams",
+                "-of",
+                "json",
+                str(media_path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except FileNotFoundError as exc:
+            raise ProbeExecutableUnavailableError(
+                "ffprobe executable was not found"
+            ) from exc
+
+        try:
+            stdout, stderr = await asyncio.wait_for(
+                process.communicate(),
+                timeout=PROBE_TIMEOUT_SECONDS,
+            )
+        except TimeoutError as exc:
+            await _stop_process(process)
+            raise ProbeError(
+                "ffprobe timed out while inspecting the media file"
+            ) from exc
+
     if process.returncode != 0:
         stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
         logger.error(
@@ -147,7 +174,21 @@ async def probe_media(
         raw_result = _RawProbeResult.model_validate_json(stdout)
     except ValidationError as exc:
         raise ProbeError("ffprobe returned invalid media metadata") from exc
-    return raw_result.to_result()
+    result = raw_result.to_result()
+    if cache_key is not None:
+        _PROBE_CACHE[cache_key] = result
+        _PROBE_CACHE.move_to_end(cache_key)
+        while len(_PROBE_CACHE) > PROBE_CACHE_LIMIT:
+            _PROBE_CACHE.popitem(last=False)
+    return result
+
+
+async def _stop_process(process: asyncio.subprocess.Process) -> None:
+    try:
+        process.kill()
+    except ProcessLookupError:
+        pass
+    await process.wait()
 
 
 def _duration_seconds(duration: str | int | float | None) -> float | None:

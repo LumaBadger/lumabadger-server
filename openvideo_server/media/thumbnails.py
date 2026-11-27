@@ -12,6 +12,10 @@ from openvideo_server import runtime
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
+THUMBNAIL_TIMEOUT_SECONDS = 60.0
+THUMBNAIL_CONCURRENCY = 4
+
+_THUMBNAIL_SEMAPHORE = asyncio.Semaphore(THUMBNAIL_CONCURRENCY)
 
 
 class ThumbnailError(Exception):
@@ -34,6 +38,26 @@ def _has_content(path: Path) -> bool:
         return False
 
 
+async def _stop_process(process: asyncio.subprocess.Process) -> None:
+    try:
+        process.kill()
+    except ProcessLookupError:
+        pass
+    await process.wait()
+
+
+async def _communicate(process: asyncio.subprocess.Process) -> bytes:
+    try:
+        _, stderr = await asyncio.wait_for(
+            process.communicate(),
+            timeout=THUMBNAIL_TIMEOUT_SECONDS,
+        )
+    except TimeoutError as exc:
+        await _stop_process(process)
+        raise ThumbnailError("Thumbnail generation timed out") from exc
+    return stderr
+
+
 async def _write_generic_audio_thumbnail(
     ffmpeg_executable: str,
     output_path: Path,
@@ -42,31 +66,32 @@ async def _write_generic_audio_thumbnail(
 ) -> None:
     """Render a neutral placeholder image for audio without embedded artwork."""
     source = f"color=c=0x2E3440:s={max_dimension}x{max_dimension}"
-    try:
-        process = await asyncio.create_subprocess_exec(
-            ffmpeg_executable,
-            "-nostdin",
-            "-y",
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            source,
-            "-frames:v",
-            "1",
-            "-q:v",
-            "2",
-            str(output_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-    except FileNotFoundError as exc:
-        raise ThumbnailFfmpegUnavailableError(
-            "ffmpeg executable was not found"
-        ) from exc
+    async with _THUMBNAIL_SEMAPHORE:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                ffmpeg_executable,
+                "-nostdin",
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                source,
+                "-frames:v",
+                "1",
+                "-q:v",
+                "2",
+                str(output_path),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except FileNotFoundError as exc:
+            raise ThumbnailFfmpegUnavailableError(
+                "ffmpeg executable was not found"
+            ) from exc
 
-    _, stderr = await process.communicate()
+        stderr = await _communicate(process)
     if process.returncode != 0:
         stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
         logger.error(
@@ -111,7 +136,10 @@ async def get_or_create_thumbnail(
     )
     kind_token = "audio" if audio else "frame"
     cache_digest = hashlib.sha256(
-        f"{media_id}\0{source_stat.st_size}\0{source_stat.st_mtime_ns}\0{kind_token}".encode()
+        (
+            f"{media_id}\0{source_stat.st_size}\0{source_stat.st_mtime_ns}\0"
+            f"{kind_token}\0{max_dimension}"
+        ).encode()
     ).hexdigest()
     cached_path = cache_root / cache_digest[:2] / f"{cache_digest[2:]}.jpg"
 
@@ -167,19 +195,20 @@ async def get_or_create_thumbnail(
                 str(temporary_path),
             ]
         )
-        try:
-            process = await asyncio.create_subprocess_exec(
-                ffmpeg_executable,
-                *arguments,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        except FileNotFoundError as exc:
-            raise ThumbnailFfmpegUnavailableError(
-                "ffmpeg executable was not found"
-            ) from exc
+        async with _THUMBNAIL_SEMAPHORE:
+            try:
+                process = await asyncio.create_subprocess_exec(
+                    ffmpeg_executable,
+                    *arguments,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+            except FileNotFoundError as exc:
+                raise ThumbnailFfmpegUnavailableError(
+                    "ffmpeg executable was not found"
+                ) from exc
 
-        _, stderr = await process.communicate()
+            stderr = await _communicate(process)
         artwork_missing = process.returncode != 0 or not _has_content(temporary_path)
         if audio and artwork_missing:
             logger.info(

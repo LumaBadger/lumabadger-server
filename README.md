@@ -56,12 +56,12 @@ The server is implemented in **Python 3 (AsyncIO) + FastAPI + Uvicorn**, interac
 ### Core Components
 1. **FastAPI Application:** Serves REST endpoints, OpenAPI documentation, and asynchronous byte-range video streaming.
 2. **Virtual File Browser:** Traverses configured source directories on demand, validating and sandboxing paths against path-traversal attacks (`..`).
-3. **Media Inspector (`ffprobe`):** Probes duration, container, video/audio codecs, display dimensions, orientation/rotation tags, and subtitle tracks. Results are cached by file size + modification time.
+3. **Media Inspector (`ffprobe`):** Probes duration, container, video/audio codecs, display dimensions, orientation/rotation tags, and subtitle tracks. Successful results are cached in a bounded in-memory LRU keyed by file size + modification time; probe concurrency and runtime are capped.
 4. **Transcoding Pipeline (`ffmpeg`):**
    - Direct Play: Serves native MP4/M4V/MOV video and M4A/MP3/WAV/ADTS AAC/CAF/AIFF audio directly via HTTP Byte-Range requests.
    - Remuxing: Repackages compatible video/audio streams into an MPEG-TS / fragmented MP4 container.
    - Transcoding: Converts incompatible streams to H.264 (`h264_videotoolbox`, falling back to `libx264`) + AAC stereo in an HLS (`.m3u8` + `.ts`) pipeline. Legacy containers such as AVI (DivX/Xvid MPEG-4 Part 2), WMV (WMV3), and FLV (FLV1/Sorenson Spark) always take this path, and the video filter crops to even dimensions so odd-sized sources still encode.
-5. **Thumbnail Generator:** Grabs a keyframe frame (~10% into the media) asynchronously, scales it (max 480px), and persists it into the filesystem cache. When the client has not already supplied a duration, the route asks `ffprobe` first, because seeking into legacy files without a duration can land on the black lead-in.
+5. **Thumbnail Generator:** Grabs a keyframe frame (~10% into the media) asynchronously, scales it (max 480px), and persists it into the filesystem cache. Extraction concurrency and runtime are capped. When the client has not already supplied a duration, the route asks `ffprobe` first, because seeking into legacy files without a duration can land on the black lead-in.
 6. **Subtitle Processor:** Extracts embedded SRT/SSA/ASS tracks or locates external sidecar files, converting text tracks into WebVTT for native iOS rendering.
 7. **Discovery Service:** Broadcasts local service advertisements via Bonjour (`_openvideo._tcp.local`) using `zeroconf`.
 

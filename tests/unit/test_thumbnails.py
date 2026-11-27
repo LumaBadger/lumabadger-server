@@ -1,10 +1,12 @@
 """Tests for thumbnail extraction and caching."""
 
+import asyncio
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from openvideo_server.media import thumbnails
 from openvideo_server.media.thumbnails import (
     ThumbnailError,
     get_or_create_thumbnail,
@@ -181,6 +183,77 @@ async def test_thumbnail_cache_invalidates_when_media_changes(tmp_path: Path) ->
     assert first_path != second_path
     assert first_path.is_file()
     assert second_path.is_file()
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_cache_key_includes_max_dimension(tmp_path: Path) -> None:
+    media_path = tmp_path / "clip.mp4"
+    media_path.write_bytes(b"media")
+    cache_directory = tmp_path / "cache"
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        Path(args[-1]).write_bytes(b"jpeg-data")
+        return _FakeProcess()
+
+    create_process = AsyncMock(side_effect=fake_create_process)
+    with patch("asyncio.create_subprocess_exec", create_process):
+        large = await get_or_create_thumbnail(
+            "opaque-media-id",
+            media_path,
+            cache_directory=cache_directory,
+            max_dimension=480,
+        )
+        small = await get_or_create_thumbnail(
+            "opaque-media-id",
+            media_path,
+            cache_directory=cache_directory,
+            max_dimension=240,
+        )
+
+    assert large != small
+    assert create_process.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_times_out_and_stops_ffmpeg(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    media_path = tmp_path / "clip.mp4"
+    media_path.write_bytes(b"media")
+
+    class _HangingProcess:
+        returncode = None
+
+        def __init__(self) -> None:
+            self.killed = False
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            await asyncio.sleep(60)
+            return b"", b""
+
+        def kill(self) -> None:
+            self.killed = True
+
+        async def wait(self) -> int:
+            return 0
+
+    process = _HangingProcess()
+    monkeypatch.setattr(thumbnails, "THUMBNAIL_TIMEOUT_SECONDS", 0.01)
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(return_value=process),
+    ):
+        with pytest.raises(ThumbnailError, match="timed out"):
+            await get_or_create_thumbnail(
+                "opaque-media-id",
+                media_path,
+                cache_directory=tmp_path / "cache",
+            )
+
+    assert process.killed
+    assert list((tmp_path / "cache").rglob(".openvideo-*")) == []
 
 
 @pytest.mark.asyncio
