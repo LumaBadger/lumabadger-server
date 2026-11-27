@@ -20,21 +20,23 @@ def _archive(name: str, content: bytes) -> bytes:
 def test_current_architecture_maps_machine_names() -> None:
     assert binaries.current_architecture("arm64") == "arm64"
     assert binaries.current_architecture("aarch64") == "arm64"
-    assert binaries.current_architecture("x86_64") == "amd64"
-    assert binaries.current_architecture("amd64") == "amd64"
+
+    for machine in ("x86_64", "amd64"):
+        with pytest.raises(binaries.BinaryError, match="Apple Silicon"):
+            binaries.current_architecture(machine)
 
     with pytest.raises(binaries.BinaryError):
         binaries.current_architecture("ppc")
 
 
-def test_manifest_covers_macos_architectures() -> None:
-    for architecture in ("arm64", "amd64"):
-        downloads = binaries.downloads_for(architecture)
-        assert set(downloads) == {"ffmpeg", "ffprobe"}
-        for download in downloads.values():
-            assert download.url.endswith(".zip")
-            assert len(download.sha256) == 64
-            int(download.sha256, 16)
+def test_manifest_covers_supported_architecture() -> None:
+    assert set(binaries.FFMPEG_RELEASE.downloads) == {"arm64"}
+    downloads = binaries.downloads_for("arm64")
+    assert set(downloads) == {"ffmpeg", "ffprobe"}
+    for download in downloads.values():
+        assert download.url.endswith(".zip")
+        assert len(download.sha256) == 64
+        int(download.sha256, 16)
 
 
 def test_install_verifies_checksum_and_writes_executable(tmp_path: Path) -> None:

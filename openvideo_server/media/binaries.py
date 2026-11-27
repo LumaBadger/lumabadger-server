@@ -92,33 +92,19 @@ FFMPEG_RELEASE = BinaryRelease(
                 sha256="6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd",
             ),
         },
-        "amd64": {
-            FFMPEG_BINARY: BinaryDownload(
-                url=(
-                    "https://ffmpeg.martin-riedl.de/download/macos/amd64/"
-                    "1795212433_9.1/ffmpeg.zip"
-                ),
-                sha256="35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e",
-            ),
-            FFPROBE_BINARY: BinaryDownload(
-                url=(
-                    "https://ffmpeg.martin-riedl.de/download/macos/amd64/"
-                    "1795212433_9.1/ffprobe.zip"
-                ),
-                sha256="41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad",
-            ),
-        },
     },
 )
 
 
 def current_architecture(machine: str | None = None) -> str:
-    """Map a platform machine name onto a pinned build architecture."""
+    """Map a platform machine name onto a supported build architecture."""
     normalized = (machine or platform.machine()).casefold()
     if normalized in {"arm64", "aarch64"}:
         return "arm64"
     if normalized in {"x86_64", "amd64"}:
-        return "amd64"
+        raise BinaryError(
+            "Intel Macs are not supported; OpenVideo Server requires Apple Silicon."
+        )
     raise BinaryError(f"Unsupported macOS architecture: {normalized}")
 
 

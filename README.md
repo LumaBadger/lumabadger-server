@@ -141,10 +141,9 @@ Binary resolution order is the `binaries.*` override, then the managed copies in
 
 ### Install on macOS
 
-OpenVideo Server supports macOS only. Both Apple Silicon (`arm64`) and Intel
-(`x86_64`) Macs are supported, with Apple Silicon as the primary target. The
-managed FFmpeg builds are pinned per architecture; Linux and Windows are not
-supported.
+OpenVideo Server supports macOS on Apple Silicon (`arm64`) only. The managed
+FFmpeg builds are pinned for that architecture. Intel Macs, Linux, and Windows
+are not supported.
 
 OpenVideo is distributed as a `uv` tool rather than a bundled `.app`. `uv` pins
 the interpreter, installs the dependencies into an isolated tool environment,
@@ -564,4 +563,6 @@ copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
 
 OpenVideo Server is licensed under the Apache License, Version 2.0. The full
 terms are in [LICENSE](LICENSE), and copyright and attribution information is in
-[NOTICE](NOTICE).
+[NOTICE](NOTICE). Modified versions must be marked as modified. FFmpeg is not
+distributed with this project; setup downloads a separate build that remains
+under its own license.

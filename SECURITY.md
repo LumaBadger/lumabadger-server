@@ -11,6 +11,12 @@ unsupported.
 | 0.2.x   | Yes       |
 | < 0.2   | No        |
 
+## Deployment assumptions
+
+OpenVideo Server is meant for a trusted local network. It does not terminate
+TLS; put a TLS reverse proxy or private VPN overlay in front for remote access,
+and do not expose the API directly to the internet.
+
 ## Reporting a Vulnerability
 
 Do not open a public issue for a suspected vulnerability. Use the repository's
