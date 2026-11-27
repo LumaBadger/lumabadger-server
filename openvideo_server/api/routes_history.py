@@ -1,5 +1,6 @@
 """HTTP routes for playback progress."""
 
+import asyncio
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -79,7 +80,7 @@ def create_history_router(
         device: Annotated[AuthContext | None, Depends(auth_dependency)],
     ) -> PlaybackProgressResponse:
         try:
-            browser.get_media_path(media_id)
+            await asyncio.to_thread(browser.get_media_path, media_id)
         except PathOutsideSourceError as exc:
             raise HTTPException(
                 status_code=403,
@@ -121,7 +122,10 @@ def create_history_router(
         items: list[HistoryItem] = []
         for row in rows:
             try:
-                name, kind = browser.get_media_name_and_kind(row.media_id)
+                name, kind = await asyncio.to_thread(
+                    browser.get_media_name_and_kind,
+                    row.media_id,
+                )
             except BrowserError:
                 continue
             items.append(

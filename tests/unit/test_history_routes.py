@@ -1,5 +1,6 @@
 """Tests for playback progress persistence."""
 
+import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from fastapi import FastAPI
 from support import TEST_DEVICE_ID, authed_client_for, ensure_test_device
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
+from openvideo_server.core.browser import EntryKind
 from openvideo_server.main import create_app
 from openvideo_server.storage.db import connect_database, initialize_database
 from openvideo_server.storage.repository import upsert_playback_progress
@@ -127,6 +129,7 @@ async def test_progress_update_obeys_pairing_gate(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_history_listing_returns_known_media_newest_first(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()
@@ -146,6 +149,18 @@ async def test_history_listing_returns_known_media_newest_first(
     }
     clip_id = entries["clip.mp4"]
     song_id = entries["song.mp3"]
+    lookup_threads: list[int] = []
+    original_lookup = app.state.browser.get_media_name_and_kind
+
+    def record_lookup(media_id: str) -> tuple[str, EntryKind]:
+        lookup_threads.append(threading.get_ident())
+        return original_lookup(media_id)
+
+    monkeypatch.setattr(
+        app.state.browser,
+        "get_media_name_and_kind",
+        record_lookup,
+    )
 
     await initialize_database(database_path)
     await ensure_test_device(database_path)
@@ -193,6 +208,8 @@ async def test_history_listing_returns_known_media_newest_first(
     )
     assert items[1]["name"] == "clip.mp4"
     assert items[1]["kind"] == "video"
+    assert lookup_threads
+    assert threading.get_ident() not in lookup_threads
 
 
 @pytest.mark.asyncio
