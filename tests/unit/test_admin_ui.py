@@ -1,4 +1,4 @@
-"""Tests for the optional admin window and menu-bar helpers."""
+"""Tests for the optional admin window."""
 
 import re
 
@@ -9,7 +9,6 @@ from openvideo_server.admin import ui
 from openvideo_server.admin.bridge import AdminBridge
 from openvideo_server.admin.ui import ADMIN_HTML
 from openvideo_server.config import AppConfig
-from openvideo_server.macos import menubar
 
 
 def test_every_html_call_exists_on_the_bridge() -> None:
@@ -47,18 +46,6 @@ def test_admin_ui_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(ui.AdminUiUnavailable) as excinfo:
         ui.run_admin_ui()
-
-    assert '--from ".[ui]" openvideo-server' in str(excinfo.value)
-
-
-def test_menu_bar_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing(_name: str) -> object:
-        raise ImportError("rumps")
-
-    monkeypatch.setattr(menubar.importlib, "import_module", missing)
-
-    with pytest.raises(menubar.MenuBarUnavailable) as excinfo:
-        menubar.run_menu_bar()
 
     assert '--from ".[ui]" openvideo-server' in str(excinfo.value)
 

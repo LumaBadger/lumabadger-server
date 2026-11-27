@@ -12,10 +12,10 @@ This repository houses the server component of **OpenVideo**, an open-source, li
 4. **Sandboxed Filesystem Security:** Clients must NEVER be allowed to traverse arbitrary Mac paths. All filesystem operations MUST enforce strict containment within the designated `path` of a configured source. Validate that `os.path.realpath(target)` begins with `os.path.realpath(source_root)`. Reject any path containing `..` or leading outside the source root.
 5. **Opaque Identifiers:** The REST API must never expose raw Mac filesystem paths. Use stable, deterministic opaque hashes (e.g., URL-safe base64 or SHA-256 hex of `source_id:relative_path`) for IDs.
 6. **Client Responsibility Boundary:** If an issue is explicitly a client concern (for example AVPlayer configuration, UI behavior, request construction, or client capability declarations), do not change server behavior to compensate. Report the issue and state the specific change required in the client instead.
-7. **Single Owner of State:** Only the server process writes `config.yaml`, the SQLite database, and the caches. Administrative surfaces (the native window, the menu-bar helper) are presentation clients that call the server; they must never open the database or write configuration themselves.
+7. **Single Owner of State:** Only the server process writes `config.yaml`, the SQLite database, and the caches. The native admin window is a presentation client that calls the server; it must never open the database or write configuration itself.
 8. **Private Admin Transport:** Administration is exposed on a Unix domain socket under Application Support with `0600` permissions. Never add an admin HTTP listener on TCP, never serve admin HTML from the public API, and never weaken the socket permissions to make access easier.
 9. **Runtime Paths Live in `runtime.py`:** Resolve Application Support paths, the admin socket, and the LaunchAgent plist through `openvideo_server.runtime` (honoring `OPENVIDEO_HOME`). Do not hardcode `~/Library/...` paths in new modules.
-10. **Optional GUI Dependencies Stay Optional:** `pywebview` and `rumps` live in the `ui` extra. Import them lazily with `importlib.import_module` inside entry points so the base install, `ruff`, `ty`, and `pytest` work without them.
+10. **Optional GUI Dependencies Stay Optional:** `pywebview` lives in the `ui` extra. Import it lazily with `importlib.import_module` inside entry points so the base install, `ruff`, `ty`, and `pytest` work without it.
 
 ---
 
@@ -63,7 +63,6 @@ uv run openvideo-server setup
 uv run openvideo-server ffmpeg status
 uv run openvideo-server install-agent
 uv run openvideo-server admin
-uv run openvideo-server menubar
 uv run openvideo-server restart
 uv run openvideo-server status
 ```
@@ -80,7 +79,7 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: server, status, setup, ffmpeg, install-agent, admin, menubar
+│   ├── cli.py                   # click commands: server, status, setup, ffmpeg, install-agent, admin
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)
@@ -89,8 +88,7 @@ openvideo-server/
 │   │   ├── bridge.py            # JavaScript bridge used by the native window
 │   │   └── ui.py                # Optional pywebview window and embedded HTML
 │   ├── macos/                   # macOS integration
-│   │   ├── launch_agent.py      # LaunchAgent plist generation and launchctl calls
-│   │   └── menubar.py           # Optional rumps status item
+│   │   └── launch_agent.py      # LaunchAgent plist generation and launchctl calls
 │   ├── api/                     # REST API routers (FastAPI endpoints)
 │   │   ├── __init__.py
 │   │   ├── capabilities.py      # Shared client codec/container capability model
@@ -230,7 +228,7 @@ async with db.execute(
 4. Administration and UI Tests:
   - Use `fastapi.testclient.TestClient` against `create_admin_app` for admin routes; assert on-disk YAML, the `.bak` copy, and `restart_required`.
   - Exercise `AdminClient` with an injected `connection_factory` instead of a real socket; restricted sandboxes may deny `AF_UNIX` bind.
-  - Do not require `pywebview` or `rumps` in tests; monkeypatch `importlib.import_module` to assert the friendly missing-dependency errors.
+  - Do not require `pywebview` in tests; monkeypatch `importlib.import_module` to assert the friendly missing-dependency error.
 
 5. CLI Tests:
    - Drive commands with `click.testing.CliRunner` and pass `--config` explicitly.

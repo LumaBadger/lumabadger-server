@@ -364,16 +364,5 @@ def admin() -> None:
         raise click.ClickException(str(exc)) from exc
 
 
-@main.command()
-def menubar() -> None:
-    """Run the optional menu-bar status helper."""
-    from openvideo_server.macos.menubar import MenuBarUnavailable, run_menu_bar
-
-    try:
-        run_menu_bar()
-    except MenuBarUnavailable as exc:
-        raise click.ClickException(str(exc)) from exc
-
-
 if __name__ == "__main__":
     main()

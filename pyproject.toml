@@ -24,7 +24,6 @@ openvideo-server = "openvideo_server.cli:main"
 [project.optional-dependencies]
 ui = [
     "pywebview>=5.0",
-    "rumps>=0.4",
 ]
 
 [dependency-groups]

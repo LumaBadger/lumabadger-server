@@ -263,12 +263,8 @@ Reinstalling later drops the window dependencies unless the extra is repeated:
 uv tool install --reinstall --from "/path/to/openvideo-server[ui]" openvideo-server
 ```
 
-Without the extra, `admin` and `menubar` explain how to install it. The window
-needs a logged-in macOS GUI session; use the HTTP API for headless setups.
-
-`openvideo-server menubar` runs an optional status item showing whether the
-server answers, with **Open Admin…** (spawns the window as a separate process)
-and **Restart Server**.
+Without the extra, `admin` explains how to install it. The window needs a
+logged-in macOS GUI session; use the HTTP API for headless setups.
 
 ### Remote access and TLS
 

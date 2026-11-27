@@ -38,7 +38,7 @@ Already in the tree, nothing to build:
   public `GET /api/v1/server/info` serving as the pre-auth identity probe
   (`openvideo_server/api/routes_server.py`).
 - CLI: `server` (hidden `serve` alias), `setup`, `ffmpeg status|install|update`,
-  `install-agent`, `uninstall-agent`, `restart`, `admin`, `menubar`.
+  `install-agent`, `uninstall-agent`, `restart`, `admin`.
 
 Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 `--version`, `config_version`, upgrade path, install docs for the PyPI flow.
