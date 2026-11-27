@@ -15,6 +15,7 @@ from openvideo_server.config import SourceConfig
 VIDEO_EXTENSIONS = frozenset(
     {
         ".avi",
+        ".flv",
         ".m4v",
         ".mkv",
         ".mov",

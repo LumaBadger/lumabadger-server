@@ -424,6 +424,64 @@ async def test_playback_session_falls_back_to_hls_for_unsupported_codec(
 
 
 @pytest.mark.asyncio
+async def test_flv1_uses_hls_even_when_client_claims_flv_support(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.flv").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    probe_output = json.dumps(
+        {
+            "format": {"format_name": "flv", "duration": "10.0"},
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": "flv1"},
+                {"index": 1, "codec_type": "audio", "codec_name": "mp3"},
+            ],
+        }
+    ).encode()
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        if Path(args[0]).name == "ffprobe":
+            return _FakeProcess(stdout=probe_output)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            response = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "client_capabilities": {
+                        "video_codecs": ["flv1"],
+                        "audio_codecs": ["mp3"],
+                        "containers": ["flv"],
+                    },
+                },
+            )
+
+    assert response.status_code == 201
+    assert response.json()["mode"] == "hls"
+    assert response.json()["playlist_url"].endswith("/master.m3u8")
+
+
+@pytest.mark.asyncio
 async def test_audio_only_media_uses_audio_hls(tmp_path: Path) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()

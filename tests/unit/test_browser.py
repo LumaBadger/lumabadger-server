@@ -130,5 +130,15 @@ def test_native_audio_formats_are_classified_as_audio(
     assert listing.entries[0].kind == EntryKind.AUDIO
 
 
+def test_flv_files_are_classified_as_video(tmp_path: Path) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    (source_root / "clip.flv").write_bytes(b"video")
+
+    listing = Browser([_source(source_root)]).browse_source("films")
+
+    assert listing.entries[0].kind == EntryKind.VIDEO
+
+
 def _source(path: Path) -> SourceConfig:
     return SourceConfig(id="films", name="Films", path=path)

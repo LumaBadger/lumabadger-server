@@ -55,9 +55,9 @@ _AVPLAYER_FORMAT_CONTAINERS: dict[str, frozenset[str]] = {
 }
 
 _AVPLAYER_UNSUPPORTED_FORMAT_NAMES = frozenset(
-    {"matroska", "webm", "avi", "asf", "wmv"}
+    {"matroska", "webm", "avi", "asf", "wmv", "flv"}
 )
-_AVPLAYER_UNSUPPORTED_EXTENSIONS = frozenset({".mkv", ".webm", ".avi", ".wmv"})
+_AVPLAYER_UNSUPPORTED_EXTENSIONS = frozenset({".mkv", ".webm", ".avi", ".wmv", ".flv"})
 
 
 class PlaybackSessionRequest(BaseModel):

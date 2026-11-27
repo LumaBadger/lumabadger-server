@@ -44,6 +44,15 @@ def test_hevc_without_capabilities_transcodes_to_h264() -> None:
     assert profile.video_bitrate == "5M"
 
 
+def test_flv1_video_transcodes_to_h264() -> None:
+    profile = resolve_download_profile(_probe(("video", "flv1"), ("audio", "mp3")))
+
+    assert profile.container == "mp4"
+    assert not profile.copy_video
+    assert profile.video_codec == "h264"
+    assert profile.copy_audio
+
+
 def test_hevc_client_keeps_hevc_stream() -> None:
     profile = resolve_download_profile(
         _probe(("video", "hevc"), ("audio", "aac")),
