@@ -56,6 +56,14 @@ async def test_download_route_lifecycle(
     monkeypatch.setattr(
         "openvideo_server.api.routes_downloads.probe_media", _fake_probe
     )
+    monkeypatch.setattr(
+        "openvideo_server.core.download_manager._executable_available",
+        lambda _: True,
+    )
+    monkeypatch.setattr(
+        "openvideo_server.core.download_manager.disk_space_available",
+        lambda *_: True,
+    )
     app.state.download_manager._runner = _fake_runner
     media_id = app.state.browser.browse_source("films").entries[0].id
     payload = {

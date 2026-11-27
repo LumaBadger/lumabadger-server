@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -177,12 +178,11 @@ async def test_idle_cleanup_survives_unexpected_cleanup_errors(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    manager = HlsSessionManager(
-        PlaybackConfig(hardware_acceleration=False),
-        tmp_path / "transcode",
-    )
+    config = PlaybackConfig(hardware_acceleration=False)
+    manager = HlsSessionManager(config, tmp_path / "transcode")
+    expired_at = time.monotonic() - config.session_idle_timeout_seconds - 1
     manager._sessions = {
-        session_id: cast(HlsSession, SimpleNamespace(last_accessed=0.0))
+        session_id: cast(HlsSession, SimpleNamespace(last_accessed=expired_at))
         for session_id in ("first", "second")
     }
     closed: list[str] = []
