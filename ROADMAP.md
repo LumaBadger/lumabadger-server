@@ -207,7 +207,7 @@ development builds sort above the released version and upgrade cleanly.
       - **types** — `uv run ty check`
       - **test** — `uv run pytest tests/unit -q` on `ubuntu-latest` for every
         actively supported CPython: 3.12, 3.13, 3.14, and 3.15
-      - **macos** — the same unit suite on `macos-14` (arm64) with the floor and
+      - **macos** — the same unit suite on `macos-15` (arm64) with the floor and
         the newest Python, because runtime paths, plist generation, and binary
         resolution are macOS-shaped. Apple Silicon only: no Intel runner.
 - [x] Do **not** install the `ui` extra on Linux: pywebview pulls GTK/Qt and
@@ -215,7 +215,7 @@ development builds sort above the released version and upgrade cleanly.
       README.
 - [x] Keep integration tests out of PR CI (they need real ffmpeg). Add a manual
       `workflow_dispatch` job that runs `pytest tests/integration` on
-      `macos-14` for pre-release checks.
+      `macos-15` for pre-release checks.
 - [x] Set `permissions: contents: read` at workflow level and add
       `concurrency` with `cancel-in-progress: true`.
 - [x] Lint the workflows themselves (`actionlint`, optionally `zizmor`).
@@ -242,7 +242,7 @@ Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
 - [ ] Re-run the full M1 gate (ruff, ty, unit tests) on the tag commit. Never
       promote an artifact that a PR built.
 - [ ] `uv build`, then `SHA256SUMS` for both artifacts.
-- [ ] **Smoke job** on `macos-14`, installing the freshly built wheel into a
+- [ ] **Smoke job** on `macos-15`, installing the freshly built wheel into a
       throwaway tool dir with `UV_TOOL_DIR`:
       `--version`, `setup --config $RUNNER_TEMP/config.yaml`,
       `ffmpeg status`, start `server` on a loopback port, curl

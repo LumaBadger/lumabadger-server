@@ -247,7 +247,7 @@ LaunchAgents installed earlier keep working. Run `uv lock` after changing
 dependencies.
 
 CI checks the lockfile, Ruff format and lint, `ty`, and unit tests. Linux runs
-Python 3.12 through 3.15; `macos-14` runs the floor and newest Python. CI never
+Python 3.12 through 3.15; `macos-15` runs the floor and newest Python. CI never
 installs the `ui` extra, because pywebview needs macOS GUI libraries. The wheel
 packaging test is opt-in with `OPENVIDEO_PACKAGING_TEST=1`, and the integration
 suite runs only through its manual `workflow_dispatch` workflow.
