@@ -90,6 +90,47 @@ def test_server_command_is_named_server_with_a_hidden_alias() -> None:
     assert commands["serve"].hidden is True
 
 
+def test_agent_group_exposes_launch_agent_commands() -> None:
+    commands = cli.main.commands
+
+    assert "agent" in commands
+    agent = commands["agent"]
+    assert isinstance(agent, click.Group)
+    assert set(agent.commands) == {"install", "restart", "uninstall"}
+    assert commands["install-agent"].hidden is True
+    assert commands["uninstall-agent"].hidden is True
+    assert commands["restart"].hidden is True
+
+
+def test_install_agent_alias_still_installs_the_launch_agent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("server:\n  port: 8123\n", encoding="utf-8")
+    plist_path = tmp_path / "com.openvideo.server.plist"
+    calls: list[tuple[Path, Path | None]] = []
+
+    def fake_install(
+        *,
+        config_path: Path,
+        executable: Path | None,
+    ) -> Path:
+        calls.append((config_path, executable))
+        return plist_path
+
+    monkeypatch.setattr(cli, "install_launch_agent", fake_install)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "install-agent"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert calls == [(config_file, None)]
+    assert f"Installed LaunchAgent at {plist_path}" in result.output
+
+
 def test_probe_url_rewrites_wildcard_binds() -> None:
     assert cli._probe_url("0.0.0.0", 8080) == (
         "http://127.0.0.1:8080/api/v1/server/info"

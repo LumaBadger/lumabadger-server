@@ -61,9 +61,9 @@ uv run openvideo-server --config config.yaml
 # Exercise the installed runtime
 uv run openvideo-server setup
 uv run openvideo-server ffmpeg status
-uv run openvideo-server install-agent
+uv run openvideo-server agent install
 uv run openvideo-server admin
-uv run openvideo-server restart
+uv run openvideo-server agent restart
 uv run openvideo-server status
 uv run openvideo-server pair
 ```
@@ -80,7 +80,7 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: server, status, setup, ffmpeg, install-agent, admin
+│   ├── cli.py                   # click commands: server, pair, status, setup, ffmpeg, agent, admin
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)

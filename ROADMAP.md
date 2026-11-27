@@ -37,8 +37,8 @@ Already in the tree, nothing to build:
   `GET /api/v1/server/endpoints` for external/Bonjour/LAN base URLs, with the
   public `GET /api/v1/server/info` serving as the pre-auth identity probe
   (`openvideo_server/api/routes_server.py`).
-- CLI: `server` (hidden `serve` alias), `setup`, `ffmpeg status|install|update`,
-  `install-agent`, `uninstall-agent`, `restart`, `admin`.
+- CLI: `server` (hidden `serve` alias), `pair`, `setup`,
+  `ffmpeg status|install|update`, `agent install|uninstall|restart`, `admin`.
 
 Missing, in dependency order: LICENSE, dynamic version, CI, release pipeline,
 `--version`, `config_version`, upgrade path, install docs for the PyPI flow.
@@ -280,13 +280,13 @@ Trigger: `push` of a tag matching `v*.*.*`. One workflow, ordered guards:
       ```bash
       uv tool install "openvideo-server[ui]"
       openvideo-server setup
-      openvideo-server install-agent
+      openvideo-server agent install
       ```
       with the git+tag form as the alternative for unreleased builds.
 - [ ] Document the three upgrade mechanics, because they differ:
       - `uv tool upgrade openvideo-server` replaces the shim,
       - the running LaunchAgent keeps the old process,
-      - `openvideo-server restart` (or `launchctl kickstart -k`) picks up the new
+      - `openvideo-server agent restart` (or `launchctl kickstart -k`) picks up the new
         one.
 - [ ] Add `openvideo-server upgrade` that does `uv tool upgrade`, re-runs
       `ffmpeg update` when the pinned version changed, and restarts the agent —
@@ -360,7 +360,7 @@ Run through this for every tag:
 - [ ] Watch the release workflow: guards, gate, smoke, Release, PyPI,
       post-publish install.
 - [ ] Install from PyPI on a clean Mac (or fresh `UV_TOOL_DIR`), run `setup`,
-      `install-agent`, open the admin window, pair a device, stream one file.
+      `agent install`, open the admin window, pair a device, stream one file.
 - [ ] Announce only after the post-publish job is green.
 
 ---

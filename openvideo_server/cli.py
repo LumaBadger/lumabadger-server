@@ -395,7 +395,12 @@ def _write_default_config(config_path: Path) -> None:
         yaml.safe_dump(data, config_file, sort_keys=False)
 
 
-@main.command("install-agent")
+@main.group()
+def agent() -> None:
+    """Manage the macOS LaunchAgent."""
+
+
+@agent.command("install")
 @click.option(
     "--executable",
     "executable",
@@ -404,7 +409,7 @@ def _write_default_config(config_path: Path) -> None:
     help="Path to the openvideo-server executable launchd should run",
 )
 @click.pass_context
-def install_agent(ctx: click.Context, executable: Path | None) -> None:
+def agent_install(ctx: click.Context, executable: Path | None) -> None:
     """Install a LaunchAgent that starts the server at login."""
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     try:
@@ -417,8 +422,8 @@ def install_agent(ctx: click.Context, executable: Path | None) -> None:
     click.echo(f"Installed LaunchAgent at {plist_path}")
 
 
-@main.command("uninstall-agent")
-def uninstall_agent() -> None:
+@agent.command("uninstall")
+def agent_uninstall() -> None:
     """Stop and remove the LaunchAgent."""
     try:
         plist_path = uninstall_launch_agent()
@@ -427,14 +432,42 @@ def uninstall_agent() -> None:
     click.echo(f"Removed LaunchAgent at {plist_path}")
 
 
-@main.command()
-def restart() -> None:
+@agent.command("restart")
+def agent_restart() -> None:
     """Restart the running LaunchAgent."""
     try:
         restart_launch_agent()
     except LaunchAgentError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo("Restarted the OpenVideo LaunchAgent")
+
+
+@main.command("install-agent", hidden=True)
+@click.option(
+    "--executable",
+    "executable",
+    type=click.Path(path_type=Path, dir_okay=False),
+    default=None,
+    help="Path to the openvideo-server executable launchd should run",
+)
+@click.pass_context
+def install_agent(ctx: click.Context, executable: Path | None) -> None:
+    """Deprecated alias for 'agent install'."""
+    ctx.invoke(agent_install, executable=executable)
+
+
+@main.command("uninstall-agent", hidden=True)
+@click.pass_context
+def uninstall_agent(ctx: click.Context) -> None:
+    """Deprecated alias for 'agent uninstall'."""
+    ctx.invoke(agent_uninstall)
+
+
+@main.command(hidden=True)
+@click.pass_context
+def restart(ctx: click.Context) -> None:
+    """Deprecated alias for 'agent restart'."""
+    ctx.invoke(agent_restart)
 
 
 @main.command()

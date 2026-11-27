@@ -147,16 +147,18 @@ notarization step is required.
 ```bash
 uv tool install --from /path/to/openvideo-server openvideo-server
 openvideo-server setup
-openvideo-server install-agent
+openvideo-server agent install
 ```
 
 `setup` creates the Application Support directories, downloads the pinned
 `ffmpeg` and `ffprobe` builds for the current architecture into
 `~/Library/Application Support/OpenVideo/bin/` (verified against recorded
-SHA-256 digests), and writes a default `config.yaml`. `install-agent` registers
+SHA-256 digests), and writes a default `config.yaml`. `agent install` registers
 `com.openvideo.server` as a LaunchAgent, so the server starts at login and is
 restarted if it exits. Launchd does not inherit a login shell `PATH`, so the
-plist invokes the absolute shim path and passes `--config` explicitly.
+plist invokes the absolute shim path and passes `--config` explicitly. The
+former top-level `install-agent`, `uninstall-agent`, and `restart` commands
+remain as hidden deprecated aliases.
 
 Check the server's state without opening the admin window:
 
@@ -183,10 +185,10 @@ To update the server, reinstall the tool and restart the agent:
 
 ```bash
 uv tool install --reinstall --from /path/to/openvideo-server openvideo-server
-openvideo-server restart
+openvideo-server agent restart
 ```
 
-Uninstall with `openvideo-server uninstall-agent` and
+Uninstall with `openvideo-server agent uninstall` and
 `uv tool uninstall openvideo-server`. The Application Support directory is left
 in place so configuration and history survive a reinstall.
 
@@ -453,7 +455,7 @@ relocates the Application Support root, and `--config <path>` on any command
 points at a different file.
 
 Settings are read once at startup. After editing the file by hand or saving from
-the admin window, restart the server (`openvideo-server restart` for the
+the admin window, restart the server (`openvideo-server agent restart` for the
 LaunchAgent) to apply them. The admin window writes a `.bak` copy of the previous
 file and shows a banner while the file on disk differs from the running
 configuration.
