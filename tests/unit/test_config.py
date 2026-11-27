@@ -147,3 +147,17 @@ def test_network_config_rejects_duplicate_advertised_urls() -> None:
 
 def test_network_config_defaults_to_no_advertised_urls() -> None:
     assert NetworkConfig().advertised_urls == []
+
+
+@pytest.mark.parametrize("network", ["0.0.0.0/0", "::/0"])
+def test_network_config_rejects_catch_all_trusted_proxies(network: str) -> None:
+    with pytest.raises(ValidationError, match="cannot cover all addresses"):
+        NetworkConfig(trusted_proxies=[network])
+
+
+def test_network_config_accepts_bounded_trusted_proxies() -> None:
+    config = NetworkConfig(
+        trusted_proxies=["127.0.0.1", "10.0.0.0/8", "fd00::/8"],
+    )
+
+    assert config.trusted_proxies == ["127.0.0.1", "10.0.0.0/8", "fd00::/8"]

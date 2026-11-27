@@ -84,9 +84,13 @@ class NetworkConfig(StrictModel):
             if not candidate:
                 raise ValueError("trusted proxy addresses cannot be blank")
             try:
-                ipaddress.ip_network(candidate, strict=False)
+                network = ipaddress.ip_network(candidate, strict=False)
             except ValueError as exc:
                 raise ValueError(f"invalid trusted proxy address: {candidate}") from exc
+            if network.prefixlen == 0:
+                raise ValueError(
+                    f"trusted proxy address cannot cover all addresses: {candidate}"
+                )
             normalized.append(candidate)
         return normalized
 

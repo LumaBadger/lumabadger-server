@@ -333,19 +333,21 @@ class Browser:
     ) -> str:
         identifier = _opaque_id(source_id, relative_path)
         value = (source_id, relative_path, is_directory)
-        existing = self._identifiers.get(identifier)
-        if existing is not None and existing != value:
-            raise BrowserError("Identifier collision")
-        if existing is None:
-            self._identifiers[identifier] = value
-            self._store_dirty = True
+        with self._store_lock:
+            existing = self._identifiers.get(identifier)
+            if existing is not None and existing != value:
+                raise BrowserError("Identifier collision")
+            if existing is None:
+                self._identifiers[identifier] = value
+                self._store_dirty = True
         return identifier
 
     def _identifier(self, source_id: str, relative_path: PurePosixPath) -> str:
         return _opaque_id(source_id, relative_path)
 
     def _resolve_identifier(self, identifier: str) -> tuple[str, PurePosixPath, bool]:
-        resolved = self._identifiers.get(identifier)
+        with self._store_lock:
+            resolved = self._identifiers.get(identifier)
         if resolved is None:
             raise InvalidIdentifierError("Unknown or expired identifier")
         return resolved
@@ -389,26 +391,28 @@ class Browser:
             )
 
     def _persist_identifier_store(self) -> None:
-        if self._identifier_store_path is None or not self._store_dirty:
+        if self._identifier_store_path is None:
             return
-        payload = {
-            "version": IDENTIFIER_STORE_VERSION,
-            "identifiers": {
-                identifier: {
-                    "source_id": source_id,
-                    "path": ""
-                    if relative_path == PurePosixPath()
-                    else relative_path.as_posix(),
-                    "is_directory": is_directory,
-                }
-                for identifier, (
-                    source_id,
-                    relative_path,
-                    is_directory,
-                ) in self._identifiers.items()
-            },
-        }
         with self._store_lock:
+            if not self._store_dirty:
+                return
+            payload = {
+                "version": IDENTIFIER_STORE_VERSION,
+                "identifiers": {
+                    identifier: {
+                        "source_id": source_id,
+                        "path": ""
+                        if relative_path == PurePosixPath()
+                        else relative_path.as_posix(),
+                        "is_directory": is_directory,
+                    }
+                    for identifier, (
+                        source_id,
+                        relative_path,
+                        is_directory,
+                    ) in self._identifiers.items()
+                },
+            }
             try:
                 self._identifier_store_path.parent.mkdir(parents=True, exist_ok=True)
                 temporary_path = self._identifier_store_path.with_name(

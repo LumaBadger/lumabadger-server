@@ -11,6 +11,8 @@ from dataclasses import dataclass
 DEFAULT_PIN_TTL_SECONDS = 300
 DEFAULT_MAX_FAILED_ATTEMPTS = 5
 DEFAULT_LOCKOUT_SECONDS = 300
+DEFAULT_MAX_TRACKED_SOURCES = 1_024
+_SOURCE_STATE_RETENTION_SECONDS = 3_600
 
 
 class PairingLockedOutError(Exception):
@@ -27,6 +29,15 @@ class ActivePin:
 
     pin: str
     expires_at: float
+
+
+@dataclass
+class _SourceAttempts:
+    """Failed pairing state for one requesting client address."""
+
+    failed_attempts: int = 0
+    locked_until: float = 0.0
+    last_attempt_at: float = 0.0
 
 
 class PairingManager:
@@ -51,8 +62,7 @@ class PairingManager:
         self._lockout_seconds = lockout_seconds
         self._clock = clock
         self._active_pin: ActivePin | None = None
-        self._failed_attempts = 0
-        self._locked_until = 0.0
+        self._source_attempts: dict[str, _SourceAttempts] = {}
         self._lock = asyncio.Lock()
 
     async def issue_pin(self) -> ActivePin:
@@ -69,34 +79,80 @@ class PairingManager:
         async with self._lock:
             return self._current_pin() is not None
 
-    async def verify_and_consume_pin(self, pin: str) -> bool:
+    async def verify_and_consume_pin(
+        self,
+        pin: str,
+        *,
+        source: str = "default",
+    ) -> bool:
         """Validate a PIN once, consuming it on success.
 
-        Raises PairingLockedOutError after repeated failed guesses.
+        Failed attempts are tracked per requesting source so one client cannot
+        lock out every other client. Raises PairingLockedOutError for that
+        source after repeated failed guesses.
         """
         async with self._lock:
-            self._raise_if_locked_out()
+            attempts = self._attempts_for(source)
+            self._raise_if_locked_out(attempts)
             active = self._current_pin()
             if active is None:
                 return False
             if not secrets.compare_digest(active.pin, pin):
-                self._failed_attempts += 1
-                if self._failed_attempts >= self._max_failed_attempts:
-                    self._locked_until = self._clock() + self._lockout_seconds
-                    self._failed_attempts = 0
+                attempts.last_attempt_at = self._clock()
+                attempts.failed_attempts += 1
+                if attempts.failed_attempts >= self._max_failed_attempts:
+                    attempts.locked_until = self._clock() + self._lockout_seconds
+                    attempts.failed_attempts = 0
                     raise PairingLockedOutError(self._lockout_seconds)
                 return False
             self._active_pin = None
-            self._failed_attempts = 0
+            self._source_attempts.pop(source, None)
             return True
 
-    async def lockout_remaining_seconds(self) -> int:
+    async def lockout_remaining_seconds(self, *, source: str = "default") -> int:
         """Return whole seconds until pairing attempts are allowed again."""
         async with self._lock:
-            return max(0, math.ceil(self._locked_until - self._clock()))
+            attempts = self._source_attempts.get(source)
+            if attempts is None:
+                return 0
+            return max(0, math.ceil(attempts.locked_until - self._clock()))
 
-    def _raise_if_locked_out(self) -> None:
-        remaining = self._locked_until - self._clock()
+    def _attempts_for(self, source: str) -> _SourceAttempts:
+        self._prune_source_attempts()
+        attempts = self._source_attempts.get(source)
+        if attempts is None:
+            attempts = _SourceAttempts()
+            self._source_attempts[source] = attempts
+        return attempts
+
+    def _prune_source_attempts(self) -> None:
+        now = self._clock()
+        stale = [
+            source
+            for source, attempts in self._source_attempts.items()
+            if attempts.locked_until <= now
+            and now - attempts.last_attempt_at > _SOURCE_STATE_RETENTION_SECONDS
+        ]
+        for source in stale:
+            del self._source_attempts[source]
+
+        if len(self._source_attempts) < DEFAULT_MAX_TRACKED_SOURCES:
+            return
+        unlocked = [
+            source
+            for source, attempts in self._source_attempts.items()
+            if attempts.locked_until <= now
+        ]
+        if not unlocked:
+            return
+        oldest = min(
+            unlocked,
+            key=lambda source: self._source_attempts[source].last_attempt_at,
+        )
+        del self._source_attempts[oldest]
+
+    def _raise_if_locked_out(self, attempts: _SourceAttempts) -> None:
+        remaining = attempts.locked_until - self._clock()
         if remaining > 0:
             raise PairingLockedOutError(math.ceil(remaining))
 

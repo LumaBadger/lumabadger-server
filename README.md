@@ -257,9 +257,10 @@ must be absolute.
 Source browsing, media metadata, thumbnails, streaming, HLS, subtitles, and
 playback-history routes are protected when `network.require_pairing` is enabled.
 Request a short-lived six-digit PIN from the server host itself via
-`POST /api/v1/auth/pin` (the PIN is also written to the server log), then
-exchange it once at the public `POST /api/v1/auth/pair` endpoint for a device
-bearer token. From the server host, `openvideo-server pair` requests the same
+`POST /api/v1/auth/pin`, then exchange it once at the public
+`POST /api/v1/auth/pair` endpoint for a device bearer token. Rejected guesses
+count toward a lockout for the requesting client address only, so one client
+cannot lock out the rest of the network. From the server host, `openvideo-server pair` requests the same
 PIN and prints it, so the admin window is not required. Only the token's
 SHA-256 digest is persisted. Clients send the token as
 `Authorization: Bearer <token>`; missing or invalid tokens receive
@@ -520,7 +521,7 @@ configuration.
 | `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
 | `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
 | `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Device-management routes always require a token. |
-| `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. |
+| `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
 | `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. |
 
 ### `playback`

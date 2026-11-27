@@ -3,6 +3,7 @@
 import pytest
 
 from openvideo_server.core.security import (
+    PairingLockedOutError,
     PairingManager,
     generate_client_token,
     hash_client_token,
@@ -60,6 +61,25 @@ async def test_expired_pin_cannot_be_consumed() -> None:
 
     assert await manager.has_active_pin() is False
     assert await manager.verify_and_consume_pin(active.pin) is False
+
+
+@pytest.mark.asyncio
+async def test_lockout_is_scoped_to_the_failed_source() -> None:
+    manager = PairingManager(
+        max_failed_attempts=2,
+        lockout_seconds=300,
+        clock=lambda: 1_000.0,
+    )
+    active = await manager.issue_pin()
+    wrong_pin = f"{(int(active.pin) + 1) % 1_000_000:06d}"
+
+    assert await manager.verify_and_consume_pin(wrong_pin, source="attacker") is False
+    with pytest.raises(PairingLockedOutError):
+        await manager.verify_and_consume_pin(wrong_pin, source="attacker")
+
+    assert await manager.lockout_remaining_seconds(source="attacker") == 300
+    assert await manager.lockout_remaining_seconds(source="other") == 0
+    assert await manager.verify_and_consume_pin(active.pin, source="other") is True
 
 
 @pytest.mark.asyncio

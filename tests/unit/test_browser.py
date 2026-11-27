@@ -1,6 +1,10 @@
 """Tests for sandboxed directory browsing."""
 
-from pathlib import Path
+import json
+import threading
+import time
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pytest
 
@@ -138,6 +142,66 @@ def test_flv_files_are_classified_as_video(tmp_path: Path) -> None:
     listing = Browser([_source(source_root)]).browse_source("films")
 
     assert listing.entries[0].kind == EntryKind.VIDEO
+
+
+def test_identifier_registration_waits_for_persistence_snapshot(
+    tmp_path: Path,
+) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    browser = Browser(
+        [_source(source_root)],
+        identifier_store_path=tmp_path / "identifiers.json",
+    )
+    started = threading.Event()
+    allow_snapshot = threading.Event()
+    writer_done = threading.Event()
+    errors: list[BaseException] = []
+
+    class SlowIdentifierDict(dict[str, tuple[str, PurePosixPath, bool]]):
+        def items(self) -> Any:
+            started.set()
+            assert allow_snapshot.wait(timeout=2)
+            return super().items()
+
+    browser._identifiers = SlowIdentifierDict(browser._identifiers)
+    browser._store_dirty = True
+
+    def persist() -> None:
+        try:
+            browser._persist_identifier_store()
+        except BaseException as exc:
+            errors.append(exc)
+
+    def register() -> None:
+        try:
+            browser._register_identifier(
+                "films",
+                PurePosixPath("new.mp4"),
+                is_directory=False,
+            )
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            writer_done.set()
+
+    persist_thread = threading.Thread(target=persist)
+    persist_thread.start()
+    assert started.wait(timeout=2)
+    writer_thread = threading.Thread(target=register)
+    writer_thread.start()
+    time.sleep(0.1)
+    assert writer_done.is_set() is False
+    allow_snapshot.set()
+    persist_thread.join(timeout=2)
+    writer_thread.join(timeout=2)
+
+    assert not errors
+    browser._persist_identifier_store()
+    payload = json.loads((tmp_path / "identifiers.json").read_text())
+    assert any(
+        record["path"] == "new.mp4" for record in payload["identifiers"].values()
+    )
 
 
 def _source(path: Path) -> SourceConfig:

@@ -107,7 +107,7 @@ async def test_issue_pin_returns_six_digit_pin_and_reports_availability(
 
 
 @pytest.mark.asyncio
-async def test_issuing_pin_is_logged(
+async def test_issuing_pin_is_logged_without_the_pin(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -118,7 +118,53 @@ async def test_issuing_pin_is_logged(
             response = await client.post("/api/v1/auth/pin")
 
     pin = response.json()["pin"]
-    assert f"Pairing PIN {pin} issued" in caplog.text
+    assert "Pairing PIN issued" in caplog.text
+    assert pin not in caplog.text
+    assert "valid for" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_failed_pairing_lockout_is_scoped_to_the_requesting_client(
+    tmp_path: Path,
+) -> None:
+    app, _ = _make_app(tmp_path, require_pairing=True)
+
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=LOOPBACK_CLIENT),
+            base_url="http://test",
+        ) as host_client:
+            pin_response = await host_client.post("/api/v1/auth/pin")
+            pin = pin_response.json()["pin"]
+
+        wrong_pin = f"{(int(pin) + 1) % 1_000_000:06d}"
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=("203.0.113.8", 40000)),
+            base_url="http://test",
+        ) as attacker_client:
+            for _ in range(4):
+                wrong = await attacker_client.post(
+                    "/api/v1/auth/pair",
+                    json={"device_name": "Attacker", "pin": wrong_pin},
+                )
+                assert wrong.status_code == 401
+            locked = await attacker_client.post(
+                "/api/v1/auth/pair",
+                json={"device_name": "Attacker", "pin": wrong_pin},
+            )
+            assert locked.status_code == 429
+            assert locked.headers["retry-after"]
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, client=("203.0.113.9", 40000)),
+            base_url="http://test",
+        ) as other_client:
+            paired = await other_client.post(
+                "/api/v1/auth/pair",
+                json={"device_name": "Other Client", "pin": pin},
+            )
+
+    assert paired.status_code == 201
 
 
 @pytest.mark.asyncio

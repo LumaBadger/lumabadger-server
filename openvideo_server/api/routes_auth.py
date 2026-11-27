@@ -93,9 +93,7 @@ def create_auth_router(
         now = int(time.time())
         active = await pairing_manager.issue_pin()
         expires_in = max(0, int(active.expires_at) - now)
-        LOGGER.info(
-            "Pairing PIN %s issued; valid for %d seconds", active.pin, expires_in
-        )
+        LOGGER.info("Pairing PIN issued; valid for %d seconds", expires_in)
         return PinResponse(
             pin=active.pin,
             expires_at=int(active.expires_at),
@@ -107,9 +105,15 @@ def create_auth_router(
         response_model=PairedDeviceResponse,
         status_code=status.HTTP_201_CREATED,
     )
-    async def pair_device(payload: PairRequest) -> PairedDeviceResponse:
+    async def pair_device(
+        payload: PairRequest,
+        request: Request,
+    ) -> PairedDeviceResponse:
         try:
-            verified = await pairing_manager.verify_and_consume_pin(payload.pin)
+            verified = await pairing_manager.verify_and_consume_pin(
+                payload.pin,
+                source=request_source(request, proxy_networks),
+            )
         except PairingLockedOutError as exc:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -189,9 +193,27 @@ def is_loopback_request(
     When the direct peer is a configured trusted reverse proxy, the first
     X-Forwarded-For entry (or X-Real-IP) identifies the real client.
     """
+    host = request_source(request, trusted_proxies)
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def request_source(
+    request: Request,
+    trusted_proxies: list[ipaddress.IPv4Network | ipaddress.IPv6Network] | None = None,
+) -> str:
+    """Return the originating client address used for loopback and lockout checks.
+
+    When the direct peer is a configured trusted reverse proxy, the first
+    X-Forwarded-For entry (or X-Real-IP) identifies the real client.
+    """
     client = request.client
     if client is None:
-        return False
+        return "unknown"
 
     host = client.host
     if trusted_proxies and _address_in_networks(host, trusted_proxies):
@@ -204,13 +226,7 @@ def is_loopback_request(
             real_ip = request.headers.get("x-real-ip")
             if real_ip and real_ip.strip():
                 host = real_ip.strip()
-
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
+    return host
 
 
 def _trusted_proxy_networks(
@@ -219,9 +235,12 @@ def _trusted_proxy_networks(
     networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
     for value in trusted_proxies:
         try:
-            networks.append(ipaddress.ip_network(value, strict=False))
+            network = ipaddress.ip_network(value, strict=False)
         except ValueError:
             continue
+        if network.prefixlen == 0:
+            continue
+        networks.append(network)
     return networks
 
 
