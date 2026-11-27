@@ -1,0 +1,35 @@
+name: Integration tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.10"
+
+jobs:
+  integration:
+    name: Integration tests (macOS)
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.15"
+          enable-cache: true
+      - run: uv sync --locked --python 3.15
+      - name: Run integration suite when present
+        run: |
+          if find tests/integration -name 'test_*.py' -print -quit 2>/dev/null | grep -q .; then
+            uv run --python 3.15 pytest tests/integration -q
+          else
+            echo "No integration tests found under tests/integration."
+          fi

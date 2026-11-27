@@ -198,11 +198,11 @@ development builds sort above the released version and upgrade cleanly.
 
 ## 5. Workstream C — CI on every PR (M1)
 
-- [ ] Add `.github/workflows/ci.yml` triggered by `pull_request` and `push` to
+- [x] Add `.github/workflows/ci.yml` triggered by `pull_request` and `push` to
       `master`. Never `pull_request_target`.
-- [ ] Use `astral-sh/setup-uv` with caching, pinned to a commit SHA, and run
+- [x] Use `astral-sh/setup-uv` with caching, pinned to a commit SHA, and run
       `uv lock --check` first so a stale lockfile fails fast.
-- [ ] Jobs:
+- [x] Jobs:
       - **lint** — `uv run ruff format --check .`, `uv run ruff check .`
       - **types** — `uv run ty check`
       - **test** — `uv run pytest tests/unit -q` on `ubuntu-latest` for every
@@ -210,16 +210,16 @@ development builds sort above the released version and upgrade cleanly.
       - **macos** — the same unit suite on `macos-14` (arm64) with the floor and
         the newest Python, because runtime paths, plist generation, and binary
         resolution are macOS-shaped. Apple Silicon only: no Intel runner.
-- [ ] Do **not** install the `ui` extra on Linux: pywebview pulls GTK/Qt and
+- [x] Do **not** install the `ui` extra on Linux: pywebview pulls GTK/Qt and
       fails without system libraries. Keep `[ui]` macOS-only and say so in the
       README.
-- [ ] Keep integration tests out of PR CI (they need real ffmpeg). Add a manual
+- [x] Keep integration tests out of PR CI (they need real ffmpeg). Add a manual
       `workflow_dispatch` job that runs `pytest tests/integration` on
       `macos-14` for pre-release checks.
-- [ ] Set `permissions: contents: read` at workflow level and add
+- [x] Set `permissions: contents: read` at workflow level and add
       `concurrency` with `cancel-in-progress: true`.
-- [ ] Lint the workflows themselves (`actionlint`, optionally `zizmor`).
-- [ ] Add `.github/dependabot.yml`: `uv` and `github-actions` ecosystems,
+- [x] Lint the workflows themselves (`actionlint`, optionally `zizmor`).
+- [x] Add `.github/dependabot.yml`: `uv` and `github-actions` ecosystems,
       weekly, grouped into one PR per ecosystem.
 - [ ] Turn on branch protection for `master`: required checks, require a PR,
       allow only squash merges, and protect `v*` tags with a ruleset so only

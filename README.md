@@ -243,6 +243,12 @@ config.yaml server` is equivalent. `serve` remains as a hidden alias so
 LaunchAgents installed earlier keep working. Run `uv lock` after changing
 dependencies.
 
+CI checks the lockfile, Ruff format and lint, `ty`, and unit tests. Linux runs
+Python 3.12 through 3.15; `macos-14` runs the floor and newest Python. CI never
+installs the `ui` extra, because pywebview needs macOS GUI libraries. The wheel
+packaging test is opt-in with `OPENVIDEO_PACKAGING_TEST=1`, and the integration
+suite runs only through its manual `workflow_dispatch` workflow.
+
 On startup, the server initializes its SQLite schema at
 `~/Library/Application Support/OpenVideo/database/openvideo.db`. Configuration
 fields may be omitted to use the documented defaults; configured source paths
@@ -290,8 +296,9 @@ The admin window can:
   history left by devices that are no longer paired), reset it after typing
   `RESET`, and restart the LaunchAgent.
 
-Install the optional window dependencies with the `ui` extra. The extra belongs
-to the `--from` requirement; the install request stays a bare package name,
+Install the optional window dependencies with the `ui` extra. The extra is
+macOS-only; do not install it in Linux CI or on a headless server. It belongs to
+the `--from` requirement; the install request stays a bare package name,
 because `uv` rejects `--from . "openvideo-server[ui]"` as a conflict.
 
 ```bash
