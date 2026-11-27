@@ -13,7 +13,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from openvideo_server import __version__
 from openvideo_server.admin.server import AdminServer
 from openvideo_server.admin.service import create_admin_app
-from openvideo_server.api.dependencies import create_auth_dependency
+from openvideo_server.api.dependencies import DeviceAuthCache, create_auth_dependency
 from openvideo_server.api.routes_auth import create_auth_router, is_loopback_request
 from openvideo_server.api.routes_downloads import create_downloads_router
 from openvideo_server.api.routes_history import create_history_router
@@ -84,9 +84,11 @@ def create_app(
         cache_directory=download_cache_directory_path,
         ffmpeg_executable=resolved_binaries.ffmpeg,
     )
+    auth_cache = DeviceAuthCache()
     auth_dependency = create_auth_dependency(
         resolved_database_path,
         require_pairing=config.network.require_pairing,
+        cache=auth_cache,
     )
 
     @asynccontextmanager
@@ -116,6 +118,7 @@ def create_app(
                     pairing_manager=pairing_manager,
                     cache_directories=cache_roots,
                     binaries=resolved_binaries,
+                    auth_cache=auth_cache,
                 )
             )
             try:
@@ -157,6 +160,7 @@ def create_app(
             database_path=resolved_database_path,
             pairing_manager=pairing_manager,
             trusted_proxies=config.network.trusted_proxies,
+            auth_cache=auth_cache,
         )
     )
     app.include_router(

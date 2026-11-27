@@ -1,6 +1,7 @@
 """FastAPI dependencies for authenticating paired devices."""
 
 import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,14 +27,81 @@ class AuthContext:
 
 AuthDependency = Callable[..., Awaitable[AuthContext | None]]
 LAST_SEEN_UPDATE_INTERVAL_SECONDS = 60
+AUTH_CACHE_TTL_SECONDS = 30
+AUTH_CACHE_LIMIT = 512
+
+
+@dataclass
+class _CachedDeviceAuth:
+    context: AuthContext
+    expires_at: float
+    last_seen_at: int
+
+
+class DeviceAuthCache:
+    """Bounded, short-lived cache of paired-device lookups.
+
+    Revocation and database reset invalidate affected entries so a revoked
+    token cannot be used until its cache entry expires.
+    """
+
+    def __init__(
+        self,
+        *,
+        ttl_seconds: float = AUTH_CACHE_TTL_SECONDS,
+        limit: int = AUTH_CACHE_LIMIT,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._ttl_seconds = ttl_seconds
+        self._limit = limit
+        self._clock = clock
+        self._entries: OrderedDict[str, _CachedDeviceAuth] = OrderedDict()
+
+    def get(self, token_hash: str, now: float) -> _CachedDeviceAuth | None:
+        entry = self._entries.get(token_hash)
+        if entry is None:
+            return None
+        if entry.expires_at <= now:
+            del self._entries[token_hash]
+            return None
+        self._entries.move_to_end(token_hash)
+        return entry
+
+    def put(
+        self,
+        token_hash: str,
+        context: AuthContext,
+        *,
+        last_seen_at: int,
+        now: float,
+    ) -> None:
+        self._entries[token_hash] = _CachedDeviceAuth(
+            context=context,
+            expires_at=now + self._ttl_seconds,
+            last_seen_at=last_seen_at,
+        )
+        self._entries.move_to_end(token_hash)
+        while len(self._entries) > self._limit:
+            self._entries.popitem(last=False)
+
+    def invalidate_device(self, device_id: str) -> None:
+        for token_hash, entry in list(self._entries.items()):
+            if entry.context.device_id == device_id:
+                del self._entries[token_hash]
+
+    def clear(self) -> None:
+        self._entries.clear()
 
 
 def create_auth_dependency(
     database_path: str | Path,
     *,
     require_pairing: bool,
+    clock: Callable[[], float] = time.time,
+    cache: DeviceAuthCache | None = None,
 ) -> AuthDependency:
     """Build a dependency that validates ``Authorization: Bearer <token>``."""
+    auth_cache = cache or DeviceAuthCache(clock=clock)
 
     async def get_current_device(
         authorization: Annotated[str | None, Header()] = None,
@@ -47,14 +115,37 @@ def create_auth_dependency(
             raise _unauthorized()
 
         token_hash = hash_client_token(token)
-        now = int(time.time())
+        now = clock()
+        current_time = int(now)
+        cached = auth_cache.get(token_hash, now)
+        if cached is not None:
+            if current_time - cached.last_seen_at >= LAST_SEEN_UPDATE_INTERVAL_SECONDS:
+                async with connect_database(database_path) as database:
+                    await touch_device_last_seen(
+                        database,
+                        cached.context.device_id,
+                        current_time,
+                    )
+                cached.last_seen_at = current_time
+            return cached.context
+
         async with connect_database(database_path) as database:
             device = await get_device_by_token_hash(database, token_hash)
             if device is None:
                 raise _unauthorized()
-            if now - device.last_seen_at >= LAST_SEEN_UPDATE_INTERVAL_SECONDS:
-                await touch_device_last_seen(database, device.id, now)
-        return AuthContext(device_id=device.id, device_name=device.device_name)
+            if current_time - device.last_seen_at >= LAST_SEEN_UPDATE_INTERVAL_SECONDS:
+                await touch_device_last_seen(database, device.id, current_time)
+        context = AuthContext(
+            device_id=device.id,
+            device_name=device.device_name,
+        )
+        auth_cache.put(
+            token_hash,
+            context,
+            last_seen_at=current_time,
+            now=now,
+        )
+        return context
 
     return get_current_device
 

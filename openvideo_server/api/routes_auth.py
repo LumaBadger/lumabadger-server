@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from openvideo_server.api.dependencies import create_auth_dependency
+from openvideo_server.api.dependencies import DeviceAuthCache, create_auth_dependency
 from openvideo_server.core.security import (
     PairingLockedOutError,
     PairingManager,
@@ -68,10 +68,16 @@ def create_auth_router(
     database_path: str | Path,
     pairing_manager: PairingManager,
     trusted_proxies: list[str] | None = None,
+    auth_cache: DeviceAuthCache | None = None,
 ) -> APIRouter:
     """Create pairing, token issuance, and device-management routes."""
     router = APIRouter()
-    device_auth = create_auth_dependency(database_path, require_pairing=True)
+    device_auth_cache = auth_cache or DeviceAuthCache()
+    device_auth = create_auth_dependency(
+        database_path,
+        require_pairing=True,
+        cache=device_auth_cache,
+    )
     proxy_networks = _trusted_proxy_networks(trusted_proxies or [])
 
     @router.get("/pair", response_class=HTMLResponse, include_in_schema=False)
@@ -169,6 +175,7 @@ def create_auth_router(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Device not found",
             )
+        device_auth_cache.invalidate_device(device_id)
         LOGGER.info("Revoked paired device %s", device_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -29,15 +29,15 @@ async def connect_database(
         path = str(resolved_path)
 
     async with aiosqlite.connect(path, uri=raw_path.startswith("file:")) as database:
-        async with database.execute("PRAGMA journal_mode = WAL"):
-            pass
         async with database.execute("PRAGMA foreign_keys = ON"):
             pass
         yield database
 
 
 async def initialize_database(database_path: str | Path) -> None:
-    """Create the database schema and enable SQLite's required pragmas."""
+    """Create the database schema and enable SQLite's persistent WAL mode."""
     async with connect_database(database_path) as database:
+        async with database.execute("PRAGMA journal_mode = WAL"):
+            pass
         await database.executescript(INITIAL_SCHEMA)
         await database.commit()

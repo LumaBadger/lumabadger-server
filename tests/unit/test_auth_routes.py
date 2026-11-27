@@ -307,6 +307,8 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
         assert device["paired_at"] == paired["paired_at"]
         assert device["last_seen_at"] >= device["paired_at"]
 
+        assert (await client.get("/api/v1/sources", headers=headers)).status_code == 200
+
         missing = await client.delete(
             f"/api/v1/auth/devices/{uuid.uuid4()}",
             headers=headers,

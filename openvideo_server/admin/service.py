@@ -22,6 +22,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, ValidationError
 
 from openvideo_server import __version__, runtime
+from openvideo_server.api.dependencies import DeviceAuthCache
 from openvideo_server.config import AppConfig, ConfigError, load_config
 from openvideo_server.core.security import PairingManager
 from openvideo_server.macos.launch_agent import LaunchAgentError, restart_launch_agent
@@ -107,6 +108,7 @@ class _AdminState:
     binaries: BinaryPaths
     restart_runner: Callable[[], None]
     restart_delay_seconds: float = 0.5
+    auth_cache: DeviceAuthCache | None = None
     maintenance_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     write_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -121,6 +123,7 @@ def create_admin_app(
     binaries: BinaryPaths | None = None,
     restart_runner: Callable[[], None] = restart_launch_agent,
     restart_delay_seconds: float = 0.5,
+    auth_cache: DeviceAuthCache | None = None,
 ) -> FastAPI:
     """Build the ASGI app that the server hosts on its Unix socket."""
     state = _AdminState(
@@ -132,6 +135,7 @@ def create_admin_app(
         binaries=binaries or resolve_binary_paths(),
         restart_runner=restart_runner,
         restart_delay_seconds=restart_delay_seconds,
+        auth_cache=auth_cache,
     )
     app = FastAPI(title="OpenVideo Admin", version=__version__)
     app.state.admin = state
@@ -193,6 +197,8 @@ def create_admin_app(
             removed = await delete_paired_device(database, device_id)
         if not removed:
             raise HTTPException(status_code=404, detail="Unknown device")
+        if state.auth_cache is not None:
+            state.auth_cache.invalidate_device(device_id)
         return MaintenanceResult(message="Device revoked")
 
     @app.post("/admin/api/pairing/pin")
@@ -224,6 +230,8 @@ def create_admin_app(
             )
         async with state.maintenance_lock:
             await _reset_database(state.database_path)
+        if state.auth_cache is not None:
+            state.auth_cache.clear()
         return MaintenanceResult(message="Database reset")
 
     @app.post("/admin/api/restart", status_code=202)

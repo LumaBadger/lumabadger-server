@@ -268,7 +268,9 @@ SHA-256 digest is persisted. Clients send the token as
 `Authorization: Bearer <token>`; missing or invalid tokens receive
 `401 Unauthorized`. Paired devices can be listed and
 revoked via `GET /api/v1/auth/devices` and
-`DELETE /api/v1/auth/devices/{device_id}`. Setting `require_pairing` to `false`
+`DELETE /api/v1/auth/devices/{device_id}`. Successful device lookups are cached
+briefly in memory, and revocation clears the affected entries immediately.
+Setting `require_pairing` to `false`
 disables token checks on media and browsing routes for trusted networks.
 `/api/v1/server/info` remains public and reports pairing availability.
 
