@@ -213,8 +213,10 @@ playback-history routes are protected when `network.require_pairing` is enabled.
 Request a short-lived six-digit PIN from the server host itself via
 `POST /api/v1/auth/pin` (the PIN is also written to the server log), then
 exchange it once at the public `POST /api/v1/auth/pair` endpoint for a device
-bearer token. Only the token's SHA-256 digest is persisted. Clients send the
-token as `Authorization: Bearer <token>`; missing or invalid tokens receive
+bearer token. From the server host, `openvideo-server pair` requests the same
+PIN and prints it, so the admin window is not required. Only the token's
+SHA-256 digest is persisted. Clients send the token as
+`Authorization: Bearer <token>`; missing or invalid tokens receive
 `401 Unauthorized`. Paired devices can be listed and
 revoked via `GET /api/v1/auth/devices` and
 `DELETE /api/v1/auth/devices/{device_id}`. Setting `require_pairing` to `false`

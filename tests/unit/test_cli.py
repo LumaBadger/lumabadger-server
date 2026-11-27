@@ -1,6 +1,9 @@
 """Tests for the command-line entry point."""
 
 import asyncio
+import json
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import click.testing
@@ -212,3 +215,85 @@ def test_status_rejects_invalid_configuration(
     assert result.exit_code == 1
     assert "(invalid)" in result.output
     assert "Server: unknown" in result.output
+
+
+class _FakeUrlResponse:
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+
+    def read(self) -> bytes:
+        return self._payload
+
+    def __enter__(self) -> "_FakeUrlResponse":
+        return self
+
+    def __exit__(self, *args: object) -> bool:
+        return False
+
+
+def test_pair_requests_a_pin_from_the_running_server(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  name: CLI Test\n  port: 8123\n  bind_address: 0.0.0.0\n",
+        encoding="utf-8",
+    )
+    calls: list[tuple[str, str | None]] = []
+
+    def fake_urlopen(
+        request: urllib.request.Request,
+        timeout: float,
+    ) -> _FakeUrlResponse:
+        assert timeout == 5.0
+        calls.append((request.full_url, request.get_method()))
+        return _FakeUrlResponse(
+            json.dumps(
+                {
+                    "pin": "123456",
+                    "expires_at": 1_700_000_300,
+                    "expires_in_seconds": 300,
+                }
+            ).encode("utf-8")
+        )
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fake_urlopen)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "pair"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert calls == [("http://127.0.0.1:8123/api/v1/auth/pin", "POST")]
+    assert "Pairing PIN: 123456" in result.output
+    assert "Valid for 300 seconds." in result.output
+
+
+def test_pair_reports_an_unreachable_server(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",
+        encoding="utf-8",
+    )
+
+    def fake_urlopen(
+        request: urllib.request.Request,
+        timeout: float,
+    ) -> _FakeUrlResponse:
+        raise urllib.error.URLError("Connection refused")
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fake_urlopen)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "pair"],
+    )
+
+    assert result.exit_code == 1
+    assert "Could not reach the OpenVideo server" in result.output
+    assert "Connection refused" in result.output

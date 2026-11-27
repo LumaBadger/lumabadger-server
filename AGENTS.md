@@ -65,6 +65,7 @@ uv run openvideo-server install-agent
 uv run openvideo-server admin
 uv run openvideo-server restart
 uv run openvideo-server status
+uv run openvideo-server pair
 ```
 
 3. Directory Layout & Module Responsibilities

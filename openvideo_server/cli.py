@@ -97,8 +97,17 @@ class ServerProbe:
     error: str | None = None
 
 
-def _probe_url(bind_address: str, port: int) -> str:
-    """Build a connectable info URL from a possibly wildcard bind address."""
+@dataclass(frozen=True)
+class PairingPin:
+    """A pairing PIN issued by the running server."""
+
+    pin: str
+    expires_at: int
+    expires_in_seconds: int
+
+
+def _loopback_base_url(bind_address: str, port: int) -> str:
+    """Build a connectable loopback URL from a possibly wildcard bind address."""
     host = bind_address.strip() or "0.0.0.0"
     if host in {"0.0.0.0", "*"}:
         host = "127.0.0.1"
@@ -106,7 +115,17 @@ def _probe_url(bind_address: str, port: int) -> str:
         host = "::1"
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
-    return f"http://{host}:{port}/api/v1/server/info"
+    return f"http://{host}:{port}"
+
+
+def _probe_url(bind_address: str, port: int) -> str:
+    """Build a connectable info URL from a possibly wildcard bind address."""
+    return f"{_loopback_base_url(bind_address, port)}/api/v1/server/info"
+
+
+def _pin_url(bind_address: str, port: int) -> str:
+    """Build the local pairing PIN URL for the running server."""
+    return f"{_loopback_base_url(bind_address, port)}/api/v1/auth/pin"
 
 
 def _reason_text(reason: object) -> str:
@@ -133,6 +152,58 @@ def _probe_server(url: str, *, timeout_seconds: float = 2.0) -> ServerProbe:
         pairing_required=payload.get("pairing_required"),
         pairing_available=payload.get("pairing_available"),
     )
+
+
+def _request_pairing_pin(url: str, *, timeout_seconds: float = 5.0) -> PairingPin:
+    """Request a pairing PIN from the running server."""
+    request = urllib.request.Request(url, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise click.ClickException(
+            _http_error_detail(exc, "Could not issue a pairing PIN")
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise click.ClickException(
+            f"Could not reach the OpenVideo server at {url}: "
+            f"{_reason_text(exc.reason)}. Start it with 'openvideo-server server'."
+        ) from exc
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(
+            f"Could not request a pairing PIN: {_reason_text(exc)}"
+        ) from exc
+    if not isinstance(payload, dict):
+        raise click.ClickException(
+            "The server returned an unexpected pairing response."
+        )
+    pin = payload.get("pin")
+    expires_at = payload.get("expires_at")
+    expires_in = payload.get("expires_in_seconds")
+    if (
+        not isinstance(pin, str)
+        or not isinstance(expires_at, int)
+        or not isinstance(expires_in, int)
+    ):
+        raise click.ClickException(
+            "The server returned an unexpected pairing response."
+        )
+    return PairingPin(
+        pin=pin,
+        expires_at=expires_at,
+        expires_in_seconds=expires_in,
+    )
+
+
+def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
+    """Return the server's JSON detail for an HTTP error, if present."""
+    try:
+        payload = json.loads(exc.read().decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return fallback
+    if isinstance(payload, dict) and isinstance(payload.get("detail"), str):
+        return payload["detail"]
+    return fallback
 
 
 def _database_counts(database_path: Path) -> tuple[int, int] | None:
@@ -237,6 +308,19 @@ def status(ctx: click.Context) -> None:
 
     if invalid_config:
         ctx.exit(1)
+
+
+@main.command()
+@click.pass_context
+def pair(ctx: click.Context) -> None:
+    """Generate a pairing PIN from the running server."""
+    config_path = _resolve_config_path(ctx.obj.get("config_path"))
+    config = load_config(config_path)
+    result = _request_pairing_pin(
+        _pin_url(config.server.bind_address, config.server.port)
+    )
+    click.echo(f"Pairing PIN: {result.pin}")
+    click.echo(f"Valid for {result.expires_in_seconds} seconds.")
 
 
 @main.command()
