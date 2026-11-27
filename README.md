@@ -103,6 +103,7 @@ network:
   remote_access_enabled: true
   require_pairing: true
   trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
+  advertised_urls: [] # e.g. ["https://media.example.com:8443"]
 
 playback:
   max_simultaneous_transcodes: 2
@@ -281,6 +282,13 @@ trusts the direct TCP peer. Set `network.remote_access_enabled` to `false` to
 reject every non-loopback request, and use `network.require_pairing` to keep
 bearer-token checks enabled for remote clients.
 
+If you expose the server through a proxy or VPN, list the client-facing base
+URLs in `network.advertised_urls`. Paired clients fetch them from
+`GET /api/v1/server/endpoints` and try each in order. The server does not verify
+reachability: hairpin NAT often makes a self-check fail even when the address
+works for clients. `https` is recommended but not required; the scheme is
+whatever the URL actually uses.
+
 On the server host, the localhost-only `/pair` page requests a PIN and displays
 it for entry on the client. The same exchange is available directly through
 `POST /api/v1/auth/pin`.
@@ -323,7 +331,8 @@ All path parameters refer to opaque IDs to prevent path leakage.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/v1/server/info` | Server name/version, pairing requirement and availability, supported capabilities |
+| `GET` | `/api/v1/server/info` | Server name/version, pairing requirement and availability, supported capabilities (public identity probe) |
+| `GET` | `/api/v1/server/endpoints` | Advertised external, Bonjour, and LAN base URLs (requires bearer token) |
 | `POST` | `/api/v1/auth/pin` | Issue a short-lived pairing PIN (loopback requests only) |
 | `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token |
 | `GET` | `/api/v1/auth/devices` | List paired devices (requires bearer token) |
@@ -360,6 +369,45 @@ enabled. Pairing is mandatory, so `require_pairing: false` is rejected at
 startup rather than allowing anonymous access. Device-management routes always
 require a bearer token.
 
+### Server endpoints and identity probing
+
+`GET /api/v1/server/endpoints` returns the addresses a paired client may try.
+It always requires `Authorization: Bearer <token>` and never verifies that an
+address is reachable:
+
+```json
+{
+  "server_id": "8f1c0e6a-...",
+  "endpoints": [
+    {"url": "https://media.example.com:8443", "kind": "external", "label": "media.example.com"},
+    {"url": "http://mac-mini.local:8888", "kind": "bonjour", "label": "Bonjour"},
+    {"url": "http://192.168.1.20:8888", "kind": "lan", "label": "Home LAN"}
+  ]
+}
+```
+
+`kind` is `external` (from `network.advertised_urls`, in configuration order),
+`bonjour` (the advertised mDNS name), or `lan` (the first non-loopback IPv4
+address). Bonjour and LAN entries are omitted when the listener is bound to a
+loopback address; LAN is also omitted when no non-loopback IPv4 address exists,
+and Bonjour is omitted when `local_discovery` is false. Clients should try the
+listed URLs in order and fall back to Bonjour discovery.
+
+Before sending a bearer token, a client confirms the candidate belongs to the
+saved server with the public `GET /api/v1/server/info`, which returns
+`server_id` without authentication. `server_id` is derived from the configured
+server name and the Mac's hostname, so renaming the server or the host changes
+it and invalidates saved pairings. Endpoint lists are deliberately not published
+in Bonjour TXT records, which are length-limited and unauthenticated; discovery
+is only a local hint.
+
+Backward compatibility: `network.advertised_urls` defaults to an empty list, so
+older configuration files load unchanged, and clients that do not call the
+endpoints route keep using Bonjour or a saved URL. A server without the route
+answers `404`; clients should treat that as "no advertised endpoints" rather
+than an error. The route adds a `server_endpoints` capability to
+`/api/v1/server/info` without changing `capability_version`.
+
 Playback session requests may include `client_capabilities` with `video_codecs`,
 `audio_codecs`, and `containers` arrays. Direct Play is selected only when the
 container and every audio/video codec are supported. If capabilities are omitted
@@ -376,7 +424,7 @@ and returns `503` with `Retry-After` if the encoder has not produced one yet.
 `/api/v1/server/info` reports `capability_version: 4`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the
 `audio_playback`, `audio_direct_play`, `audio_artwork`, and `download_jobs`
-capabilities. Audio thumbnails use embedded cover art when present and otherwise
+capabilities, plus `server_endpoints` for the authenticated URL list. Audio thumbnails use embedded cover art when present and otherwise
 return a generated neutral placeholder image. M4A audio is served with
 `Content-Type: audio/mp4` for AVPlayer compatibility.
 
@@ -428,6 +476,7 @@ configuration.
 | `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
 | `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Device-management routes always require a token. |
 | `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. |
+| `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. |
 
 ### `playback`
 

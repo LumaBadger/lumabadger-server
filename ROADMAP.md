@@ -33,6 +33,10 @@ Already in the tree, nothing to build:
 - Per-device convert-and-download jobs with background FFmpeg conversion,
   deduplication, TTL/acknowledge retention, and byte-range artifact download
   (`openvideo_server/core/download_manager.py`, `DOWNLOAD_CLIENT.md`).
+- Authenticated server endpoint advertisement: `network.advertised_urls` plus
+  `GET /api/v1/server/endpoints` for external/Bonjour/LAN base URLs, with the
+  public `GET /api/v1/server/info` serving as the pre-auth identity probe
+  (`openvideo_server/api/routes_server.py`).
 - CLI: `server` (hidden `serve` alias), `setup`, `ffmpeg status|install|update`,
   `install-agent`, `uninstall-agent`, `restart`, `admin`, `menubar`.
 
@@ -325,6 +329,11 @@ Ordered by expected support pain:
       now includes `capability_version: 4` and the `download_jobs` capability:
       hide convert-and-download on older servers, poll and retry per
       `DOWNLOAD_CLIENT.md`, and verify the flow end to end on a real device.
+- [ ] **Endpoint advertisement on the iOS client.** After pairing, fetch
+      `GET /api/v1/server/endpoints`, try the returned URLs in order, and use
+      the public `server_id` from `/api/v1/server/info` to confirm a candidate
+      before sending the bearer token. Treat a `404` as "no advertised
+      endpoints", not an error.
 
 ---
 

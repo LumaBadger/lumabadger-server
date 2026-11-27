@@ -96,7 +96,7 @@ openvideo-server/
 │   │   ├── capabilities.py      # Shared client codec/container capability model
 │   │   ├── dependencies.py      # Dependency injection (db connection, auth context)
 │   │   ├── ranges.py            # Shared byte-range parsing and file chunking
-│   │   ├── routes_server.py     # /server/info, /auth/pair
+│   │   ├── routes_server.py     # /server/info, /server/endpoints
 │   │   ├── routes_sources.py    # /sources, /sources/{id}/browse
 │   │   ├── routes_media.py      # /media/{id}, /thumbnails/{id}.jpg
 │   │   ├── routes_downloads.py  # /downloads conversion jobs and artifacts
@@ -202,6 +202,13 @@ async with db.execute(
 - Restart through `launchctl kickstart -k gui/<uid>/<label>`; install with `bootout` (tolerating "not loaded"), `bootstrap`, then `enable`.
 - Keep `runner` injectable in launch-agent helpers so tests never touch the real `launchctl`.
 - Managed binaries are pinned by URL and SHA-256 per architecture. Never download an unpinned "latest" build, and never skip checksum verification.
+
+4.7. Server Identity and Advertised Endpoints
+
+- `GET /api/v1/server/info` is the public identity probe. Keep it unauthenticated and keep returning `server_id`.
+- `GET /api/v1/server/endpoints` requires the normal device bearer dependency. Never expose the endpoint list from Bonjour TXT or any unauthenticated route.
+- `network.advertised_urls` entries are validated by `_normalize_advertised_url` in `config.py`: absolute `http`/`https`, host required, no credentials, query, or fragment, trailing slash stripped, and exact duplicates after normalization rejected. Do not verify reachability from the server; hairpin NAT makes self-checks misleading.
+- `server_id` is derived from the server name and hostname. Renaming either invalidates saved pairings; document that behavior, and if it must change, persist an ID instead and describe the migration.
 
 5. Testing Requirements for Agents
 
