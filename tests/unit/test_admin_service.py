@@ -171,6 +171,26 @@ def test_settings_write_backs_up_and_marks_restart(tmp_path: Path) -> None:
     ] == ("Renamed Server")
 
 
+def test_settings_write_persists_advertised_urls(tmp_path: Path) -> None:
+    app, config_path, _, _ = _make_app(tmp_path)
+    values = load_config(config_path).model_dump(mode="json")
+    values["network"]["advertised_urls"] = [
+        "https://media.example.com:8443/",
+        "http://vpn.example.net/openvideo/",
+    ]
+
+    with TestClient(app) as client:
+        response = client.put("/admin/api/settings", json=values)
+
+    assert response.status_code == 200
+    expected = [
+        "https://media.example.com:8443",
+        "http://vpn.example.net/openvideo",
+    ]
+    assert response.json()["values"]["network"]["advertised_urls"] == expected
+    assert load_config(config_path).network.advertised_urls == expected
+
+
 def test_settings_write_rejects_invalid_values(tmp_path: Path) -> None:
     app, config_path, _, _ = _make_app(tmp_path)
     before = config_path.read_text(encoding="utf-8")
