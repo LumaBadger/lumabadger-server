@@ -61,6 +61,7 @@ async def test_server_info_reports_version_pairing_and_capabilities(
             "webvtt_subtitles",
             "sidecar_subtitles",
             "device_pairing",
+            "server_endpoints",
             "history",
             "resume",
             "download",

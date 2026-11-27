@@ -232,6 +232,7 @@ const FIELDS = [
   { path: "network.remote_access_enabled", label: "Allow remote access", type: "checkbox", hint: "Off answers every non-loopback request with 403." },
   { path: "network.require_pairing", label: "Require pairing (always on)", type: "checkbox", locked: true, hint: "Pairing is required; trusted-LAN anonymous mode was removed." },
   { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list", hint: "Proxy IPs or CIDRs whose forwarded client address is trusted." },
+  { path: "network.advertised_urls", label: "Advertised URLs (comma separated)", type: "list", hint: "Client-facing http/https base URLs for a proxy, VPN, or DDNS; HTTPS recommended." },
   { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1, hint: "Concurrent HLS sessions; extra requests get 429." },
   { path: "playback.hardware_acceleration", label: "Hardware acceleration", type: "checkbox", hint: "Use VideoToolbox encoders when available." },
   { path: "playback.preferred_video_codec", label: "Preferred video codec", type: "text", hint: "h264 or hevc; anything else falls back to h264." },

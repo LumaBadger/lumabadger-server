@@ -151,7 +151,7 @@ def create_app(
     app.state.binaries = resolved_binaries
     if not config.network.remote_access_enabled:
         app.add_middleware(_LoopbackOnlyMiddleware)
-    app.include_router(create_server_router(config, pairing_manager))
+    app.include_router(create_server_router(config, pairing_manager, auth_dependency))
     app.include_router(
         create_auth_router(
             database_path=resolved_database_path,

@@ -21,7 +21,12 @@ def normalize_service_name(name: str) -> str:
 
 
 def server_id_for(server_name: str, hostname: str | None = None) -> str:
-    """Derive a stable server identity from the server name and host."""
+    """Derive a stable server identity from the server name and host.
+
+    Renaming the server or changing the machine's hostname changes the result,
+    which invalidates saved pairings. Persist an identifier instead if the
+    identity must survive those changes.
+    """
     host = socket.gethostname() if hostname is None else hostname
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"openvideo:{server_name}:{host}"))
 

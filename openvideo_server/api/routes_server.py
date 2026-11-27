@@ -1,12 +1,21 @@
-"""HTTP routes for server information."""
+"""HTTP routes for server information and advertised endpoints."""
 
-from fastapi import APIRouter
+import ipaddress
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from openvideo_server import __version__
+from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.config import AppConfig
 from openvideo_server.core.security import PairingManager
-from openvideo_server.discovery.bonjour import server_id_for
+from openvideo_server.discovery.bonjour import (
+    local_hostname,
+    local_ipv4_addresses,
+    server_id_for,
+)
 
 CAPABILITY_VERSION = 4
 
@@ -40,6 +49,17 @@ class AudioCapabilities(BaseModel):
     codecs: list[str]
 
 
+class ServerEndpoint(BaseModel):
+    url: str
+    kind: Literal["external", "bonjour", "lan"]
+    label: str
+
+
+class ServerEndpoints(BaseModel):
+    server_id: str
+    endpoints: list[ServerEndpoint]
+
+
 class ServerInfo(BaseModel):
     name: str
     server_id: str
@@ -54,8 +74,9 @@ class ServerInfo(BaseModel):
 def create_server_router(
     config: AppConfig,
     pairing_manager: PairingManager,
+    auth_dependency: AuthDependency,
 ) -> APIRouter:
-    """Create the public server information route."""
+    """Create the server information and advertised endpoint routes."""
     router = APIRouter()
 
     @router.get("/api/v1/server/info", response_model=ServerInfo)
@@ -86,6 +107,7 @@ def create_server_router(
                 "webvtt_subtitles",
                 "sidecar_subtitles",
                 "device_pairing",
+                "server_endpoints",
                 "history",
                 "resume",
                 "download",
@@ -97,4 +119,54 @@ def create_server_router(
             ),
         )
 
+    @router.get(
+        "/api/v1/server/endpoints",
+        response_model=ServerEndpoints,
+        dependencies=[Depends(auth_dependency)],
+    )
+    async def get_server_endpoints() -> ServerEndpoints:
+        return ServerEndpoints(
+            server_id=server_id_for(config.server.name),
+            endpoints=_advertised_endpoints(config),
+        )
+
     return router
+
+
+def _advertised_endpoints(config: AppConfig) -> list[ServerEndpoint]:
+    endpoints: list[ServerEndpoint] = []
+    for url in config.network.advertised_urls:
+        host = urlsplit(url).hostname or url
+        endpoints.append(ServerEndpoint(url=url, kind="external", label=host))
+    if not _binds_network_interface(config.server.bind_address):
+        return endpoints
+    port = config.server.port
+    if config.network.local_discovery:
+        hostname = local_hostname().rstrip(".")
+        endpoints.append(
+            ServerEndpoint(
+                url=f"http://{hostname}:{port}",
+                kind="bonjour",
+                label="Bonjour",
+            )
+        )
+    addresses = local_ipv4_addresses()
+    if addresses:
+        endpoints.append(
+            ServerEndpoint(
+                url=f"http://{addresses[0]}:{port}",
+                kind="lan",
+                label="Home LAN",
+            )
+        )
+    return endpoints
+
+
+def _binds_network_interface(bind_address: str) -> bool:
+    candidate = bind_address.strip()
+    if candidate == "localhost":
+        return False
+    try:
+        return not ipaddress.ip_address(candidate).is_loopback
+    except ValueError:
+        return True
