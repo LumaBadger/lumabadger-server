@@ -1,6 +1,6 @@
 # OpenVideo Server (`openvideo-server`)
 
-An open-source, lightweight personal media streaming server designed as a modern alternative to Air Video HD. Tailored specifically for macOS (Apple Silicon first), OpenVideo Server indexes local media directories on demand, orchestrates FFmpeg/VideoToolbox transcoding, serves adaptive HLS and Direct Play streams, extracts thumbnails, and maintains playback state for client apps.
+An open-source, lightweight personal media streaming server designed as a modern alternative to Air Video HD. Tailored specifically for macOS (Apple Silicon first), OpenVideo Server indexes local media directories on demand, orchestrates FFmpeg/VideoToolbox transcoding, serves HLS and Direct Play streams, extracts thumbnails, and maintains playback state for client apps.
 
 ---
 
@@ -30,8 +30,8 @@ The server is implemented in **Python 3 (AsyncIO) + FastAPI + Uvicorn**, interac
 |                                                                          |
 |  +--------------------+   +--------------------+   +------------------+  |
 |  |   API Layer        |   | Virtual File       |   | Playback         |  |
-|  |   (Auth, CORS,     |-->| Browser            |-->| Orchestrator     |  |
-|  |    OpenAPI Docs)   |   | (Sources Sandboxed)|   | (Direct vs HLS)  |  |
+|  |   (Auth, OpenAPI   |-->| Browser            |-->| Orchestrator     |  |
+|  |    Docs)           |   | (Sources Sandboxed)|   | (Direct vs HLS)  |  |
 |  +--------------------+   +--------------------+   +------------------+  |
 |            |                                                |            |
 |            v                                                v            |
@@ -83,9 +83,10 @@ On macOS, OpenVideo isolates runtime, cache, and operational state inside `~/Lib
 ├── cache/
 │   ├── thumbnails/          # Hash-partitioned JPEG frame previews (e.g., ab/c123.jpg)
 │   ├── subtitles/            # Hash-partitioned extracted WebVTT subtitle tracks
-│   └── metadata/            # Temporary JSON cache of ffprobe inspections
+│   └── downloads/            # Offline conversion artifacts with expiry tracking
 ├── transcode/
 │   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
+├── media_identifiers.json   # Persistent opaque IDs for browsing across restarts
 ├── logs/
 │   ├── server.log           # Detached/LaunchAgent stdout
 │   └── server.error.log     # Detached/LaunchAgent stderr
@@ -257,8 +258,8 @@ fields may be omitted to use the documented defaults; configured source paths
 must be absolute.
 
 Source browsing, media metadata, thumbnails, streaming, HLS, subtitles, and
-playback-history routes are protected when `network.require_pairing` is enabled.
-Request a short-lived six-digit PIN from the server host itself via
+playback-history routes require a bearer token. Pairing is mandatory: request a
+short-lived six-digit PIN from the server host itself via
 `POST /api/v1/auth/pin`, then exchange it once at the public
 `POST /api/v1/auth/pair` endpoint for a device bearer token. Rejected guesses
 count toward a lockout for the requesting client address only, so one client
@@ -270,9 +271,9 @@ SHA-256 digest is persisted. Clients send the token as
 revoked via `GET /api/v1/auth/devices` and
 `DELETE /api/v1/auth/devices/{device_id}`. Successful device lookups are cached
 briefly in memory, and revocation clears the affected entries immediately.
-Setting `require_pairing` to `false`
-disables token checks on media and browsing routes for trusted networks.
-`/api/v1/server/info` remains public and reports pairing availability.
+Pairing cannot be disabled: `network.require_pairing` must remain `true`, and
+`false` is rejected at startup. `/api/v1/server/info` remains public and reports
+pairing availability.
 
 When `network.local_discovery` is enabled and the `zeroconf` dependency is
 available, the server advertises `_openvideo._tcp.local` via Bonjour with
@@ -329,8 +330,8 @@ proxy forwards requests, add its address or CIDR range to
 `network.trusted_proxies` so the server reads the first `X-Forwarded-For` (or
 `X-Real-IP`) entry for loopback detection; without this setting, `/api/v1/auth/pin`
 trusts the direct TCP peer. Set `network.remote_access_enabled` to `false` to
-reject every non-loopback request, and use `network.require_pairing` to keep
-bearer-token checks enabled for remote clients.
+reject every non-loopback request. Pairing remains mandatory, so bearer-token
+checks cannot be disabled for remote clients.
 
 If you expose the server through a proxy or VPN, list the client-facing base
 URLs in `network.advertised_urls`. Paired clients fetch them from
@@ -396,7 +397,7 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `GET` | `/api/v1/thumbnails/{media_id}?size={px}` | Legacy thumbnail alias for older clients |
 | `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
 | `POST` | `/api/v1/playback/session` | Select Direct Play when client capabilities match the media; otherwise create an HLS session |
-| `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS adaptive master playlist for transcoded streams |
+| `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS master playlist for the selected transcode rendition |
 | `GET` | `/api/v1/playback/{session_id}/{segment_name}` | HLS transport-stream segment |
 | `DELETE` | `/api/v1/playback/{session_id}` | Stop a playback session and remove its transcode files |
 | `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
@@ -414,9 +415,9 @@ All path parameters refer to opaque IDs to prevent path leakage.
 | `DELETE` | `/api/v1/downloads/{job_id}` | Cancel a job and remove its artifact |
 
 Media, browsing, thumbnail, streaming, subtitle, playback, download, and history
-routes require `Authorization: Bearer <token>` when `network.require_pairing` is
-enabled. Pairing is mandatory, so `require_pairing: false` is rejected at
-startup rather than allowing anonymous access. Device-management routes always
+routes require `Authorization: Bearer <token>`. Pairing is mandatory, so
+`require_pairing: false` is rejected at startup rather than allowing anonymous
+access. Device-management routes always
 require a bearer token.
 
 ### Server endpoints and identity probing
@@ -464,7 +465,8 @@ container and every audio/video codec are supported. If capabilities are omitted
 or incompatible, video media falls back to HLS. Audio-only media that cannot be
 played directly falls back to audio-only HLS with AAC, so clients always receive
 a playable session for supported audio files. FLAC and Opus are server-transcoded
-unless the client declares native support.
+unless the client declares native support. Audio-only HLS sessions report
+`video_encoder` as `none` because no video encoder is selected.
 
 HLS sessions use an EVENT media playlist that is served as soon as FFmpeg writes
 its first segment, so playback starts while the rest of the file is still being
@@ -524,7 +526,7 @@ configuration.
 |---|---|---|---|
 | `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
 | `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
-| `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Device-management routes always require a token. |
+| `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Pairing is mandatory; `false` is rejected at startup. Device-management routes always require a token. |
 | `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
 | `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. |
 
