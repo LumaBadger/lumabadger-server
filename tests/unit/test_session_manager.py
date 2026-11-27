@@ -3,12 +3,16 @@
 import asyncio
 import logging
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+import openvideo_server.core.session_manager as session_manager_module
 from openvideo_server.config import PlaybackConfig
 from openvideo_server.core.session_manager import (
+    HlsSession,
     HlsSessionManager,
     SessionNotFoundError,
     SessionNotReadyError,
@@ -126,6 +130,92 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
     assert not session.directory.exists()
     with pytest.raises(SessionNotFoundError):
         manager.get_playlist(session.id)
+
+
+@pytest.mark.asyncio
+async def test_audio_only_session_skips_video_encoder_selection(
+    tmp_path: Path,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(PlaybackConfig(), tmp_path / "transcode")
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(
+            tmp_path / "song.flac",
+            audio_only=True,
+            remux=True,
+            source_audio_codec="flac",
+        )
+        await asyncio.sleep(0)
+
+        assert session.video_encoder == "none"
+        assert session.audio_only is True
+        assert session.remux is False
+        assert len(commands) == 1
+        assert "-encoders" not in commands[0]
+        assert "-c:v" not in commands[0]
+        assert "-vn" in commands[0]
+        await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_idle_cleanup_survives_unexpected_cleanup_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    manager._sessions = {
+        session_id: cast(HlsSession, SimpleNamespace(last_accessed=0.0))
+        for session_id in ("first", "second")
+    }
+    closed: list[str] = []
+    continued = asyncio.Event()
+
+    async def fake_close_session(session_id: str) -> None:
+        closed.append(session_id)
+        if len(closed) == 1:
+            raise RuntimeError("unexpected cleanup failure")
+
+    async def fake_enforce_quota() -> None:
+        continued.set()
+
+    monkeypatch.setattr(manager, "close_session", fake_close_session)
+    monkeypatch.setattr(manager, "_enforce_transcode_quota", fake_enforce_quota)
+    monkeypatch.setattr(
+        session_manager_module,
+        "IDLE_CLEANUP_INTERVAL_SECONDS",
+        0,
+    )
+
+    with caplog.at_level(
+        logging.WARNING,
+        logger="openvideo_server.core.session_manager",
+    ):
+        cleanup_task = asyncio.create_task(manager._idle_cleanup_loop())
+        await asyncio.wait_for(continued.wait(), timeout=1)
+        cleanup_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cleanup_task
+
+    assert closed == ["first", "second"]
+    assert "Could not clean up idle session first" in caplog.text
 
 
 @pytest.mark.asyncio

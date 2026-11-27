@@ -21,6 +21,7 @@ IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
 MASTER_PLAYLIST_NAME = "master.m3u8"
 MEDIA_PLAYLIST_NAME = "stream.m3u8"
 PLAYLIST_START_OFFSET_TAG = "#EXT-X-START:TIME-OFFSET=0.0"
+AUDIO_ONLY_VIDEO_ENCODER = "none"
 _SEGMENT_NAME_PATTERN = re.compile(r"(?:segment_\d{5,}\.ts|seg_\d{5,}\.m4s|init\.mp4)")
 
 _DIRECT_COPY_VIDEO_CODECS = frozenset({"h264", "hevc"})
@@ -193,6 +194,19 @@ class HlsSessionManager:
     ) -> HlsSession:
         """Start transcoding one media file into a unique HLS session directory."""
         rendition = resolve_quality(quality)
+        if audio_only:
+            return await self._start_with_encoder(
+                media_path,
+                AUDIO_ONLY_VIDEO_ENCODER,
+                rendition=rendition,
+                start_seconds=start_seconds,
+                audio_only=True,
+                remux=False,
+                width=width,
+                height=height,
+                source_video_codec=source_video_codec,
+                source_audio_codec=source_audio_codec,
+            )
         if remux:
             video_encoder = "copy"
             return await self._start_with_encoder(
@@ -567,7 +581,7 @@ class HlsSessionManager:
                 await self.close_session(session.id)
             except SessionNotFoundError:
                 continue
-            except TranscodeError as exc:
+            except Exception as exc:
                 logger.warning(
                     "Could not stop session %s under cache pressure: %s",
                     session.id,
@@ -598,11 +612,14 @@ class HlsSessionManager:
                     await self.close_session(session_id)
                 except SessionNotFoundError:
                     continue
-                except TranscodeError as exc:
+                except Exception as exc:
                     logger.warning(
                         "Could not clean up idle session %s: %s", session_id, exc
                     )
-            await self._enforce_transcode_quota()
+            try:
+                await self._enforce_transcode_quota()
+            except Exception:
+                logger.exception("Could not enforce the transcode cache quota")
 
     def _software_encoder(self) -> str:
         preferred = self._playback_config.preferred_video_codec.casefold()
