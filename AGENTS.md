@@ -99,7 +99,7 @@ openvideo-server/
 ├── README.md                    # Architecture and product summary
 ├── openvideo_server/
 │   ├── __init__.py
-│   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
+│   ├── main.py                  # FastAPI app factory, lifespan, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
 │   ├── cli.py                   # click commands: server (--background, stop, restart), pair, status, setup, ffmpeg, agent, admin
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
