@@ -42,6 +42,13 @@ ui = [
     "pywebview>=5.0",
 ]
 
+[project.urls]
+Homepage = "https://isaiah1112.github.io/openvideo-server/"
+Documentation = "https://isaiah1112.github.io/openvideo-server/"
+Repository = "https://github.com/isaiah1112/openvideo-server"
+Issues = "https://github.com/isaiah1112/openvideo-server/issues"
+Changelog = "https://github.com/isaiah1112/openvideo-server/releases"
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
