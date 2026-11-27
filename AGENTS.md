@@ -96,7 +96,9 @@ Agents must place new files in the appropriate layer according to this structure
 openvideo-server/
 ├── pyproject.toml               # Dependencies, Ruff, and pytest configs
 ├── AGENTS.md                    # This instruction file
-├── README.md                    # Architecture and product summary
+├── README.md                    # Product summary and documentation link
+├── mkdocs.yml                   # MkDocs Material site configuration
+├── docs/                        # User-facing documentation site
 ├── openvideo_server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, and routing
@@ -191,7 +193,7 @@ async with db.execute(
 - Every interested client is a polling client. Return the job JSON and let it poll; do not hold a request open for the conversion. `POST /downloads` returns `202` for a new job and `200` when it reuses an active one.
 - Conversions write to a `.part` file and atomically replace the final artifact only after the process exits successfully. Check the configured disk-buffer percentage before launching, and return `DISK_LOW`/`FFMPEG_UNAVAILABLE` as `503` instead of starting a doomed encode.
 - The sweeper is the only component that deletes expired artifacts, and it must skip artifacts with an open byte-range stream (`stream_opened`/`stream_closed`). Acknowledging shortens the expiry to `download.ack_grace_seconds`; TTL and ack grace are "whichever comes first", not additive. Admin cache clearing must expire ready jobs whose artifact vanished.
-- Changing the download HTTP or job-state contract requires updating `README.md`, `DOWNLOAD_CLIENT.md`, and `capability_version` together.
+- Changing the download HTTP or job-state contract requires updating `docs/api.md`, `DOWNLOAD_CLIENT.md`, and `capability_version` together.
 
 4.4. Error Handling & HTTP Responses
 
@@ -212,7 +214,7 @@ async with db.execute(
 - "Optimize database" purges history rows whose `device_id` no longer exists (`repository.purge_orphaned_playback_history`) before `PRAGMA optimize`, `wal_checkpoint(TRUNCATE)`, and `VACUUM`, and reports the count through `MaintenanceResult.removed_records`. Keep that order: orphans must be gone before `VACUUM` reclaims the pages.
 - The UI is static HTML with no build step and no external assets. Call server operations through the `AdminBridge` envelope (`{"ok": true, "data": ...}` or `{"ok": false, "error": ...}`) so failures render as messages instead of unhandled promise rejections.
 - Source folders are chosen with the native webview dialog (`window.create_file_dialog(webview.FileDialog.FOLDER)`, wired through `AdminBridge.choose_source_folder`). The page only receives the id, name, and path, and returns them through `save_settings`, so the server stays the only writer.
-- Every entry in the settings `FIELDS` array carries a one-sentence `hint`. The page renders it as a `title` tooltip on the label, the `?` marker, and the input, so every configuration option explains itself without a separate help page. Keep hints in sync with the configuration reference in `README.md`.
+- Every entry in the settings `FIELDS` array carries a one-sentence `hint`. The page renders it as a `title` tooltip on the label, the `?` marker, and the input, so every configuration option explains itself without a separate help page. Keep hints in sync with the configuration reference in `docs/configuration.md`.
 - Source rows keep the fields the table does not edit (`read_only`, and any future keys) and merge the visible columns over them, so saving from the window never drops configuration it did not show.
 - Do not add an HTTP admin listener, and do not fetch the socket from the page; the page talks to Python through the webview bridge.
 

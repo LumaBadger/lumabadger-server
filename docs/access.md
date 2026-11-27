@@ -1,0 +1,86 @@
+# Access & Security
+
+OpenVideo is built for a trusted home network and does not terminate TLS itself.
+Pairing is mandatory, and the admin surface never listens on TCP.
+
+## Pairing
+
+Source browsing, media metadata, thumbnails, streaming, HLS, subtitles, and
+playback-history routes require a bearer token. Pairing is mandatory: request a
+short-lived six-digit PIN from the server host itself via `POST /api/v1/auth/pin`,
+then exchange it once at the public `POST /api/v1/auth/pair` endpoint for a
+device bearer token.
+
+Rejected guesses count toward a lockout for the requesting client address only,
+so one client cannot lock out the rest of the network. From the server host,
+`openvideo-server pair` requests the same PIN and prints it, so the admin window
+is not required. Only the token's SHA-256 digest is persisted.
+
+Clients send the token as `Authorization: Bearer <token>`; missing or invalid
+tokens receive `401 Unauthorized`. Paired devices can be listed and revoked via
+`GET /api/v1/auth/devices` and `DELETE /api/v1/auth/devices/{device_id}`.
+Successful device lookups are cached briefly in memory, and revocation clears the
+affected entries immediately.
+
+Pairing cannot be disabled: `network.require_pairing` must remain `true`, and
+`false` is rejected at startup. `/api/v1/server/info` remains public and reports
+pairing availability. On the server host, the localhost-only `/pair` page
+requests a PIN and displays it for entry on the client.
+
+## Discovery
+
+When `network.local_discovery` is enabled and the `zeroconf` dependency is
+available, the server advertises `_openvideo._tcp.local` via Bonjour with
+`server_id`, `version`, and `requires_auth` TXT records.
+
+## Administration
+
+The server process is the only writer of configuration, the database, and the
+caches. Administration is a presentation client: `openvideo-server admin` opens a
+small native window (pywebview) whose JavaScript bridge calls the server over a
+private Unix socket at `~/Library/Application Support/OpenVideo/admin.sock`. The
+socket is created with `0600` permissions and is never exposed on TCP, so there
+is no admin web surface reachable from the LAN and no CSRF or DNS-rebinding
+exposure. Closing the window exits the admin process; the server keeps running.
+
+The admin window can:
+
+- Edit and save `config.yaml` (a `.bak` copy is kept). Changes take effect after
+  a restart, and the window shows a banner while disk and running settings
+  differ.
+- Add source folders with a native folder picker, then edit the generated id,
+  name, path, or enabled flag before saving.
+- List paired devices and revoke them, which also deletes that device's playback
+  history.
+- Generate a pairing PIN for a new client.
+- Clear derived caches, optimize the SQLite database (vacuuming away playback
+  history left by devices that are no longer paired), reset it after typing
+  `RESET`, and restart the LaunchAgent.
+
+See [Installation](install.md#optional-admin-window) for installing the `ui`
+extra.
+
+## Remote access and TLS
+
+OpenVideo Server serves plain HTTP and does not terminate TLS itself. For remote
+access, terminate TLS at a reverse proxy (Caddy, nginx, or a similar tool) or
+connect over a private VPN overlay such as Tailscale.
+
+When a reverse proxy forwards requests, add its address or CIDR range to
+`network.trusted_proxies` so the server reads the first `X-Forwarded-For` (or
+`X-Real-IP`) entry for loopback detection; without this setting,
+`/api/v1/auth/pin` trusts the direct TCP peer. Set `network.remote_access_enabled`
+to `false` to reject every non-loopback request. Pairing remains mandatory, so
+bearer-token checks cannot be disabled for remote clients.
+
+If you expose the server through a proxy or VPN, list the client-facing base URLs
+in `network.advertised_urls`. Paired clients fetch them from
+`GET /api/v1/server/endpoints` and try each in order. The server does not verify
+reachability: hairpin NAT often makes a self-check fail even when the address
+works for clients. `https` is recommended but not required; the scheme is
+whatever the URL actually uses.
+
+!!! tip "Recommended remote setup"
+    Put Caddy or nginx in front of the server, use a real certificate, set
+    `network.trusted_proxies` to the proxy address, and add the public URL to
+    `network.advertised_urls`. Keep pairing enabled.

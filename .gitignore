@@ -6,6 +6,7 @@ __pycache__/
 .ty_cache/
 dist/
 build/
+site/
 
 # Keep config out of the repo
 config.yaml

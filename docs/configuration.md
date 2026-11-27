@@ -1,0 +1,136 @@
+# Configuration
+
+`config.yaml` is parsed by `pydantic` and validated strictly: unknown keys and
+out-of-range values are rejected at startup, so a typo fails loudly instead of
+being silently ignored. `openvideo-server setup` writes a default file to
+`~/Library/Application Support/OpenVideo/config/config.yaml`; `OPENVIDEO_HOME`
+relocates the Application Support root, and `--config <path>` on any command
+points at a different file.
+
+Settings are read once at startup. After editing the file by hand or saving from
+the admin window, restart the server (`openvideo-server agent restart` for the
+LaunchAgent) to apply them. The admin window writes a `.bak` copy of the previous
+file and shows a banner while the file on disk differs from the running
+configuration.
+
+## Sample file
+
+```yaml
+server:
+  name: "Jesse's Mac Studio"
+  port: 8080
+  bind_address: "0.0.0.0"
+
+network:
+  local_discovery: true
+  remote_access_enabled: true
+  require_pairing: true
+  trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
+  advertised_urls: [] # e.g. ["https://media.example.com:8443"]
+
+playback:
+  max_simultaneous_transcodes: 2
+  hardware_acceleration: true # VideoToolbox (Apple Silicon)
+  preferred_video_codec: "h264"
+  preferred_audio_codec: "aac"
+  session_idle_timeout_seconds: 300
+  hls_segment_seconds: 4
+  disk_buffer_percent: 10
+  transcode_cache_quota_gb: 20
+
+sources:
+  - id: "src-movies"
+    name: "Movies"
+    path: "/Volumes/Media/Movies"
+    enabled: true
+    read_only: true
+  - id: "src-home-videos"
+    name: "Family & iPhone Clips"
+    path: "/Users/jesse/Movies/Family"
+    enabled: true
+    read_only: true
+
+cache:
+  thumbnail_max_dimension: 480
+  cache_retention_days: 30
+
+binaries:
+  ffmpeg: null               # Optional absolute override
+  ffprobe: null
+```
+
+## `server`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `name` | string | `OpenVideo Server` | Name shown to clients. It is also the Bonjour service name (whitespace becomes hyphens) and an input to the stable `server_id`. |
+| `port` | integer, 1-65535 | `8080` | TCP port for the REST API, HLS playlists, and segments. |
+| `bind_address` | string | `0.0.0.0` | Interface passed to uvicorn. `0.0.0.0` listens on every interface; `127.0.0.1` restricts the listener to this Mac. Reachability is still governed by `network.*`. |
+
+## `network`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
+| `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
+| `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Pairing is mandatory; `false` is rejected at startup. Device-management routes always require a token. |
+| `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
+| `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. |
+
+## `playback`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `max_simultaneous_transcodes` | integer, >= 1 | `2` | Number of concurrent HLS sessions. Further session requests return `429` with `Retry-After: 5`. |
+| `hardware_acceleration` | boolean | `true` | Use VideoToolbox encoders when the Mac and ffmpeg build support them; otherwise fall back to `libx264`/`libx265`. |
+| `preferred_video_codec` | string | `h264` | Transcode target. `hevc`/`h265` select HEVC; any other value falls back to H.264. |
+| `preferred_audio_codec` | string | `aac` | Transcode target. `aac` and `mp3` are honored; any other value falls back to AAC. |
+| `session_idle_timeout_seconds` | integer, >= 30 | `300` | Idle HLS sessions are stopped and their scratch directory removed after this many seconds. |
+| `hls_segment_seconds` | integer, 1-30 | `4` | HLS segment duration. Shorter segments seek sooner but produce more requests. |
+| `disk_buffer_percent` | integer, 0-50 | `10` | Minimum free space, as a percentage of the transcode volume's total size, required before an HLS session starts. |
+| `transcode_cache_quota_gb` | integer, >= 0 | `20` | Total scratch-space quota for HLS sessions. When exceeded, the least recently accessed sessions are stopped. `0` disables the quota. |
+
+## `download`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `ttl_hours` | integer, >= 1 | `24` | Hours a ready conversion artifact is retained from the time it became ready. |
+| `ack_grace_seconds` | integer, >= 0 | `900` | Seconds a downloaded artifact is kept after the client acknowledges it, so retries and interrupted downloads still succeed. |
+| `conversion_sessions` | integer, >= 1 | `2` | Concurrent background conversion processes, independent of `playback.max_simultaneous_transcodes`. |
+| `disk_buffer_percent` | integer, 0-50 | `10` | Minimum free space, as a percentage of the cache volume's total size, required before a conversion starts. |
+| `max_active_jobs_per_device` | integer, >= 1 | `2` | Active queued plus converting jobs a single device may own; further requests return `429`. |
+| `queue_depth` | integer, >= 0 | `4` | Waiting conversions allowed beyond the running sessions; when full, new requests return `429` with `Retry-After`. |
+
+## `sources`
+
+A list of folders the server may stream from. The list is empty by default, and
+each entry requires `id`, `name`, and `path`:
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `id` | string | required | Unique opaque prefix used in client paths and media IDs. Changing it invalidates saved client links and history. |
+| `name` | string | required | Display name returned by `/api/v1/sources`. |
+| `path` | absolute path | required | Root of the source. `~` is expanded; relative paths are rejected. Every browse and stream request is contained under this root. |
+| `enabled` | boolean | `true` | Disabled sources are not listed or browsable. |
+| `read_only` | boolean | `true` | Reported to clients as read-only. The server never writes inside a source. |
+
+Duplicate `id` values are rejected.
+
+## `cache`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `thumbnail_max_dimension` | integer, >= 1 | `480` | Longest edge of generated thumbnails, in pixels. |
+| `cache_retention_days` | integer, >= 0 | `30` | Cache files older than this are removed when the server starts. `0` disables automatic purging. |
+
+## `binaries`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `ffmpeg` | string or null | `null` | Absolute path to an `ffmpeg` binary. |
+| `ffprobe` | string or null | `null` | Absolute path to an `ffprobe` binary. |
+
+Each binary is resolved in this order: the `binaries.*` override, the managed
+copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
+`openvideo-server ffmpeg status`, `openvideo-server ffmpeg install --force`, or
+`openvideo-server ffmpeg update` to inspect or refresh the managed copies.

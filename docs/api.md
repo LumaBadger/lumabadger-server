@@ -1,0 +1,133 @@
+# API (v1 REST)
+
+All path parameters refer to opaque IDs to prevent path leakage.
+
+Media, browsing, thumbnail, streaming, subtitle, playback, download, and history
+routes require `Authorization: Bearer <token>`. Pairing is mandatory, so
+`require_pairing: false` is rejected at startup rather than allowing anonymous
+access. Device-management routes always require a bearer token. See
+[Access & Security](access.md) for the pairing flow.
+
+## Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/v1/server/info` | Server name/version, pairing requirement and availability, supported capabilities (public identity probe) |
+| `GET` | `/api/v1/server/endpoints` | Advertised external, Bonjour, and LAN base URLs (requires bearer token) |
+| `POST` | `/api/v1/auth/pin` | Issue a short-lived pairing PIN (loopback requests only) |
+| `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token |
+| `GET` | `/api/v1/auth/devices` | List paired devices (requires bearer token) |
+| `DELETE` | `/api/v1/auth/devices/{device_id}` | Revoke a paired device (requires bearer token) |
+| `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`) |
+| `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
+| `GET` | `/api/v1/browse?path={path}` | Browse a logical client path (`/` lists configured sources) |
+| `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
+| `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
+| `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached video, image, or audio artwork preview |
+| `GET` | `/api/v1/thumbnails/{media_id}?size={px}` | Legacy thumbnail alias for older clients |
+| `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
+| `POST` | `/api/v1/playback/session` | Select Direct Play when client capabilities match the media; otherwise create an HLS session |
+| `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS master playlist for the selected transcode rendition |
+| `GET` | `/api/v1/playback/{session_id}/{segment_name}` | HLS transport-stream segment |
+| `DELETE` | `/api/v1/playback/{session_id}` | Stop a playback session and remove its transcode files |
+| `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
+| `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
+| `GET` | `/api/v1/history` | List recently played media and resume timestamps |
+| `DELETE` | `/api/v1/history/{media_id}` | Delete one media's playback history for the current device |
+| `DELETE` | `/api/v1/history` | Clear playback history for the current device |
+| `GET` | `/api/v1/media/{media_id}/download` | Download the original media file |
+| `GET` | `/api/v1/download/{media_id}` | Legacy download alias |
+| `POST` | `/api/v1/downloads` | Queue a background conversion for offline playback; returns `202` for a new job, `200` for a reused active job, or `429` when limits are reached |
+| `GET` | `/api/v1/downloads` | List the current device's conversion jobs |
+| `GET` | `/api/v1/downloads/{job_id}` | Poll one conversion job (`410` once expired) |
+| `GET` | `/api/v1/downloads/{job_id}/file` | Download a ready artifact with HTTP byte ranges (`409` while not ready) |
+| `POST` | `/api/v1/downloads/{job_id}/acknowledge` | Record a completed download so the artifact can be removed after the grace period |
+| `DELETE` | `/api/v1/downloads/{job_id}` | Cancel a job and remove its artifact |
+
+The interactive OpenAPI documentation is served by the running server at `/docs`
+and `/redoc`.
+
+## Server endpoints and identity probing
+
+`GET /api/v1/server/endpoints` returns the addresses a paired client may try. It
+always requires `Authorization: Bearer <token>` and never verifies that an
+address is reachable:
+
+```json
+{
+  "server_id": "8f1c0e6a-...",
+  "endpoints": [
+    {"url": "https://media.example.com:8443", "kind": "external", "label": "media.example.com"},
+    {"url": "http://mac-mini.local:8888", "kind": "bonjour", "label": "Bonjour"},
+    {"url": "http://192.168.1.20:8888", "kind": "lan", "label": "Home LAN"}
+  ]
+}
+```
+
+`kind` is `external` (from `network.advertised_urls`, in configuration order),
+`bonjour` (the advertised mDNS name), or `lan` (the first non-loopback IPv4
+address). Bonjour and LAN entries are omitted when the listener is bound to a
+loopback address; LAN is also omitted when no non-loopback IPv4 address exists,
+and Bonjour is omitted when `local_discovery` is false. Clients should try the
+listed URLs in order and fall back to Bonjour discovery.
+
+Before sending a bearer token, a client confirms the candidate belongs to the
+saved server with the public `GET /api/v1/server/info`, which returns
+`server_id` without authentication. `server_id` is derived from the configured
+server name and the Mac's hostname, so renaming the server or the host changes
+it and invalidates saved pairings. Endpoint lists are deliberately not published
+in Bonjour TXT records, which are length-limited and unauthenticated; discovery
+is only a local hint.
+
+!!! note "Backward compatibility"
+    `network.advertised_urls` defaults to an empty list, so older configuration
+    files load unchanged, and clients that do not call the endpoints route keep
+    using Bonjour or a saved URL. A server without the route answers `404`;
+    clients should treat that as "no advertised endpoints" rather than an error.
+    The route adds a `server_endpoints` capability to `/api/v1/server/info`
+    without changing `capability_version`.
+
+## Playback sessions
+
+Playback session requests may include `client_capabilities` with `video_codecs`,
+`audio_codecs`, and `containers` arrays. Direct Play is selected only when the
+container and every audio/video codec are supported. If capabilities are omitted
+or incompatible, video media falls back to HLS. Audio-only media that cannot be
+played directly falls back to audio-only HLS with AAC, so clients always receive
+a playable session for supported audio files. FLAC and Opus are server-transcoded
+unless the client declares native support. Audio-only HLS sessions report
+`video_encoder` as `none` because no video encoder is selected.
+
+HLS sessions use an EVENT media playlist that is served as soon as FFmpeg writes
+its first segment, so playback starts while the rest of the file is still being
+transcoded. A playlist request waits at most 15 seconds for that first segment
+and returns `503` with `Retry-After` if the encoder has not produced one yet.
+
+`/api/v1/server/info` reports `capability_version: 4`, an `audio_capabilities`
+object with the server's native `containers` and `codecs`, and the
+`audio_playback`, `audio_direct_play`, `audio_artwork`, and `download_jobs`
+capabilities, plus `server_endpoints` for the authenticated URL list. Audio
+thumbnails use embedded cover art when present and otherwise return a generated
+neutral placeholder image. M4A audio is served with `Content-Type: audio/mp4`
+for AVPlayer compatibility.
+
+## Offline downloads
+
+`POST /api/v1/downloads` accepts a `media_id`, an optional `quality` (`low`,
+`medium`, or `high`), and the client's `client_capabilities`. The server probes
+the source and prefers a remux into the requested container; a re-encode is used
+only when the client cannot play the source tracks. Converted video is always
+H.264/AAC in MP4, and audio-only sources produce M4A. Conversion runs in its own
+pool so it never starves live playback. Jobs are per-device and are deduplicated
+on device, media, source fingerprint, and resolved profile while an active job
+exists.
+
+A job becomes `ready` and stays downloadable for `download.ttl_hours` from the
+time it became ready. Acknowledging shortens that deadline to
+`download.ack_grace_seconds` from the acknowledge, and the background sweeper
+removes the artifact when either deadline arrives, skipping files that are still
+streaming. Acknowledging and deleting return no content. Clients should poll
+`GET /api/v1/downloads/{job_id}` and download the artifact with
+`GET /api/v1/downloads/{job_id}/file` using byte ranges.
+
+See [Configuration](configuration.md#download) for the download limits.
