@@ -58,6 +58,11 @@ uv run pytest tests/integration -v
 # Run the local development server
 uv run openvideo-server --config config.yaml
 
+# Background server lifecycle (PID file under Application Support)
+uv run openvideo-server --config config.yaml server --background
+uv run openvideo-server server stop
+uv run openvideo-server server restart
+
 # Exercise the installed runtime
 uv run openvideo-server setup
 uv run openvideo-server ffmpeg status
@@ -80,7 +85,7 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, CORS, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: server [--background], pair, status, setup, ffmpeg, agent, admin
+│   ├── cli.py                   # click commands: server (--background, stop, restart), pair, status, setup, ffmpeg, agent, admin
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)

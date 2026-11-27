@@ -71,6 +71,11 @@ def log_directory() -> Path:
     return application_support_directory() / "logs"
 
 
+def server_pid_path() -> Path:
+    """Return the file that records the background server process ID."""
+    return application_support_directory() / "server.pid"
+
+
 def admin_socket_path() -> Path:
     """Return the Unix domain socket used by the local admin service."""
     return application_support_directory() / "admin.sock"

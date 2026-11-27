@@ -2,9 +2,12 @@
 
 import json
 import logging
+import os
+import signal
 import sqlite3
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -63,7 +66,7 @@ def main(ctx: click.Context, config_path: Path | None) -> None:
         ctx.invoke(server, background=False)
 
 
-@main.command()
+@main.group(invoke_without_command=True)
 @click.option(
     "--background",
     is_flag=True,
@@ -71,7 +74,9 @@ def main(ctx: click.Context, config_path: Path | None) -> None:
 )
 @click.pass_context
 def server(ctx: click.Context, background: bool) -> None:
-    """Start the API server (default command)."""
+    """Start or manage the API server (default command)."""
+    if ctx.invoked_subcommand is not None:
+        return
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
     if background:
@@ -86,6 +91,22 @@ def server(ctx: click.Context, background: bool) -> None:
         host=config.server.bind_address,
         port=config.server.port,
     )
+
+
+@server.command("stop")
+def server_stop() -> None:
+    """Stop the background server started with --background."""
+    _stop_background_server()
+
+
+@server.command("restart")
+@click.pass_context
+def server_restart(ctx: click.Context) -> None:
+    """Restart the background server started with --background."""
+    config_path = _resolve_config_path(ctx.obj.get("config_path"))
+    config = load_config(config_path)
+    _stop_background_server()
+    _start_background_server(config_path, config)
 
 
 @main.command(hidden=True)
@@ -164,6 +185,25 @@ def _probe_server(url: str, *, timeout_seconds: float = 2.0) -> ServerProbe:
     )
 
 
+_STOP_TIMEOUT_SECONDS = 10.0
+_SERVER_COMMAND_MARKER = "openvideo_server.cli"
+
+
+def _server_process_command(pid: int) -> str | None:
+    """Return a process command line, or None when the process is not running."""
+    try:
+        result = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    command = result.stdout.strip()
+    return command or None
+
+
 def _start_background_server(config_path: Path, config: AppConfig) -> None:
     """Start a detached server process that logs beside the LaunchAgent logs."""
     url = _probe_url(config.server.bind_address, config.server.port)
@@ -198,9 +238,80 @@ def _start_background_server(config_path: Path, config: AppConfig) -> None:
         raise click.ClickException(
             f"Could not start the OpenVideo server in the background: {exc}"
         ) from exc
+    pid_path = runtime.server_pid_path()
+    try:
+        runtime.ensure_directory(pid_path.parent)
+        pid_path.write_text(f"{process.pid}\n", encoding="utf-8")
+    except OSError as exc:
+        process.terminate()
+        raise click.ClickException(
+            f"Could not record the OpenVideo server PID at {pid_path}: {exc}"
+        ) from exc
     click.echo(f"Started the OpenVideo server in the background (pid {process.pid}).")
     click.echo(f"Logs: {stdout_path}")
     click.echo(f"Errors: {stderr_path}")
+    click.echo(f"PID file: {pid_path}")
+
+
+def _stop_background_server() -> bool:
+    """Stop the process recorded in the background server PID file."""
+    pid_path = runtime.server_pid_path()
+    try:
+        raw_pid = pid_path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        click.echo("No background OpenVideo server is running.")
+        return False
+    except OSError as exc:
+        raise click.ClickException(f"Could not read {pid_path}: {exc}") from exc
+    try:
+        pid = int(raw_pid)
+    except ValueError:
+        pid = 0
+    if pid <= 0:
+        pid_path.unlink(missing_ok=True)
+        click.echo(f"Removed an invalid OpenVideo PID file at {pid_path}.")
+        return False
+    command = _server_process_command(pid)
+    if command is not None and _SERVER_COMMAND_MARKER not in command:
+        raise click.ClickException(
+            f"PID {pid} is not an OpenVideo server; refusing to stop it. "
+            f"Remove {pid_path} if it is stale."
+        )
+    if command is None:
+        pid_path.unlink(missing_ok=True)
+        click.echo(
+            "No background OpenVideo server is running; removed a stale PID file."
+        )
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pid_path.unlink(missing_ok=True)
+        click.echo(
+            "No background OpenVideo server is running; removed a stale PID file."
+        )
+        return False
+    except OSError as exc:
+        raise click.ClickException(
+            f"Could not stop the OpenVideo server (pid {pid}): {exc}"
+        ) from exc
+    deadline = time.monotonic() + _STOP_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        if _server_process_command(pid) is None:
+            break
+        time.sleep(0.1)
+    else:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            raise click.ClickException(
+                f"Could not stop the OpenVideo server (pid {pid}): {exc}"
+            ) from exc
+    pid_path.unlink(missing_ok=True)
+    click.echo(f"Stopped the background OpenVideo server (pid {pid}).")
+    return True
 
 
 def _request_pairing_pin(url: str, *, timeout_seconds: float = 5.0) -> PairingPin:

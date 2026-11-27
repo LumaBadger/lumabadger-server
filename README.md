@@ -87,7 +87,9 @@ On macOS, OpenVideo isolates runtime, cache, and operational state inside `~/Lib
 ├── transcode/
 │   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
 ├── logs/
-│   └── openvideo.log        # Rolling server diagnostic logs
+│   ├── server.log           # Detached/LaunchAgent stdout
+│   └── server.error.log     # Detached/LaunchAgent stderr
+├── server.pid               # PID of the detached server, when running
 └── admin.sock               # 0600 Unix socket for the local admin window
 ```
 
@@ -179,8 +181,16 @@ exits: stdout is appended to
 `~/Library/Application Support/OpenVideo/logs/server.log` and stderr to
 `server.error.log` in the same directory, matching the LaunchAgent. The command
 prints the new PID and both log paths, and refuses to start if the configured
-address already answers. It does not write a PID file or install the
-LaunchAgent.
+address already answers.
+
+Background starts record their PID in
+`~/Library/Application Support/OpenVideo/server.pid`. Use
+`openvideo-server server stop` to send SIGTERM (escalating to SIGKILL after ten
+seconds) and remove the file, or `openvideo-server server restart` to stop and
+start a fresh background process. A stale PID file is removed automatically; a
+PID that belongs to another program is never signaled. Foreground servers and
+the LaunchAgent are not tracked by this file: use Ctrl-C or
+`openvideo-server agent restart` for those.
 
 Check or refresh the media binaries at any time:
 

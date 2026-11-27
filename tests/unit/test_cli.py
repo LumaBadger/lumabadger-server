@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import signal
 import sys
 import urllib.error
 import urllib.request
@@ -88,6 +89,9 @@ def test_server_command_is_named_server_with_a_hidden_alias() -> None:
     commands = cli.main.commands
 
     assert "server" in commands
+    server = commands["server"]
+    assert isinstance(server, click.Group)
+    assert set(server.commands) == {"restart", "stop"}
     assert commands["serve"].hidden is True
 
 
@@ -143,6 +147,8 @@ def test_server_background_starts_a_detached_process(
     )
     log_directory = tmp_path / "logs"
     monkeypatch.setattr(cli.runtime, "log_directory", lambda: log_directory)
+    pid_path = tmp_path / "server.pid"
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
     monkeypatch.setattr(
         cli,
         "_probe_server",
@@ -183,8 +189,10 @@ def test_server_background_starts_a_detached_process(
     assert kwargs["close_fds"] is True
     assert (log_directory / "server.log").exists()
     assert (log_directory / "server.error.log").exists()
+    assert pid_path.read_text(encoding="utf-8") == "4321\n"
     assert "pid 4321" in result.output
     assert str(log_directory / "server.log") in result.output
+    assert str(pid_path) in result.output
 
 
 def test_server_background_refuses_to_start_when_already_running(
@@ -214,6 +222,132 @@ def test_server_background_refuses_to_start_when_already_running(
 
     assert result.exit_code == 1
     assert "already running" in result.output
+
+
+def test_server_stop_terminates_the_recorded_process(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+    running = True
+    signals: list[tuple[int, int]] = []
+
+    def fake_command(pid: int) -> str | None:
+        if running:
+            return "python -m openvideo_server.cli server"
+        return None
+
+    def fake_kill(pid: int, signal_number: int) -> None:
+        nonlocal running
+        signals.append((pid, signal_number))
+        running = False
+
+    monkeypatch.setattr(cli, "_server_process_command", fake_command)
+    monkeypatch.setattr(cli.os, "kill", fake_kill)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
+
+    assert result.exit_code == 0, result.output
+    assert signals == [(4321, signal.SIGTERM)]
+    assert not pid_path.exists()
+    assert "Stopped the background OpenVideo server (pid 4321)." in result.output
+
+
+def test_server_stop_removes_a_stale_pid_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+    monkeypatch.setattr(cli, "_server_process_command", lambda pid: None)
+
+    def fail_kill(pid: int, signal_number: int) -> None:
+        raise AssertionError("kill must not be called")
+
+    monkeypatch.setattr(cli.os, "kill", fail_kill)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
+
+    assert result.exit_code == 0, result.output
+    assert "removed a stale PID file" in result.output
+    assert not pid_path.exists()
+
+
+def test_server_stop_refuses_to_kill_an_unrelated_process(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+    monkeypatch.setattr(
+        cli,
+        "_server_process_command",
+        lambda pid: "/usr/bin/some-other-process",
+    )
+
+    def fail_kill(pid: int, signal_number: int) -> None:
+        raise AssertionError("kill must not be called")
+
+    monkeypatch.setattr(cli.os, "kill", fail_kill)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
+
+    assert result.exit_code == 1
+    assert "is not an OpenVideo server" in result.output
+    assert pid_path.exists()
+
+
+def test_server_stop_reports_when_nothing_is_running(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        cli.runtime,
+        "server_pid_path",
+        lambda: tmp_path / "missing.pid",
+    )
+
+    result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
+
+    assert result.exit_code == 0, result.output
+    assert "No background OpenVideo server is running." in result.output
+
+
+def test_server_restart_stops_then_starts_the_background_server(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",
+        encoding="utf-8",
+    )
+    calls: list[str] = []
+    started: list[Path] = []
+
+    def fake_stop() -> bool:
+        calls.append("stop")
+        return True
+
+    def fake_start(config_path: Path, config: object) -> None:
+        calls.append("start")
+        started.append(config_path)
+
+    monkeypatch.setattr(cli, "_stop_background_server", fake_stop)
+    monkeypatch.setattr(cli, "_start_background_server", fake_start)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "server", "restart"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert calls == ["stop", "start"]
+    assert started == [config_file]
 
 
 def test_probe_url_rewrites_wildcard_binds() -> None:
