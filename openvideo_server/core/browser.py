@@ -126,6 +126,12 @@ class _Source:
     read_only: bool
 
 
+@dataclass(frozen=True)
+class _EntryCandidate:
+    name: str
+    is_directory: bool
+
+
 class Browser:
     """Browse configured roots without traversing or indexing entire trees."""
 
@@ -245,13 +251,20 @@ class Browser:
         try:
             if not directory_path.is_dir():
                 raise SourceUnavailableError("Directory is unavailable")
-            entries = self._read_entries(source, relative_path, directory_path)
+            candidates = self._scan_entry_candidates(directory_path)
+            total_entries = len(candidates)
+            selected = (
+                candidates[offset:]
+                if limit is None
+                else candidates[offset : offset + limit]
+            )
+            page = [
+                self._build_entry(source, relative_path, candidate, directory_path)
+                for candidate in selected
+            ]
         except OSError as exc:
             raise DirectoryReadError("Could not read configured directory") from exc
 
-        entries.sort(key=lambda entry: (entry.name.casefold(), entry.name))
-        total_entries = len(entries)
-        page = entries[offset:] if limit is None else entries[offset : offset + limit]
         self._persist_identifier_store()
         return DirectoryListing(
             source_id=source.id,
@@ -283,46 +296,51 @@ class Browser:
         media_path = self.get_media_path(media_id)
         return media_path.name, _file_kind(media_path.name)
 
-    def _read_entries(
+    def _scan_entry_candidates(
         self,
-        source: _Source,
-        relative_directory: PurePosixPath,
         directory_path: Path,
-    ) -> list[DirectoryEntry]:
-        entries: list[DirectoryEntry] = []
+    ) -> list[_EntryCandidate]:
+        candidates: list[_EntryCandidate] = []
         with os.scandir(directory_path) as directory_entries:
             for entry in directory_entries:
                 if entry.is_symlink():
                     continue
-
-                relative_path = relative_directory / entry.name
-                resolve_source_path(source.root, relative_path)
                 if entry.is_dir(follow_symlinks=False):
-                    kind = EntryKind.DIRECTORY
-                    is_directory = True
-                    size_bytes = None
+                    candidates.append(_EntryCandidate(entry.name, is_directory=True))
                 elif entry.is_file(follow_symlinks=False):
-                    kind = _file_kind(entry.name)
-                    is_directory = False
-                    size_bytes = entry.stat(follow_symlinks=False).st_size
-                else:
-                    continue
+                    candidates.append(_EntryCandidate(entry.name, is_directory=False))
+        candidates.sort(
+            key=lambda candidate: (candidate.name.casefold(), candidate.name)
+        )
+        return candidates
 
-                stat = entry.stat(follow_symlinks=False)
-                entries.append(
-                    DirectoryEntry(
-                        id=self._register_identifier(
-                            source.id,
-                            relative_path,
-                            is_directory=is_directory,
-                        ),
-                        name=entry.name,
-                        kind=kind,
-                        size_bytes=size_bytes,
-                        modified_at=int(stat.st_mtime),
-                    )
-                )
-        return entries
+    def _build_entry(
+        self,
+        source: _Source,
+        relative_directory: PurePosixPath,
+        candidate: _EntryCandidate,
+        directory_path: Path,
+    ) -> DirectoryEntry:
+        relative_path = relative_directory / candidate.name
+        resolved_path = resolve_source_path(source.root, relative_path)
+        stat = resolved_path.stat()
+        if candidate.is_directory:
+            kind = EntryKind.DIRECTORY
+            size_bytes = None
+        else:
+            kind = _file_kind(candidate.name)
+            size_bytes = stat.st_size
+        return DirectoryEntry(
+            id=self._register_identifier(
+                source.id,
+                relative_path,
+                is_directory=candidate.is_directory,
+            ),
+            name=candidate.name,
+            kind=kind,
+            size_bytes=size_bytes,
+            modified_at=int(stat.st_mtime),
+        )
 
     def _register_identifier(
         self,

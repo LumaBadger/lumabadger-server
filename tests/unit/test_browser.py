@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+import openvideo_server.core.browser as browser_module
 from openvideo_server.config import SourceConfig
 from openvideo_server.core.browser import (
     Browser,
@@ -48,6 +49,51 @@ def test_browse_source_returns_sorted_entries_with_opaque_ids(
     ]
     assert all(str(source_root) not in entry.id for entry in listing.entries)
     assert browser.get_media_path(listing.entries[-1].id) == source_root / "Zebra.mp4"
+
+
+def test_pagination_builds_only_the_requested_page(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    for filename in (
+        "delta.mp4",
+        "Alpha.mp4",
+        "charlie.mp3",
+        "bravo.txt",
+        "echo.mp4",
+    ):
+        (source_root / filename).write_bytes(b"media")
+
+    resolved_paths: list[str] = []
+    real_resolve_source_path = browser_module.resolve_source_path
+
+    def tracking_resolve(
+        source_root: str | Path,
+        relative_path: str | Path,
+    ) -> Path:
+        resolved_paths.append(PurePosixPath(relative_path).as_posix())
+        return real_resolve_source_path(source_root, relative_path)
+
+    monkeypatch.setattr(browser_module, "resolve_source_path", tracking_resolve)
+    browser = Browser([_source(source_root)])
+
+    first_page = browser.browse_source("films", limit=2, offset=1)
+
+    assert [entry.name for entry in first_page.entries] == ["bravo.txt", "charlie.mp3"]
+    assert first_page.total_entries == 5
+    assert first_page.offset == 1
+    assert first_page.limit == 2
+    assert first_page.has_more is True
+    assert resolved_paths == [".", "bravo.txt", "charlie.mp3"]
+
+    last_page = browser.browse_source("films", limit=2, offset=4)
+
+    assert [entry.name for entry in last_page.entries] == ["echo.mp4"]
+    assert last_page.total_entries == 5
+    assert last_page.has_more is False
+    assert resolved_paths == [".", "bravo.txt", "charlie.mp3", ".", "echo.mp4"]
 
 
 def test_browse_nested_directory_and_ids_are_deterministic(tmp_path: Path) -> None:

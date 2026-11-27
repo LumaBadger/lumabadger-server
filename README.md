@@ -55,7 +55,7 @@ The server is implemented in **Python 3 (AsyncIO) + FastAPI + Uvicorn**, interac
 
 ### Core Components
 1. **FastAPI Application:** Serves REST endpoints, OpenAPI documentation, and asynchronous byte-range video streaming.
-2. **Virtual File Browser:** Traverses configured source directories on demand, validating and sandboxing paths against path-traversal attacks (`..`).
+2. **Virtual File Browser:** Traverses configured source directories on demand, validating and sandboxing paths against path-traversal attacks (`..`). Paginated listings sort lightweight directory names and build metadata plus opaque IDs only for the requested page.
 3. **Media Inspector (`ffprobe`):** Probes duration, container, video/audio codecs, display dimensions, orientation/rotation tags, and subtitle tracks. Successful results are cached in a bounded in-memory LRU keyed by file size + modification time; probe concurrency and runtime are capped.
 4. **Transcoding Pipeline (`ffmpeg`):**
    - Direct Play: Serves native MP4/M4V/MOV video and M4A/MP3/WAV/ADTS AAC/CAF/AIFF audio directly via HTTP Byte-Range requests.
