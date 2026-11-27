@@ -204,6 +204,38 @@ def _server_process_command(pid: int) -> str | None:
     return command or None
 
 
+def _report_background_server() -> None:
+    """Report the background server recorded in the PID file, if any."""
+    pid_path = runtime.server_pid_path()
+    try:
+        raw_pid = pid_path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        click.echo("Background server: not running (no PID file)")
+        return
+    except OSError as exc:
+        click.echo(f"Background server: unknown (could not read {pid_path}: {exc})")
+        return
+    try:
+        pid = int(raw_pid)
+    except ValueError:
+        pid = 0
+    if pid <= 0:
+        click.echo(f"Background server: unknown (invalid PID file at {pid_path})")
+        return
+    command = _server_process_command(pid)
+    if command is None:
+        click.echo(
+            f"Background server: not running (stale PID file at {pid_path}, pid {pid})"
+        )
+    elif _SERVER_COMMAND_MARKER not in command:
+        click.echo(
+            f"Background server: unknown (PID file at {pid_path} points to "
+            f"another process, pid {pid})"
+        )
+    else:
+        click.echo(f"Background server: running (pid {pid}, {pid_path})")
+
+
 def _start_background_server(config_path: Path, config: AppConfig) -> None:
     """Start a detached server process that logs beside the LaunchAgent logs."""
     url = _probe_url(config.server.bind_address, config.server.port)
@@ -465,6 +497,8 @@ def status(ctx: click.Context) -> None:
         click.echo(f"LaunchAgent: installed at {plist_path}")
     else:
         click.echo("LaunchAgent: not installed")
+
+    _report_background_server()
 
     if invalid_config:
         ctx.exit(1)

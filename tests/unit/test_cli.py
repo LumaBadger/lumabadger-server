@@ -380,6 +380,14 @@ def test_status_reports_running_server_and_database(
         "launch_agent_plist_path",
         lambda: tmp_path / "missing.plist",
     )
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+    monkeypatch.setattr(
+        cli,
+        "_server_process_command",
+        lambda pid: "python -m openvideo_server.cli server",
+    )
     probed: list[str] = []
 
     def fake_probe(url: str, *, timeout_seconds: float = 2.0) -> cli.ServerProbe:
@@ -408,6 +416,7 @@ def test_status_reports_running_server_and_database(
     assert "Sources: 2 (1 enabled)" in result.output
     assert "1 paired devices, 1 history records" in result.output
     assert "LaunchAgent: not installed" in result.output
+    assert f"Background server: running (pid 4321, {pid_path})" in result.output
 
 
 def test_status_reports_stopped_server(
@@ -430,6 +439,11 @@ def test_status_reports_stopped_server(
         lambda: tmp_path / "missing.plist",
     )
     monkeypatch.setattr(
+        cli.runtime,
+        "server_pid_path",
+        lambda: tmp_path / "server.pid",
+    )
+    monkeypatch.setattr(
         cli,
         "_probe_server",
         lambda url, *, timeout_seconds=2.0: cli.ServerProbe(
@@ -448,6 +462,7 @@ def test_status_reports_stopped_server(
     assert "Connection refused" in result.output
     assert "Pairing: required" in result.output
     assert "Database:" in result.output and "(missing)" in result.output
+    assert "Background server: not running (no PID file)" in result.output
 
 
 def test_status_rejects_invalid_configuration(
@@ -466,6 +481,11 @@ def test_status_rejects_invalid_configuration(
         "launch_agent_plist_path",
         lambda: tmp_path / "missing.plist",
     )
+    monkeypatch.setattr(
+        cli.runtime,
+        "server_pid_path",
+        lambda: tmp_path / "server.pid",
+    )
 
     result = click.testing.CliRunner().invoke(
         cli.main,
@@ -475,6 +495,90 @@ def test_status_rejects_invalid_configuration(
     assert result.exit_code == 1
     assert "(invalid)" in result.output
     assert "Server: unknown" in result.output
+    assert "Background server: not running (no PID file)" in result.output
+
+
+def test_status_reports_a_stale_background_pid_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "database_path", lambda: tmp_path / "db.sqlite")
+    monkeypatch.setattr(
+        cli.runtime,
+        "launch_agent_plist_path",
+        lambda: tmp_path / "missing.plist",
+    )
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+    monkeypatch.setattr(cli, "_server_process_command", lambda pid: None)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(tmp_path / "missing.yaml"), "status"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (
+        f"Background server: not running (stale PID file at {pid_path}, pid 4321)"
+        in result.output
+    )
+
+
+def test_status_reports_an_invalid_background_pid_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("not-a-pid\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "database_path", lambda: tmp_path / "db.sqlite")
+    monkeypatch.setattr(
+        cli.runtime,
+        "launch_agent_plist_path",
+        lambda: tmp_path / "missing.plist",
+    )
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(tmp_path / "missing.yaml"), "status"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (
+        f"Background server: unknown (invalid PID file at {pid_path})" in result.output
+    )
+
+
+def test_status_reports_a_pid_file_for_another_process(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "database_path", lambda: tmp_path / "db.sqlite")
+    monkeypatch.setattr(
+        cli.runtime,
+        "launch_agent_plist_path",
+        lambda: tmp_path / "missing.plist",
+    )
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+    monkeypatch.setattr(
+        cli,
+        "_server_process_command",
+        lambda pid: "/usr/bin/some-other-process",
+    )
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(tmp_path / "missing.yaml"), "status"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (
+        f"Background server: unknown (PID file at {pid_path} points to "
+        "another process, pid 4321)" in result.output
+    )
 
 
 class _FakeUrlResponse:

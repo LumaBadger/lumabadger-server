@@ -240,3 +240,4 @@ async with db.execute(
    - Drive commands with `click.testing.CliRunner` and pass `--config` explicitly.
    - Stub the HTTP probe (`urllib.request.urlopen`) instead of starting a server, and seed SQLite fixtures through `connect_database` rather than hand-written inserts.
    - `status` must exit zero when the server is stopped or the configuration is missing; only an unreadable configuration file exits non-zero.
+   - `status` also reports the background PID file state; a missing, stale, or unrelated PID must not make it fail.
