@@ -97,7 +97,7 @@ openvideo-server/
 ├── pyproject.toml               # Dependencies, Ruff, and pytest configs
 ├── AGENTS.md                    # This instruction file
 ├── README.md                    # Product summary and documentation link
-├── mkdocs.yml                   # MkDocs Material site configuration
+├── zensical.toml                # Zensical site configuration
 ├── docs/                        # User-facing documentation site
 ├── openvideo_server/
 │   ├── __init__.py

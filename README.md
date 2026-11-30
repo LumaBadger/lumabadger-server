@@ -96,11 +96,11 @@ uv run ty check
 uv run pytest tests/unit -v
 ```
 
-The docs site is built with MkDocs Material:
+The docs site is built with Zensical:
 
 ```bash
 pip install -r docs/requirements.txt
-mkdocs serve
+zensical serve
 ```
 
 ## License

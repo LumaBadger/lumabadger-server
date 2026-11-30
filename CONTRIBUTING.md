@@ -35,14 +35,14 @@ Integration tests need a real `ffmpeg` and are not part of pull-request CI:
 uv run pytest tests/integration -v
 ```
 
-The docs site builds with MkDocs Material:
+The docs site builds with Zensical:
 
 ```bash
 pip install -r docs/requirements.txt
-mkdocs build --strict
+zensical build --strict
 ```
 
-For a local preview, run `mkdocs serve`.
+For a local preview, run `zensical serve`.
 
 ## Guidelines
 
