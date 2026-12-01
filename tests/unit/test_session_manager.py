@@ -782,3 +782,97 @@ async def test_hls_session_does_not_serve_partial_output_after_failure(
         with pytest.raises(TranscodeError):
             manager.get_segment_path(session.id, "segment_00000.ts")
         await manager.close_all()
+
+
+@pytest.mark.asyncio
+async def test_unknown_duration_resume_seeks_after_input(tmp_path: Path) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXTINF:4.000000,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
+            encoding="utf-8",
+        )
+        (session_directory / "segment_00000.ts").write_bytes(b"segment")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(
+            tmp_path / "clip.wmv",
+            start_seconds=2.0,
+        )
+        await session.monitor_task
+        await manager.close_all()
+
+    assert len(commands) == 1
+    arguments = commands[0]
+    assert arguments.index("-ss") > arguments.index("-i")
+
+
+@pytest.mark.asyncio
+async def test_resume_falls_back_to_output_seek_when_input_seek_is_empty(
+    tmp_path: Path,
+) -> None:
+    commands: list[tuple[str, ...]] = []
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        commands.append(args)
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        arguments = list(args)
+        input_index = arguments.index("-i")
+        seek_index = arguments.index("-ss") if "-ss" in arguments else None
+        if seek_index is not None and seek_index < input_index:
+            (session_directory / "stream.m3u8").write_text(
+                "#EXTM3U\n#EXTINF:0.000000,\nsegment_00000.ts\n"
+                "#EXT-X-ENDLIST\n",
+                encoding="utf-8",
+            )
+            (session_directory / "segment_00000.ts").write_bytes(b"")
+        else:
+            (session_directory / "stream.m3u8").write_text(
+                "#EXTM3U\n#EXTINF:4.000000,\nsegment_00000.ts\n"
+                "#EXT-X-ENDLIST\n",
+                encoding="utf-8",
+            )
+            (session_directory / "segment_00000.ts").write_bytes(b"segment")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(
+            tmp_path / "clip.wmv",
+            start_seconds=2.0,
+            duration_seconds=10.0,
+        )
+        await session.monitor_task
+        playlist = manager.get_media_playlist(session.id)
+        await manager.close_all()
+
+    assert len(commands) == 2
+    first_arguments, second_arguments = commands
+    assert first_arguments.index("-ss") < first_arguments.index("-i")
+    assert second_arguments.index("-ss") > second_arguments.index("-i")
+    assert "#EXTINF:4.000000" in playlist

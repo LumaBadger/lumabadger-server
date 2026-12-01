@@ -390,3 +390,37 @@ async def test_thumbnail_duration_provider_failure_falls_back_to_first_frame(
         )
 
     assert calls[0][calls[0].index("-ss") + 1] == "0.000"
+
+
+@pytest.mark.asyncio
+async def test_thumbnail_retries_from_first_frame_when_seek_has_no_frame(
+    tmp_path: Path,
+) -> None:
+    media_path = tmp_path / "clip.wmv"
+    media_path.write_bytes(b"media")
+    calls: list[tuple[str, ...]] = []
+
+    async def fake_create_process(*args: str, **kwargs: object) -> _FakeProcess:
+        calls.append(args)
+        if "-ss" in args:
+            return _FakeProcess()
+        Path(args[-1]).write_bytes(b"frame-zero")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        thumbnail_path = await get_or_create_thumbnail(
+            "seekless-media-id",
+            media_path,
+            10.0,
+            cache_directory=tmp_path / "cache",
+            max_dimension=320,
+        )
+
+    assert thumbnail_path.read_bytes() == b"frame-zero"
+    assert len(calls) == 2
+    assert "-ss" in calls[0]
+    assert "-ss" not in calls[1]
+    assert calls[1][calls[1].index("-map") + 1] == "0:v:0"

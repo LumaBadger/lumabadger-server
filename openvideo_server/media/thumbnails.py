@@ -173,42 +173,62 @@ async def get_or_create_thumbnail(
             f"scale=w='min({max_dimension},iw)':"
             f"h='min({max_dimension},ih)':force_original_aspect_ratio=decrease"
         )
-        arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
+        seek_attempts: list[float | None] = [None]
         if not audio:
             seek_seconds = (duration_seconds or 0.0) * 0.1
-            arguments.extend(["-ss", f"{seek_seconds:.3f}"])
-        arguments.extend(
-            [
-                "-i",
-                str(source_path),
-                "-map",
-                "0:v:0",
-                "-an",
-                "-sn",
-                "-dn",
-                "-frames:v",
-                "1",
-                "-vf",
-                filter_expression,
-                "-q:v",
-                "2",
-                str(temporary_path),
-            ]
-        )
-        async with _THUMBNAIL_SEMAPHORE:
-            try:
-                process = await asyncio.create_subprocess_exec(
-                    ffmpeg_executable,
-                    *arguments,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-            except FileNotFoundError as exc:
-                raise ThumbnailFfmpegUnavailableError(
-                    "ffmpeg executable was not found"
-                ) from exc
+            seek_attempts = [seek_seconds]
+            if seek_seconds > 0:
+                seek_attempts.append(None)
+        process: asyncio.subprocess.Process | None = None
+        stderr = b""
+        for attempt_index, seek_seconds in enumerate(seek_attempts):
+            arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
+            if seek_seconds is not None:
+                arguments.extend(["-ss", f"{seek_seconds:.3f}"])
+            arguments.extend(
+                [
+                    "-i",
+                    str(source_path),
+                    "-map",
+                    "0:v:0",
+                    "-an",
+                    "-sn",
+                    "-dn",
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    filter_expression,
+                    "-q:v",
+                    "2",
+                    str(temporary_path),
+                ]
+            )
+            temporary_path.unlink(missing_ok=True)
+            async with _THUMBNAIL_SEMAPHORE:
+                try:
+                    process = await asyncio.create_subprocess_exec(
+                        ffmpeg_executable,
+                        *arguments,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                    )
+                except FileNotFoundError as exc:
+                    raise ThumbnailFfmpegUnavailableError(
+                        "ffmpeg executable was not found"
+                    ) from exc
 
-            stderr = await _communicate(process)
+                stderr = await _communicate(process)
+            if (
+                process.returncode == 0 and _has_content(temporary_path)
+            ) or attempt_index == len(seek_attempts) - 1:
+                break
+            logger.info(
+                "Seek-based thumbnail extraction for %s produced no frame; "
+                "retrying from the first frame",
+                media_id,
+            )
+        if process is None:
+            raise ThumbnailError("Could not extract a thumbnail")
         artwork_missing = process.returncode != 0 or not _has_content(temporary_path)
         if audio and artwork_missing:
             logger.info(

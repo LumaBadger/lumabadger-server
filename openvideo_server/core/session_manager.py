@@ -16,6 +16,7 @@ from openvideo_server.storage.disk import disk_space_available
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 HARDWARE_STARTUP_WAIT_SECONDS = 3.0
+SEEK_START_PROBE_SECONDS = 2.0
 PLAYLIST_START_TIMEOUT_SECONDS = 15.0
 IDLE_CLEANUP_INTERVAL_SECONDS = 30.0
 MASTER_PLAYLIST_NAME = "master.m3u8"
@@ -191,9 +192,11 @@ class HlsSessionManager:
         height: int | None = None,
         source_video_codec: str | None = None,
         source_audio_codec: str | None = None,
+        duration_seconds: float | None = None,
     ) -> HlsSession:
         """Start transcoding one media file into a unique HLS session directory."""
         rendition = resolve_quality(quality)
+        seek_before_input = duration_seconds is not None
         if audio_only:
             return await self._start_with_encoder(
                 media_path,
@@ -206,6 +209,7 @@ class HlsSessionManager:
                 height=height,
                 source_video_codec=source_video_codec,
                 source_audio_codec=source_audio_codec,
+                seek_before_input=seek_before_input,
             )
         if remux:
             video_encoder = "copy"
@@ -220,6 +224,7 @@ class HlsSessionManager:
                 height=height,
                 source_video_codec=source_video_codec,
                 source_audio_codec=source_audio_codec,
+                seek_before_input=seek_before_input,
             )
 
         video_encoder = await self._select_video_encoder()
@@ -234,6 +239,7 @@ class HlsSessionManager:
             height=height,
             source_video_codec=source_video_codec,
             source_audio_codec=source_audio_codec,
+            seek_before_input=seek_before_input,
         )
         if video_encoder.endswith("_videotoolbox") and not await self._wait_for_startup(
             session
@@ -256,6 +262,32 @@ class HlsSessionManager:
                 height=height,
                 source_video_codec=source_video_codec,
                 source_audio_codec=source_audio_codec,
+                seek_before_input=seek_before_input,
+            )
+        if (
+            start_seconds > 0
+            and seek_before_input
+            and await self._input_seek_produced_no_output(session)
+        ):
+            logger.warning(
+                "Input seek produced no media for session %s; "
+                "retrying with output seek",
+                session.id,
+            )
+            encoder = session.video_encoder
+            await self.close_session(session.id)
+            session = await self._start_with_encoder(
+                media_path,
+                encoder,
+                rendition=rendition,
+                start_seconds=start_seconds,
+                audio_only=audio_only,
+                remux=False,
+                width=width,
+                height=height,
+                source_video_codec=source_video_codec,
+                source_audio_codec=source_audio_codec,
+                seek_before_input=False,
             )
         return session
 
@@ -272,6 +304,7 @@ class HlsSessionManager:
         height: int | None,
         source_video_codec: str | None = None,
         source_audio_codec: str | None = None,
+        seek_before_input: bool = True,
     ) -> HlsSession:
         self._acquire_slot()
         try:
@@ -334,6 +367,7 @@ class HlsSessionManager:
                     segment_seconds=self._playback_config.hls_segment_seconds,
                     preferred_audio_codec=self._playback_config.preferred_audio_codec,
                     fmp4=fmp4,
+                    seek_before_input=seek_before_input,
                 ),
                 cwd=session_directory,
                 stdout=asyncio.subprocess.DEVNULL,
@@ -382,6 +416,25 @@ class HlsSessionManager:
                 return False
             if loop.time() >= deadline:
                 return True
+            await asyncio.sleep(0.05)
+
+    async def _input_seek_produced_no_output(
+        self,
+        session: HlsSession,
+        timeout_seconds: float = SEEK_START_PROBE_SECONDS,
+    ) -> bool:
+        """Return True when input-side seeking yielded no playable segment."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_seconds
+        while True:
+            if session.error is not None:
+                return True
+            if _playlist_has_positive_segment(session.media_playlist_path):
+                return False
+            if session.finished:
+                return True
+            if loop.time() >= deadline:
+                return False
             await asyncio.sleep(0.05)
 
     async def wait_for_playlist(
@@ -900,11 +953,17 @@ def _transcode_arguments(
     segment_seconds: int,
     preferred_audio_codec: str,
     fmp4: bool = False,
+    seek_before_input: bool = True,
 ) -> tuple[str, ...]:
     arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
+    seek_arguments: list[str] = []
     if start_seconds > 0:
-        arguments.extend(["-ss", f"{start_seconds:.3f}"])
+        seek_arguments = ["-ss", f"{start_seconds:.3f}"]
+    if seek_before_input:
+        arguments.extend(seek_arguments)
     arguments.extend(["-i", str(media_path)])
+    if not seek_before_input:
+        arguments.extend(seek_arguments)
 
     if audio_only:
         arguments.extend(["-map", "0:a:0", "-vn"])
@@ -959,3 +1018,21 @@ def _transcode_arguments(
         arguments.extend(["-hls_segment_filename", "segment_%05d.ts"])
     arguments.append(MEDIA_PLAYLIST_NAME)
     return tuple(arguments)
+
+
+def _playlist_has_positive_segment(playlist_path: Path) -> bool:
+    """Return True when the media playlist advertises a non-empty segment."""
+    try:
+        playlist = playlist_path.read_text(encoding="utf-8")
+    except (FileNotFoundError, OSError):
+        return False
+    for line in playlist.splitlines():
+        if not line.startswith("#EXTINF:"):
+            continue
+        value = line[len("#EXTINF:") :].split(",", 1)[0].strip()
+        try:
+            if float(value) > 0:
+                return True
+        except ValueError:
+            continue
+    return False

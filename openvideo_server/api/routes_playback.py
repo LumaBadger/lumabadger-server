@@ -217,6 +217,7 @@ def create_playback_router(
                 source_audio_codec=(
                     audio_stream.codec_name if audio_stream is not None else None
                 ),
+                duration_seconds=probe_result.duration_seconds,
             )
         except SessionCapacityError as exc:
             raise HTTPException(
