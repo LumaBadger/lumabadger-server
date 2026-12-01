@@ -1,5 +1,6 @@
 """HTTP routes for HLS playback sessions."""
 
+import logging
 import mimetypes
 from pathlib import Path
 from typing import Annotated, Literal
@@ -34,6 +35,8 @@ from openvideo_server.media.probe import (
 from openvideo_server.media.subtitles import discover_sidecar_subtitles
 from openvideo_server.storage.db import connect_database
 from openvideo_server.storage.repository import get_playback_progress
+
+logger = logging.getLogger(__name__)
 
 _AVPLAYER_FORMAT_CONTAINERS: dict[str, frozenset[str]] = {
     "mov": frozenset({"mov", "mp4", "m4v", "m4a", "3gp"}),
@@ -168,11 +171,17 @@ def create_playback_router(
             device.device_id if device is not None else None,
         )
 
-        if request.client_capabilities.has_any and _supports_direct_play(
+        direct_play = request.client_capabilities.has_any and _supports_direct_play(
             probe_result,
             request.client_capabilities,
             media_path,
-        ):
+        )
+        if direct_play:
+            logger.info(
+                "Playback %s selected direct play (device=%s)",
+                request.media_id,
+                device.device_id if device is not None else "unknown",
+            )
             return DirectPlaybackResponse(
                 mode="direct",
                 stream_url=f"/api/v1/media/{request.media_id}/stream",
@@ -180,6 +189,12 @@ def create_playback_router(
                 resume_position_seconds=resume_position_seconds,
                 subtitle_tracks=subtitle_tracks,
             )
+        logger.debug(
+            "Playback %s requires HLS (device=%s, format=%s)",
+            request.media_id,
+            device.device_id if device is not None else "unknown",
+            probe_result.format_name,
+        )
 
         if media_path.suffix.lower() in IMAGE_EXTENSIONS:
             raise HTTPException(

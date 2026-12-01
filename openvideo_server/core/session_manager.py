@@ -356,21 +356,27 @@ class HlsSessionManager:
                 ),
                 encoding="utf-8",
             )
+            transcode_arguments = _transcode_arguments(
+                media_path=Path(media_path),
+                video_encoder=video_encoder,
+                video_codec=video_codec,
+                rendition=rendition,
+                start_seconds=start_seconds,
+                audio_only=audio_only,
+                remux=remux,
+                segment_seconds=self._playback_config.hls_segment_seconds,
+                preferred_audio_codec=self._playback_config.preferred_audio_codec,
+                fmp4=fmp4,
+                seek_before_input=seek_before_input,
+            )
+            logger.debug(
+                "HLS session %s ffmpeg arguments: %s",
+                session_id,
+                " ".join([self._ffmpeg_executable, *transcode_arguments]),
+            )
             process = await asyncio.create_subprocess_exec(
                 self._ffmpeg_executable,
-                *_transcode_arguments(
-                    media_path=Path(media_path),
-                    video_encoder=video_encoder,
-                    video_codec=video_codec,
-                    rendition=rendition,
-                    start_seconds=start_seconds,
-                    audio_only=audio_only,
-                    remux=remux,
-                    segment_seconds=self._playback_config.hls_segment_seconds,
-                    preferred_audio_codec=self._playback_config.preferred_audio_codec,
-                    fmp4=fmp4,
-                    seek_before_input=seek_before_input,
-                ),
+                *transcode_arguments,
                 cwd=session_directory,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
@@ -395,6 +401,15 @@ class HlsSessionManager:
         self._sessions[session_id] = session
         session.monitor_task = asyncio.create_task(self._monitor_session(session))
         self._ensure_cleanup_task()
+        logger.info(
+            "Started HLS session %s (encoder=%s, start=%.1fs, audio_only=%s, remux=%s)",
+            session_id,
+            video_encoder,
+            start_seconds,
+            audio_only,
+            remux,
+        )
+        logger.debug("HLS session %s directory: %s", session_id, session_directory)
         return session
 
     async def _wait_for_startup(
@@ -566,6 +581,7 @@ class HlsSessionManager:
         if session.monitor_task is not None:
             await session.monitor_task
         await self._remove_directory(session.directory)
+        logger.info("Closed HLS session %s", session_id)
 
     async def close_all(self) -> None:
         """Stop all active processes and remove all session directories."""
@@ -740,6 +756,11 @@ class HlsSessionManager:
             session.error = "Could not monitor HLS transcode"
         finally:
             session.finished = True
+            logger.debug(
+                "HLS session %s process exited with code %s",
+                session.id,
+                session.process.returncode,
+            )
             self._release_slot()
 
     async def _remove_directory(self, directory: Path) -> None:

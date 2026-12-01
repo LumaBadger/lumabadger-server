@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import shlex
 import shutil
 import sqlite3
 import time
@@ -184,6 +185,12 @@ class DownloadManager:
         async with connect_database(self._database_path) as database:
             existing = await find_active_download_job(database, dedup_key)
             if existing is not None:
+                logger.debug(
+                    "Reusing active download job %s for device %s (profile=%s)",
+                    existing.id,
+                    request.device_id,
+                    request.profile.key,
+                )
                 return DownloadJobResult(job=existing, created=False)
 
             pending = await count_pending_download_jobs(database, request.device_id)
@@ -246,6 +253,13 @@ class DownloadManager:
                 raise
 
         self._durations[job.id] = request.probe_result.duration_seconds
+        logger.info(
+            "Accepted download job %s for device %s (profile=%s, extension=%s)",
+            job.id,
+            request.device_id,
+            request.profile.key,
+            request.profile.extension,
+        )
         task = asyncio.create_task(self._run_job(job, request.profile))
         self._tasks[job.id] = task
         task.add_done_callback(
@@ -278,12 +292,17 @@ class DownloadManager:
                 grace_expiry,
                 job.expires_at if job.expires_at is not None else grace_expiry,
             )
-            return await acknowledge_download_job(
+            acknowledged = await acknowledge_download_job(
                 database,
                 job_id,
                 acked_at=now,
                 expires_at=expires_at,
             )
+            if acknowledged:
+                logger.info(
+                    "Download job %s acknowledged by device %s", job_id, device_id
+                )
+            return acknowledged
 
     async def cancel(self, device_id: str, job_id: str) -> bool:
         """Cancel a job and remove its artifact."""
@@ -298,6 +317,7 @@ class DownloadManager:
             _unlink_path(self._artifact_path(job.id, job.extension, suffix=".part"))
             await mark_download_job_canceled(database, job_id, int(time.time()))
         self._durations.pop(job_id, None)
+        logger.info("Canceled download job %s for device %s", job_id, device_id)
         return True
 
     async def delete(self, device_id: str, job_id: str) -> bool:
@@ -311,6 +331,8 @@ class DownloadManager:
         async with connect_database(self._database_path) as database:
             deleted = await delete_download_job(database, job_id)
         self._durations.pop(job_id, None)
+        if deleted:
+            logger.info("Deleted download job %s for device %s", job_id, device_id)
         return deleted
 
     def stream_opened(self, job_id: str) -> None:
@@ -333,14 +355,21 @@ class DownloadManager:
         now = int(time.time())
         async with connect_database(self._database_path) as database:
             expired = await expire_due_download_jobs(database, now)
+        if expired:
+            logger.info("Expired %d download job(s)", len(expired))
         for job in expired:
             if job.output_path is None:
                 continue
             if job.id in self._open_streams:
                 self._deferred_expiry[job.id] = Path(job.output_path)
+                logger.debug(
+                    "Deferred expiry for download job %s while it is streaming",
+                    job.id,
+                )
                 continue
             _unlink_path(job.output_path)
             _unlink_path(self._artifact_path(job.id, job.extension, suffix=".part"))
+            logger.debug("Removed expired download artifact %s", job.id)
 
     def artifact_path(self, job: DownloadJob) -> Path | None:
         """Return the artifact path for a ready job that still exists."""
@@ -460,6 +489,7 @@ class DownloadManager:
             await self._fail(job.id, OUTPUT_INVALID, "Conversion produced no output")
             return
         temp_path.replace(output_path)
+        size_bytes = output_path.stat().st_size
         ready_at = int(time.time())
         expires_at = ready_at + self._config.ttl_hours * 3600
         async with connect_database(self._database_path) as database:
@@ -468,11 +498,17 @@ class DownloadManager:
                 job.id,
                 output_path=str(output_path),
                 extension=profile.extension,
-                size_bytes=output_path.stat().st_size,
+                size_bytes=size_bytes,
                 ready_at=ready_at,
                 expires_at=expires_at,
             )
         self._durations.pop(job.id, None)
+        logger.info(
+            "Download job %s ready (extension=%s, %.1f MB)",
+            job.id,
+            profile.extension,
+            size_bytes / (1024 * 1024),
+        )
 
     async def _fail(self, job_id: str, code: str, message: str) -> None:
         logger.error("Download job %s failed (%s): %s", job_id, code, message)
@@ -510,6 +546,7 @@ async def _run_ffmpeg(
     if nice_executable is not None:
         command = [nice_executable, "-n", _NICE_LEVEL, *command]
 
+    logger.debug("Download job %s ffmpeg command: %s", job_id, shlex.join(command))
     process = await asyncio.create_subprocess_exec(
         *command,
         stdout=asyncio.subprocess.PIPE,
