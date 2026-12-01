@@ -57,6 +57,9 @@ cache:
 binaries:
   ffmpeg: null               # Optional absolute override
   ffprobe: null
+
+logging:
+  level: "INFO"              # DEBUG, INFO, WARNING, ERROR, or CRITICAL
 ```
 
 ## `server`
@@ -134,3 +137,14 @@ Each binary is resolved in this order: the `binaries.*` override, the managed
 copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
 `openvideo-server ffmpeg status`, `openvideo-server ffmpeg install --force`, or
 `openvideo-server ffmpeg update` to inspect or refresh the managed copies.
+
+## `logging`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `level` | string | `INFO` | Console log level for the `openvideo_server` logger. Accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` (case-insensitive). Use `DEBUG` for probe results, ffmpeg command lines, cache hits, and per-request routing detail. |
+
+The `--log-level` command-line option overrides this value for the current
+invocation, and the `OPENVIDEO_LOG_LEVEL` environment variable is used when
+neither is set. The `openvideo_server` logger is independent of uvicorn's own
+access log, which remains at its default level.

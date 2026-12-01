@@ -30,12 +30,16 @@ from openvideo_server.main import create_app
 from openvideo_server.media.binaries import BinaryError, FFmpegManager
 
 
-def _configure_logging() -> None:
+def _configure_logging(level: str | None = None) -> None:
+    configured = level or os.environ.get("OPENVIDEO_LOG_LEVEL") or "INFO"
+    numeric_level = getattr(logging, configured.strip().upper(), None)
+    if not isinstance(numeric_level, int):
+        numeric_level = logging.INFO
     logging.basicConfig(
         level=logging.WARNING,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    logging.getLogger("openvideo_server").setLevel(logging.INFO)
+    logging.getLogger("openvideo_server").setLevel(numeric_level)
 
 
 def _resolve_config_path(config_path: Path | None) -> Path:
@@ -81,16 +85,27 @@ def _print_version(config_path: Path | None) -> None:
     is_flag=True,
     help="Show version, configuration path, and ffmpeg status",
 )
+@click.option(
+    "--log-level",
+    "log_level",
+    type=click.Choice(
+        ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], case_sensitive=False
+    ),
+    default=None,
+    help="Console log level (defaults to configuration, then INFO)",
+)
 @click.pass_context
 def main(
     ctx: click.Context,
     config_path: Path | None,
     show_version: bool,
+    log_level: str | None,
 ) -> None:
     """Run and administer the OpenVideo server."""
-    _configure_logging()
+    _configure_logging(log_level)
     ctx.ensure_object(dict)
     ctx.obj["config_path"] = config_path
+    ctx.obj["log_level"] = log_level
     if show_version:
         _print_version(config_path)
         return
@@ -111,8 +126,11 @@ def server(ctx: click.Context, background: bool) -> None:
         return
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
+    _configure_logging(ctx.obj.get("log_level") or config.logging.level)
     if background:
-        _start_background_server(config_path, config)
+        _start_background_server(
+            config_path, config, log_level=ctx.obj.get("log_level")
+        )
         return
     uvicorn.run(
         create_app(
@@ -137,8 +155,9 @@ def server_restart(ctx: click.Context) -> None:
     """Restart the background server started with --background."""
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
+    _configure_logging(ctx.obj.get("log_level") or config.logging.level)
     _stop_background_server()
-    _start_background_server(config_path, config)
+    _start_background_server(config_path, config, log_level=ctx.obj.get("log_level"))
 
 
 @main.command(hidden=True)
@@ -268,7 +287,12 @@ def _report_background_server() -> None:
         click.echo(f"Background server: running (pid {pid}, {pid_path})")
 
 
-def _start_background_server(config_path: Path, config: AppConfig) -> None:
+def _start_background_server(
+    config_path: Path,
+    config: AppConfig,
+    *,
+    log_level: str | None = None,
+) -> None:
     """Start a detached server process that logs beside the LaunchAgent logs."""
     url = _probe_url(config.server.bind_address, config.server.port)
     probe = _probe_server(url)
@@ -283,8 +307,10 @@ def _start_background_server(config_path: Path, config: AppConfig) -> None:
         "openvideo_server.cli",
         "--config",
         str(config_path.expanduser().resolve()),
-        "server",
     ]
+    if log_level:
+        command.extend(["--log-level", log_level])
+    command.append("server")
     try:
         with (
             stdout_path.open("ab") as stdout_file,

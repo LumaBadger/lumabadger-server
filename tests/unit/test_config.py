@@ -9,10 +9,29 @@ from openvideo_server.config import (
     AppConfig,
     ConfigError,
     DownloadConfig,
+    LoggingConfig,
     NetworkConfig,
     PlaybackConfig,
     load_config,
 )
+
+
+def test_logging_config_defaults_to_info() -> None:
+    assert AppConfig().logging.level == "INFO"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("debug", "DEBUG"), ("Info", "INFO"), (" warning ", "WARNING")],
+)
+def test_logging_config_normalizes_level(value: str, expected: str) -> None:
+    assert LoggingConfig(level=value).level == expected
+
+
+@pytest.mark.parametrize("value", ["verbose", "", "TRACE"])
+def test_logging_config_rejects_unknown_levels(value: str) -> None:
+    with pytest.raises(ValidationError, match="log level must be one of"):
+        LoggingConfig(level=value)
 
 
 def test_network_config_rejects_anonymous_mode() -> None:

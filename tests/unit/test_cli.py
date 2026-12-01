@@ -411,7 +411,7 @@ def test_server_restart_stops_then_starts_the_background_server(
         calls.append("stop")
         return True
 
-    def fake_start(config_path: Path, config: object) -> None:
+    def fake_start(config_path: Path, config: object, **kwargs: object) -> None:
         calls.append("start")
         started.append(config_path)
 

@@ -250,7 +250,8 @@ const FIELDS = [
   { path: "download.max_active_jobs_per_device", label: "Max active download jobs per device", type: "number", min: 1, hint: "Maximum queued or converting download jobs a single device may have." },
   { path: "download.queue_depth", label: "Download queue depth", type: "number", min: 0, hint: "Maximum jobs waiting for a conversion slot; extra requests get 429." },
   { path: "binaries.ffmpeg", label: "ffmpeg path override", type: "text", optional: true, hint: "Absolute ffmpeg path. Blank uses the managed copy, then PATH." },
-  { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true, hint: "Absolute ffprobe path. Blank uses the managed copy, then PATH." }
+  { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true, hint: "Absolute ffprobe path. Blank uses the managed copy, then PATH." },
+  { path: "logging.level", label: "Log level", type: "text", hint: "DEBUG, INFO, WARNING, ERROR, or CRITICAL. DEBUG adds probe results, ffmpeg commands, and cache detail." }
 ];
 
 let settingsState = null;

@@ -147,6 +147,23 @@ class DownloadConfig(StrictModel):
     queue_depth: int = Field(default=4, ge=0)
 
 
+_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+
+
+class LoggingConfig(StrictModel):
+    level: str = "INFO"
+
+    @field_validator("level")
+    @classmethod
+    def validate_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if normalized not in _LOG_LEVELS:
+            raise ValueError(
+                f"log level must be one of {', '.join(sorted(_LOG_LEVELS))}"
+            )
+        return normalized
+
+
 class BinaryConfig(StrictModel):
     ffmpeg: str | None = None
     ffprobe: str | None = None
@@ -160,6 +177,7 @@ class AppConfig(StrictModel):
     cache: CacheConfig = Field(default_factory=CacheConfig)
     download: DownloadConfig = Field(default_factory=DownloadConfig)
     binaries: BinaryConfig = Field(default_factory=BinaryConfig)
+    logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
     @model_validator(mode="after")
     def source_ids_are_unique(self) -> Self:
