@@ -182,6 +182,7 @@ async def get_or_create_thumbnail(
         process: asyncio.subprocess.Process | None = None
         stderr = b""
         for attempt_index, seek_seconds in enumerate(seek_attempts):
+            video_map = "0:v:0" if audio else "0:V:0"
             arguments: list[str] = ["-nostdin", "-y", "-v", "error"]
             if seek_seconds is not None:
                 arguments.extend(["-ss", f"{seek_seconds:.3f}"])
@@ -190,7 +191,7 @@ async def get_or_create_thumbnail(
                     "-i",
                     str(source_path),
                     "-map",
-                    "0:v:0",
+                    video_map,
                     "-an",
                     "-sn",
                     "-dn",

@@ -81,6 +81,51 @@ async def test_probe_media_parses_video_audio_aspect_ratio_and_rotation() -> Non
 
 
 @pytest.mark.asyncio
+async def test_probe_media_selects_primary_video_over_attached_picture() -> None:
+    output = b"""
+    {
+      "format": {"format_name": "asf", "duration": "699.743"},
+      "streams": [
+        {
+          "index": 0,
+          "codec_type": "video",
+          "codec_name": "mjpeg",
+          "width": 1920,
+          "height": 1080,
+          "disposition": {"attached_pic": 1}
+        },
+        {
+          "index": 1,
+          "codec_type": "audio",
+          "codec_name": "wmav2"
+        },
+        {
+          "index": 2,
+          "codec_type": "video",
+          "codec_name": "wmv3",
+          "width": 1920,
+          "height": 1080,
+          "disposition": {"attached_pic": 0}
+        }
+      ]
+    }
+    """
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(return_value=_FakeProcess(output, b"", 0)),
+    ):
+        result = await probe_media("/media/movie.wmv")
+
+    assert result.streams[0].attached_pic is True
+    assert result.streams[2].attached_pic is False
+    primary = result.primary_video_stream()
+    assert primary is not None
+    assert primary.index == 2
+    assert primary.codec_name == "wmv3"
+
+
+@pytest.mark.asyncio
 async def test_probe_media_uses_sample_aspect_ratio_when_display_ratio_missing() -> (
     None
 ):

@@ -142,7 +142,7 @@ def test_build_arguments_for_remux() -> None:
         "-i",
         "/tmp/in.mkv",
     )
-    assert ("-map", "0:v:0") == arguments[7:9]
+    assert ("-map", "0:V:0") == arguments[7:9]
     assert "-c" in arguments and arguments[arguments.index("-c") + 1] == "copy"
     assert "-vf" not in arguments
     assert "-movflags" in arguments

@@ -86,7 +86,11 @@ def resolve_download_profile(
 ) -> DownloadProfile:
     """Choose a client-compatible output, preferring stream copy over encoding."""
     streams = [] if probe_result is None else probe_result.streams
-    video_streams = [stream for stream in streams if stream.codec_type == "video"]
+    video_streams = [
+        stream
+        for stream in streams
+        if stream.codec_type == "video" and not getattr(stream, "attached_pic", False)
+    ]
     audio_streams = [stream for stream in streams if stream.codec_type == "audio"]
     if not video_streams and not audio_streams:
         raise DownloadError("Media has no playable streams")
@@ -168,7 +172,7 @@ def build_conversion_arguments(
     if profile.audio_only:
         arguments.extend(["-map", "0:a:0", "-vn"])
     else:
-        arguments.extend(["-map", "0:v:0", "-map", "0:a:0?"])
+        arguments.extend(["-map", "0:V:0", "-map", "0:a:0?"])
 
     if profile.remux:
         arguments.extend(["-c", "copy"])

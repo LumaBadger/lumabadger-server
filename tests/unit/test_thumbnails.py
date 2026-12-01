@@ -62,7 +62,7 @@ async def test_thumbnail_is_extracted_and_cached(tmp_path: Path) -> None:
     assert args[args.index("-vf") + 1] == (
         "scale=w='min(320,iw)':h='min(320,ih)':force_original_aspect_ratio=decrease"
     )
-    assert args[args.index("-map") + 1] == "0:v:0"
+    assert args[args.index("-map") + 1] == "0:V:0"
 
 
 @pytest.mark.asyncio
@@ -423,4 +423,4 @@ async def test_thumbnail_retries_from_first_frame_when_seek_has_no_frame(
     assert len(calls) == 2
     assert "-ss" in calls[0]
     assert "-ss" not in calls[1]
-    assert calls[1][calls[1].index("-map") + 1] == "0:v:0"
+    assert calls[1][calls[1].index("-map") + 1] == "0:V:0"

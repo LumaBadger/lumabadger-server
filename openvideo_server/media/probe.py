@@ -41,12 +41,24 @@ class MediaStreamInfo(BaseModel):
     channel_layout: str | None = None
     language: str | None = None
     title: str | None = None
+    attached_pic: bool = False
 
 
 class MediaProbeResult(BaseModel):
     format_name: str | None = None
     duration_seconds: float | None = None
     streams: list[MediaStreamInfo]
+
+    def primary_video_stream(self) -> MediaStreamInfo | None:
+        """Return the first video stream that is not embedded cover art."""
+        return next(
+            (
+                stream
+                for stream in self.streams
+                if stream.codec_type == "video" and not stream.attached_pic
+            ),
+            None,
+        )
 
 
 class _RawSideData(BaseModel):
@@ -70,6 +82,7 @@ class _RawStream(BaseModel):
     channel_layout: str | None = None
     tags: dict[str, str | int | float] = Field(default_factory=dict)
     side_data_list: list[_RawSideData] = Field(default_factory=list)
+    disposition: dict[str, int] = Field(default_factory=dict)
 
     def to_stream_info(self) -> MediaStreamInfo:
         rotation = _stream_rotation(self)
@@ -91,6 +104,7 @@ class _RawStream(BaseModel):
             channel_layout=self.channel_layout,
             language=_tag_text(self.tags.get("language")),
             title=_tag_text(self.tags.get("title")),
+            attached_pic=bool(self.disposition.get("attached_pic", 0)),
         )
 
 

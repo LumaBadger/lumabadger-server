@@ -123,6 +123,8 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
         assert transcode_arguments[list_size_index + 1] == "0"
         keyframe_index = transcode_arguments.index("-force_key_frames")
         assert transcode_arguments[keyframe_index + 1] == "expr:gte(t,n_forced*4)"
+        map_index = transcode_arguments.index("-map")
+        assert transcode_arguments[map_index + 1] == "0:V:0"
         assert "-tag:v" not in transcode_arguments
         assert "CODECS=" not in manager.get_playlist(session.id)
 

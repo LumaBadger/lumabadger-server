@@ -187,10 +187,7 @@ def create_playback_router(
                 detail="Playback is not supported for image files",
             )
 
-        video_stream = next(
-            (stream for stream in probe_result.streams if stream.codec_type == "video"),
-            None,
-        )
+        video_stream = probe_result.primary_video_stream()
         audio_stream = next(
             (stream for stream in probe_result.streams if stream.codec_type == "audio"),
             None,
@@ -351,7 +348,9 @@ def _supports_direct_play(
         return False
 
     video_codecs = [
-        stream.codec_name for stream in media.streams if stream.codec_type == "video"
+        stream.codec_name
+        for stream in media.streams
+        if stream.codec_type == "video" and not stream.attached_pic
     ]
     audio_codecs = [
         stream.codec_name for stream in media.streams if stream.codec_type == "audio"

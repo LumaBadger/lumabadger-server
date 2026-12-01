@@ -141,7 +141,9 @@ def can_remux(media: object) -> bool:
     """Return whether video and audio streams can be copied into an HLS TS."""
     streams = getattr(media, "streams", ())
     video_codecs = [
-        stream.codec_name for stream in streams if stream.codec_type == "video"
+        stream.codec_name
+        for stream in streams
+        if stream.codec_type == "video" and not getattr(stream, "attached_pic", False)
     ]
     audio_codecs = [
         stream.codec_name for stream in streams if stream.codec_type == "audio"
@@ -968,7 +970,7 @@ def _transcode_arguments(
     if audio_only:
         arguments.extend(["-map", "0:a:0", "-vn"])
     else:
-        arguments.extend(["-map", "0:v:0", "-map", "0:a:0?"])
+        arguments.extend(["-map", "0:V:0", "-map", "0:a:0?"])
 
     if remux:
         arguments.extend(["-c", "copy"])

@@ -337,6 +337,10 @@ Ordered by expected support pain:
       the public `server_id` from `/api/v1/server/info` to confirm a candidate
       before sending the bearer token. Treat a `404` as "no advertised
       endpoints", not an error.
+- [ ] **HLS session logging.** A successful session currently logs nothing, so
+      a stalled transcode that only wrote `master.m3u8` is invisible. Log the
+      session parameters, resolved ffmpeg command, first-segment readiness, and
+      completion, and surface a bounded stderr tail in the playback error.
 
 ---
 
