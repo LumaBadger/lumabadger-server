@@ -97,8 +97,8 @@ On macOS, OpenVideo isolates runtime, cache, and operational state inside
 │   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
 ├── media_identifiers.json   # Persistent opaque IDs for browsing across restarts
 ├── logs/
-│   ├── server.log           # Detached/LaunchAgent stdout
-│   └── server.error.log     # Detached/LaunchAgent stderr
+│   ├── server.log           # Rotating application log (5 MiB, five backups)
+│   └── server.error.log     # LaunchAgent/bootstrap stderr: startup crashes only
 ├── server.pid               # PID of the detached server, when running
 └── admin.sock               # 0600 Unix socket for the local admin window
 ```

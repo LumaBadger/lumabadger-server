@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import click
@@ -32,16 +33,60 @@ from openvideo_server.media.binaries import BinaryError, FFmpegManager
 logger = logging.getLogger(__name__)
 
 
-def _configure_logging(level: str | None = None) -> None:
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+_LOG_FILE_MAX_BYTES = 5 * 1024 * 1024
+_LOG_FILE_BACKUP_COUNT = 5
+_LOG_HANDLER_MARKER = "_openvideo_handler"
+
+
+def _configure_logging(
+    level: str | None = None, *, log_file: Path | None = None
+) -> None:
+    """Configure application and Uvicorn logging.
+
+    Server processes log to a rotating file so launchd does not need to manage
+    growth. Interactive foreground runs also mirror records to the terminal.
+    """
     configured = level or os.environ.get("OPENVIDEO_LOG_LEVEL") or "INFO"
     numeric_level = getattr(logging, configured.strip().upper(), None)
     if not isinstance(numeric_level, int):
         numeric_level = logging.INFO
-    logging.basicConfig(
-        level=logging.WARNING,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    logging.getLogger("openvideo_server").setLevel(numeric_level)
+
+    formatter = logging.Formatter(_LOG_FORMAT)
+    handlers: list[logging.Handler] = []
+    if log_file is not None:
+        try:
+            runtime.ensure_directory(log_file.parent)
+            file_handler = RotatingFileHandler(
+                log_file,
+                maxBytes=_LOG_FILE_MAX_BYTES,
+                backupCount=_LOG_FILE_BACKUP_COUNT,
+                encoding="utf-8",
+            )
+            file_handler.setFormatter(formatter)
+            handlers.append(file_handler)
+        except OSError as exc:
+            print(
+                f"Could not open the OpenVideo log file {log_file}: {exc}",
+                file=sys.stderr,
+            )
+    if not handlers or sys.stderr.isatty():
+        stream_handler = logging.StreamHandler()
+        stream_handler.setFormatter(formatter)
+        handlers.append(stream_handler)
+
+    root = logging.getLogger()
+    for existing in list(root.handlers):
+        if getattr(existing, _LOG_HANDLER_MARKER, False):
+            root.removeHandler(existing)
+            existing.close()
+    for handler in handlers:
+        setattr(handler, _LOG_HANDLER_MARKER, True)
+        handler.setLevel(numeric_level)
+        root.addHandler(handler)
+    root.setLevel(logging.WARNING)
+    for name in ("openvideo_server", "uvicorn", "uvicorn.error", "uvicorn.access"):
+        logging.getLogger(name).setLevel(numeric_level)
 
 
 def _resolve_config_path(config_path: Path | None) -> Path:
@@ -94,7 +139,7 @@ def _print_version(config_path: Path | None) -> None:
         ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], case_sensitive=False
     ),
     default=None,
-    help="Console log level (defaults to configuration, then INFO)",
+    help="Log level (defaults to configuration, then INFO)",
 )
 @click.pass_context
 def main(
@@ -128,7 +173,10 @@ def server(ctx: click.Context, background: bool) -> None:
         return
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
-    _configure_logging(ctx.obj.get("log_level") or config.logging.level)
+    _configure_logging(
+        ctx.obj.get("log_level") or config.logging.level,
+        log_file=runtime.log_directory() / "server.log",
+    )
     if background:
         _start_background_server(
             config_path, config, log_level=ctx.obj.get("log_level")
@@ -150,6 +198,7 @@ def server(ctx: click.Context, background: bool) -> None:
         ),
         host=config.server.bind_address,
         port=config.server.port,
+        log_config=None,
     )
 
 
@@ -309,7 +358,7 @@ def _start_background_server(
     if probe.reachable:
         raise click.ClickException(f"An OpenVideo server is already running at {url}.")
     log_directory = runtime.ensure_directory(runtime.log_directory())
-    stdout_path = log_directory / "server.log"
+    log_file_path = log_directory / "server.log"
     stderr_path = log_directory / "server.error.log"
     command = [
         sys.executable,
@@ -322,14 +371,11 @@ def _start_background_server(
         command.extend(["--log-level", log_level])
     command.append("server")
     try:
-        with (
-            stdout_path.open("ab") as stdout_file,
-            stderr_path.open("ab") as stderr_file,
-        ):
+        with stderr_path.open("ab") as stderr_file:
             process = subprocess.Popen(
                 command,
                 stdin=subprocess.DEVNULL,
-                stdout=stdout_file,
+                stdout=subprocess.DEVNULL,
                 stderr=stderr_file,
                 start_new_session=True,
                 close_fds=True,
@@ -348,8 +394,8 @@ def _start_background_server(
             f"Could not record the OpenVideo server PID at {pid_path}: {exc}"
         ) from exc
     click.echo(f"Started the OpenVideo server in the background (pid {process.pid}).")
-    click.echo(f"Logs: {stdout_path}")
-    click.echo(f"Errors: {stderr_path}")
+    click.echo(f"Logs: {log_file_path}")
+    click.echo(f"Startup errors: {stderr_path}")
     click.echo(f"PID file: {pid_path}")
 
 

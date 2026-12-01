@@ -1,11 +1,14 @@
 """Tests for the command-line entry point."""
 
 import asyncio
+import io
 import json
+import logging
 import signal
 import sys
 import urllib.error
 import urllib.request
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import click.testing
@@ -51,6 +54,45 @@ def _binary_status(tmp_path: Path, *, installed: bool = True) -> binaries.Binary
         ffmpeg_installed=installed,
         ffprobe_installed=installed,
     )
+
+
+def test_configure_logging_writes_a_rotating_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli.sys, "stderr", io.StringIO())
+    log_file = tmp_path / "logs" / "server.log"
+    root = logging.getLogger()
+    logger_names = ("openvideo_server", "uvicorn", "uvicorn.error", "uvicorn.access")
+    previous_levels = {name: logging.getLogger(name).level for name in logger_names}
+    previous_root_level = root.level
+
+    try:
+        cli._configure_logging("DEBUG", log_file=log_file)
+
+        handlers = [
+            handler
+            for handler in root.handlers
+            if getattr(handler, cli._LOG_HANDLER_MARKER, False)
+        ]
+        assert len(handlers) == 1
+        assert isinstance(handlers[0], RotatingFileHandler)
+        assert handlers[0].maxBytes == 5 * 1024 * 1024
+        assert handlers[0].backupCount == 5
+        assert logging.getLogger("openvideo_server").level == logging.DEBUG
+        assert logging.getLogger("uvicorn.access").level == logging.DEBUG
+
+        logging.getLogger("openvideo_server").debug("diagnostic probe")
+        handlers[0].flush()
+        assert "diagnostic probe" in log_file.read_text(encoding="utf-8")
+    finally:
+        for handler in list(root.handlers):
+            if getattr(handler, cli._LOG_HANDLER_MARKER, False):
+                root.removeHandler(handler)
+                handler.close()
+        root.setLevel(previous_root_level)
+        for name, level in previous_levels.items():
+            logging.getLogger(name).setLevel(level)
 
 
 def test_version_reports_package_config_and_ffmpeg(
@@ -129,10 +171,17 @@ def test_main_loads_config_and_starts_uvicorn(
     )
     run_arguments: dict[str, object] = {}
 
-    def fake_run(app: FastAPI, *, host: str, port: int) -> None:
-        run_arguments.update(app=app, host=host, port=port)
+    def fake_run(
+        app: FastAPI,
+        *,
+        host: str,
+        port: int,
+        log_config: object = "default",
+    ) -> None:
+        run_arguments.update(app=app, host=host, port=port, log_config=log_config)
 
     monkeypatch.setattr(cli.uvicorn, "run", fake_run)
+    monkeypatch.setattr(cli.runtime, "log_directory", lambda: tmp_path / "logs")
 
     result = click.testing.CliRunner().invoke(
         cli.main,
@@ -142,6 +191,7 @@ def test_main_loads_config_and_starts_uvicorn(
     assert result.exit_code == 0, result.output
     assert run_arguments["host"] == "127.0.0.1"
     assert run_arguments["port"] == 8123
+    assert run_arguments["log_config"] is None
     app = run_arguments["app"]
     assert isinstance(app, FastAPI)
     assert app.title == "CLI Test"
@@ -263,9 +313,9 @@ def test_server_background_starts_a_detached_process(
         "server",
     ]
     assert kwargs["stdin"] == cli.subprocess.DEVNULL
+    assert kwargs["stdout"] == cli.subprocess.DEVNULL
     assert kwargs["start_new_session"] is True
     assert kwargs["close_fds"] is True
-    assert (log_directory / "server.log").exists()
     assert (log_directory / "server.error.log").exists()
     assert pid_path.read_text(encoding="utf-8") == "4321\n"
     assert "pid 4321" in result.output

@@ -21,8 +21,11 @@ SHA-256 digests), and writes a default `config.yaml`.
 `agent install` registers `com.openvideo.server` as a LaunchAgent, so the server
 starts at login and is restarted if it exits. Launchd does not inherit a login
 shell `PATH`, so the plist invokes the absolute shim path and passes `--config`
-explicitly. The former top-level `install-agent`, `uninstall-agent`, and
-`restart` commands remain as hidden deprecated aliases.
+explicitly. Application logs go to `~/Library/Application Support/OpenVideo/logs/server.log`,
+which rotates at 5 MiB and keeps five backups. The LaunchAgent sends unexpected
+interpreter-level startup output and crashes to `server.error.log`; ordinary
+application logs never go there. The former top-level `install-agent`,
+`uninstall-agent`, and `restart` commands remain as hidden deprecated aliases.
 
 ## Check server state
 
@@ -45,11 +48,13 @@ To run the server from the terminal without launchd:
 openvideo-server server
 ```
 
-Add `--background` to detach it when the command exits. Stdout is appended to
-`~/Library/Application Support/OpenVideo/logs/server.log` and stderr to
-`server.error.log` in the same directory, matching the LaunchAgent. The command
-prints the new PID and both log paths, and refuses to start if the configured
-address already answers.
+Add `--background` to detach it when the command exits. Application logs are
+written to `~/Library/Application Support/OpenVideo/logs/server.log`, rotating
+at 5 MiB with five backups; a foreground run on a terminal also prints them. The
+detached process discards stdout and appends only interpreter-level startup
+failures and crashes to `server.error.log` in the same directory. The command
+prints the new PID, the application log path, and the startup-error log path. It
+refuses to start if the configured address already answers.
 
 Background starts record their PID in
 `~/Library/Application Support/OpenVideo/server.pid`. Use

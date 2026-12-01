@@ -142,9 +142,12 @@ copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
 
 | Key | Type | Default | Purpose |
 |---|---|---|---|
-| `level` | string | `INFO` | Console log level for the `openvideo_server` logger. Accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` (case-insensitive). Use `DEBUG` for probe results, ffmpeg command lines, cache hits, and per-request routing detail. |
+| `level` | string | `INFO` | Log level for the application and Uvicorn loggers. Accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` (case-insensitive). Use `DEBUG` for probe results, ffmpeg command lines, cache hits, and per-request routing detail. |
 
-The `--log-level` command-line option overrides this value for the current
-invocation, and the `OPENVIDEO_LOG_LEVEL` environment variable is used when
-neither is set. The `openvideo_server` logger is independent of uvicorn's own
-access log, which remains at its default level.
+Server logs are written to `~/Library/Application Support/OpenVideo/logs/server.log`.
+The file rotates at 5 MiB and keeps five backups. A foreground run on a terminal
+also prints the same records. The `--log-level` command-line option overrides
+this value for the current invocation, and the `OPENVIDEO_LOG_LEVEL` environment
+variable is used when neither is set. The level applies to the
+`openvideo_server` logger and Uvicorn's error and access loggers, so startup,
+shutdown, and request logs share one destination.

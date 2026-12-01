@@ -35,7 +35,7 @@ def test_build_plist_sets_run_at_load_and_logs(tmp_path: Path, monkeypatch) -> N
         "server",
     ]
     assert payload["RunAtLoad"] is True
-    assert payload["StandardOutPath"] == str(tmp_path / "logs" / "server.log")
+    assert payload["StandardOutPath"] == os.devnull
     assert payload["StandardErrorPath"] == str(tmp_path / "logs" / "server.error.log")
 
 

@@ -75,7 +75,7 @@ def build_launch_agent_plist(
             if working_directory is not None
             else runtime.application_support_directory()
         ),
-        "StandardOutPath": str(stdout_path or logs / "server.log"),
+        "StandardOutPath": str(stdout_path or os.devnull),
         "StandardErrorPath": str(stderr_path or logs / "server.error.log"),
         "EnvironmentVariables": {"PATH": _STANDARD_PATH},
     }
