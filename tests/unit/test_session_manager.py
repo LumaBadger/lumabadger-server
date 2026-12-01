@@ -136,6 +136,45 @@ async def test_hls_session_uses_videotoolbox_and_cleans_output(
 
 
 @pytest.mark.asyncio
+async def test_hls_ffmpeg_arguments_log_redacts_media_path(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    media_path = tmp_path / "private-library" / "movie.mp4"
+    media_path.parent.mkdir()
+    media_path.write_bytes(b"media")
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"h264_videotoolbox libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
+        return _FakeProcess()
+
+    manager = HlsSessionManager(PlaybackConfig(), tmp_path / "transcode")
+    with (
+        caplog.at_level(
+            logging.DEBUG,
+            logger="openvideo_server.core.session_manager",
+        ),
+        patch(
+            "asyncio.create_subprocess_exec",
+            AsyncMock(side_effect=fake_create_process),
+        ),
+    ):
+        session = await manager.start_session(media_path)
+        await asyncio.sleep(0)
+        await manager.close_session(session.id)
+
+    assert "<media>" in caplog.text
+    assert str(media_path) not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_audio_only_session_skips_video_encoder_selection(
     tmp_path: Path,
 ) -> None:

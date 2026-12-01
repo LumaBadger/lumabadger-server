@@ -14,6 +14,21 @@ from openvideo_server.config import PlaybackConfig
 from openvideo_server.storage.disk import disk_space_available
 
 logger = logging.getLogger(__name__)
+
+
+def _format_ffmpeg_command(
+    executable: str,
+    arguments: tuple[str, ...],
+    media_path: str | Path,
+) -> str:
+    """Describe an ffmpeg invocation without exposing the media path."""
+    media_argument = str(media_path)
+    redacted = [
+        "<media>" if argument == media_argument else argument for argument in arguments
+    ]
+    return " ".join([executable, *redacted])
+
+
 STDERR_TAIL_LENGTH = 2_000
 HARDWARE_STARTUP_WAIT_SECONDS = 3.0
 SEEK_START_PROBE_SECONDS = 2.0
@@ -372,7 +387,11 @@ class HlsSessionManager:
             logger.debug(
                 "HLS session %s ffmpeg arguments: %s",
                 session_id,
-                " ".join([self._ffmpeg_executable, *transcode_arguments]),
+                _format_ffmpeg_command(
+                    self._ffmpeg_executable,
+                    transcode_arguments,
+                    media_path,
+                ),
             )
             process = await asyncio.create_subprocess_exec(
                 self._ffmpeg_executable,
@@ -409,7 +428,6 @@ class HlsSessionManager:
             audio_only,
             remux,
         )
-        logger.debug("HLS session %s directory: %s", session_id, session_directory)
         return session
 
     async def _wait_for_startup(

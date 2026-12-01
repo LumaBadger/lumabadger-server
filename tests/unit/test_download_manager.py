@@ -13,6 +13,7 @@ from openvideo_server.core.download_manager import (
     DownloadManager,
     DownloadRequest,
     DownloadRequestError,
+    _redact_source_path,
 )
 from openvideo_server.media.downloads import resolve_download_profile
 from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
@@ -42,6 +43,30 @@ def _request(media_path: Path, *, media_id: str = "media-1") -> DownloadRequest:
         probe_result=probe,
         profile=resolve_download_profile(probe),
     )
+
+
+def test_redact_source_path_removes_only_the_media_argument(tmp_path: Path) -> None:
+    source_path = tmp_path / "Private Library" / "clip.mkv"
+    command = [
+        "ffmpeg",
+        "-i",
+        str(source_path),
+        "-map",
+        "0:V:0",
+        f"{source_path}.part",
+    ]
+
+    redacted = _redact_source_path(command, source_path)
+
+    assert str(source_path) not in redacted
+    assert redacted == [
+        "ffmpeg",
+        "-i",
+        "<media>",
+        "-map",
+        "0:V:0",
+        f"{source_path}.part",
+    ]
 
 
 async def _manager(

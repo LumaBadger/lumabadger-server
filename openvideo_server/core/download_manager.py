@@ -526,6 +526,14 @@ class DownloadManager:
         return self._cache_directory / f"{job_id}.{extension}{suffix}"
 
 
+def _redact_source_path(command: list[str], source_path: Path) -> list[str]:
+    """Replace the user media path in a command with a placeholder."""
+    source_argument = str(source_path)
+    return [
+        "<media>" if argument == source_argument else argument for argument in command
+    ]
+
+
 async def _run_ffmpeg(
     ffmpeg_executable: str,
     job_id: str,
@@ -546,7 +554,10 @@ async def _run_ffmpeg(
     if nice_executable is not None:
         command = [nice_executable, "-n", _NICE_LEVEL, *command]
 
-    logger.debug("Download job %s ffmpeg command: %s", job_id, shlex.join(command))
+    redacted_command = _redact_source_path(command, source_path)
+    logger.debug(
+        "Download job %s ffmpeg command: %s", job_id, shlex.join(redacted_command)
+    )
     process = await asyncio.create_subprocess_exec(
         *command,
         stdout=asyncio.subprocess.PIPE,

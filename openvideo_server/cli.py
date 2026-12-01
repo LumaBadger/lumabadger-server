@@ -139,8 +139,8 @@ def server(ctx: click.Context, background: bool) -> None:
     )
     logger.debug("Configuration: %s", config_path)
     logger.debug(
-        "Sources: %s",
-        ", ".join(f"{source.id}={source.path}" for source in config.sources) or "none",
+        "Source ids: %s",
+        ", ".join(source.id for source in config.sources) or "none",
     )
     uvicorn.run(
         create_app(
