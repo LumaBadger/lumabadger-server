@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from openvideo_server import runtime
+from openvideo_server.redaction import redact_path
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
@@ -243,7 +244,9 @@ async def get_or_create_thumbnail(
                 max_dimension=max_dimension,
             )
         elif process.returncode != 0:
-            stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
+            stderr_tail = redact_path(
+                stderr.decode("utf-8", errors="replace"), source_path
+            )[-STDERR_TAIL_LENGTH:]
             logger.error(
                 "ffmpeg thumbnail extraction failed with exit code %s: %s",
                 process.returncode,

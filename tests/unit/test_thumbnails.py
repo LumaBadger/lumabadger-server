@@ -263,7 +263,10 @@ async def test_thumbnail_reports_ffmpeg_failure_and_cleans_temporary_file(
 ) -> None:
     media_path = tmp_path / "clip.mp4"
     media_path.write_bytes(b"media")
-    process = _FakeProcess(stderr=b"decoder error", returncode=1)
+    process = _FakeProcess(
+        stderr=f"decoder error: {media_path}".encode(),
+        returncode=1,
+    )
     create_process = AsyncMock(return_value=process)
 
     with patch("asyncio.create_subprocess_exec", create_process):
@@ -275,6 +278,8 @@ async def test_thumbnail_reports_ffmpeg_failure_and_cleans_temporary_file(
             )
 
     assert "decoder error" in caplog.text
+    assert "<media>" in caplog.text
+    assert str(media_path) not in caplog.text
     assert list((tmp_path / "cache").rglob(".openvideo-*")) == []
 
 

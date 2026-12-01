@@ -8,6 +8,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from openvideo_server.redaction import redact_path
+
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
 PROBE_CACHE_LIMIT = 512
@@ -183,7 +185,9 @@ async def probe_media(
             ) from exc
 
     if process.returncode != 0:
-        stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
+        stderr_tail = redact_path(
+            stderr.decode("utf-8", errors="replace"), source_path
+        )[-STDERR_TAIL_LENGTH:]
         logger.error(
             "ffprobe failed with exit code %s: %s", process.returncode, stderr_tail
         )

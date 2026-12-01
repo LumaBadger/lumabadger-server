@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from openvideo_server import runtime
+from openvideo_server.redaction import redact_path
 
 logger = logging.getLogger(__name__)
 STDERR_TAIL_LENGTH = 2_000
@@ -162,7 +163,9 @@ async def convert_sidecar_subtitle_to_webvtt(
 
         _, stderr = await process.communicate()
         if process.returncode != 0:
-            stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
+            stderr_tail = redact_path(
+                stderr.decode("utf-8", errors="replace"), source_path
+            )[-STDERR_TAIL_LENGTH:]
             logger.error(
                 "Sidecar subtitle conversion failed with exit code %s: %s",
                 process.returncode,
@@ -277,7 +280,9 @@ async def convert_subtitle_to_webvtt(
 
         _, stderr = await process.communicate()
         if process.returncode != 0:
-            stderr_tail = stderr.decode("utf-8", errors="replace")[-STDERR_TAIL_LENGTH:]
+            stderr_tail = redact_path(
+                stderr.decode("utf-8", errors="replace"), source_path
+            )[-STDERR_TAIL_LENGTH:]
             logger.error(
                 "Subtitle conversion failed with exit code %s: %s",
                 process.returncode,

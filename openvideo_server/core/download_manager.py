@@ -23,6 +23,7 @@ from openvideo_server.media.downloads import (
     source_fingerprint,
 )
 from openvideo_server.media.probe import MediaProbeResult
+from openvideo_server.redaction import redact_path
 from openvideo_server.storage.db import connect_database
 from openvideo_server.storage.disk import disk_space_available
 from openvideo_server.storage.repository import (
@@ -570,7 +571,9 @@ async def _run_ffmpeg(
     async def drain_stderr() -> None:
         assert process.stderr is not None
         async for raw_line in process.stderr:
-            line = raw_line.decode("utf-8", errors="replace").rstrip()
+            line = redact_path(
+                raw_line.decode("utf-8", errors="replace").rstrip(), source_path
+            )
             if line:
                 stderr_tail.append(line)
 

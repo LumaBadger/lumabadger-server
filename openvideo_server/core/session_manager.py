@@ -11,6 +11,7 @@ from pathlib import Path
 
 from openvideo_server import runtime
 from openvideo_server.config import PlaybackConfig
+from openvideo_server.redaction import redact_path
 from openvideo_server.storage.disk import disk_space_available
 
 logger = logging.getLogger(__name__)
@@ -130,6 +131,7 @@ class HlsSession:
     master_playlist_path: Path
     media_playlist_path: Path
     process: asyncio.subprocess.Process
+    media_path: str | Path
     video_encoder: str
     audio_only: bool = False
     remux: bool = False
@@ -411,6 +413,7 @@ class HlsSessionManager:
             master_playlist_path=master_playlist_path,
             media_playlist_path=media_playlist_path,
             process=process,
+            media_path=media_path,
             video_encoder=video_encoder,
             audio_only=audio_only,
             remux=remux,
@@ -759,9 +762,9 @@ class HlsSessionManager:
         try:
             _, stderr = await session.process.communicate()
             if session.process.returncode != 0 and not session.stopping:
-                stderr_tail = stderr.decode("utf-8", errors="replace")[
-                    -STDERR_TAIL_LENGTH:
-                ]
+                stderr_tail = redact_path(
+                    stderr.decode("utf-8", errors="replace"), session.media_path
+                )[-STDERR_TAIL_LENGTH:]
                 logger.error(
                     "HLS transcode %s failed with exit code %s: %s",
                     session.id,

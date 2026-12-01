@@ -794,7 +794,12 @@ async def test_wait_for_playlist_start_rejects_finished_empty_playlist(
 @pytest.mark.asyncio
 async def test_hls_session_does_not_serve_partial_output_after_failure(
     tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    media_path = tmp_path / "private" / "movie.mp4"
+    media_path.parent.mkdir()
+    media_path.write_bytes(b"media")
+
     async def fake_create_process(
         *args: str,
         **kwargs: object,
@@ -805,17 +810,26 @@ async def test_hls_session_does_not_serve_partial_output_after_failure(
         assert isinstance(session_directory, Path)
         (session_directory / "stream.m3u8").write_text("#EXTM3U\n", encoding="utf-8")
         (session_directory / "segment_00000.ts").write_bytes(b"partial")
-        return _FakeProcess(stderr=b"transcode failed", returncode=1)
+        return _FakeProcess(
+            stderr=f"transcode failed: {media_path}".encode(),
+            returncode=1,
+        )
 
     manager = HlsSessionManager(
         PlaybackConfig(hardware_acceleration=False),
         tmp_path / "transcode",
     )
-    with patch(
-        "asyncio.create_subprocess_exec",
-        AsyncMock(side_effect=fake_create_process),
+    with (
+        caplog.at_level(
+            logging.ERROR,
+            logger="openvideo_server.core.session_manager",
+        ),
+        patch(
+            "asyncio.create_subprocess_exec",
+            AsyncMock(side_effect=fake_create_process),
+        ),
     ):
-        session = await manager.start_session(tmp_path / "movie.mp4")
+        session = await manager.start_session(media_path)
         assert session.monitor_task is not None
         await session.monitor_task
         with pytest.raises(TranscodeError):
@@ -823,6 +837,10 @@ async def test_hls_session_does_not_serve_partial_output_after_failure(
         with pytest.raises(TranscodeError):
             manager.get_segment_path(session.id, "segment_00000.ts")
         await manager.close_all()
+
+    assert "transcode failed" in caplog.text
+    assert "<media>" in caplog.text
+    assert str(media_path) not in caplog.text
 
 
 @pytest.mark.asyncio

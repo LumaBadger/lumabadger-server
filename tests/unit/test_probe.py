@@ -152,13 +152,14 @@ async def test_probe_media_uses_sample_aspect_ratio_when_display_ratio_missing()
 async def test_probe_media_reports_process_errors_and_logs_stderr(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    process = _FakeProcess(b"", b"invalid media", 1)
+    process = _FakeProcess(b"", b"invalid media: /private/media/clip.mp4", 1)
 
     with patch("asyncio.create_subprocess_exec", AsyncMock(return_value=process)):
         with pytest.raises(ProbeError, match="could not inspect"):
             await probe_media("/private/media/clip.mp4")
 
     assert "invalid media" in caplog.text
+    assert "<media>" in caplog.text
     assert all(
         "/private/media/clip.mp4" not in record.getMessage()
         for record in caplog.records
