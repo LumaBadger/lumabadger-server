@@ -816,6 +816,7 @@ async def test_unknown_duration_resume_seeks_after_input(tmp_path: Path) -> None
             tmp_path / "clip.wmv",
             start_seconds=2.0,
         )
+        assert session.monitor_task is not None
         await session.monitor_task
         await manager.close_all()
 
@@ -842,15 +843,13 @@ async def test_resume_falls_back_to_output_seek_when_input_seek_is_empty(
         seek_index = arguments.index("-ss") if "-ss" in arguments else None
         if seek_index is not None and seek_index < input_index:
             (session_directory / "stream.m3u8").write_text(
-                "#EXTM3U\n#EXTINF:0.000000,\nsegment_00000.ts\n"
-                "#EXT-X-ENDLIST\n",
+                "#EXTM3U\n#EXTINF:0.000000,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
                 encoding="utf-8",
             )
             (session_directory / "segment_00000.ts").write_bytes(b"")
         else:
             (session_directory / "stream.m3u8").write_text(
-                "#EXTM3U\n#EXTINF:4.000000,\nsegment_00000.ts\n"
-                "#EXT-X-ENDLIST\n",
+                "#EXTM3U\n#EXTINF:4.000000,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
                 encoding="utf-8",
             )
             (session_directory / "segment_00000.ts").write_bytes(b"segment")
@@ -869,6 +868,7 @@ async def test_resume_falls_back_to_output_seek_when_input_seek_is_empty(
             start_seconds=2.0,
             duration_seconds=10.0,
         )
+        assert session.monitor_task is not None
         await session.monitor_task
         playlist = manager.get_media_playlist(session.id)
         await manager.close_all()
