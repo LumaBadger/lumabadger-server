@@ -45,6 +45,7 @@ def discover_sidecar_subtitles(media_path: str | Path) -> list[SidecarSubtitle]:
     except OSError:
         return []
 
+    logger.debug("Found %d sidecar subtitle(s)", len(candidates))
     sidecars: list[SidecarSubtitle] = []
     for index, candidate in enumerate(candidates):
         suffix = candidate.stem[len(source_path.stem) :]
@@ -108,6 +109,7 @@ async def convert_sidecar_subtitle_to_webvtt(
 
     try:
         if cached_path.read_bytes().startswith(b"WEBVTT"):
+            logger.debug("Sidecar subtitle cache hit for %s", media_id)
             return cached_path
     except FileNotFoundError:
         pass
@@ -227,6 +229,11 @@ async def convert_subtitle_to_webvtt(
 
     try:
         if cached_path.read_bytes().startswith(b"WEBVTT"):
+            logger.debug(
+                "Embedded subtitle cache hit for %s (stream=%d)",
+                media_id,
+                stream_index,
+            )
             return cached_path
     except FileNotFoundError:
         pass

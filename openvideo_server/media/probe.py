@@ -145,6 +145,11 @@ async def probe_media(
         cached = _PROBE_CACHE.get(cache_key)
         if cached is not None:
             _PROBE_CACHE.move_to_end(cache_key)
+            logger.debug(
+                "Probe cache hit (format=%s, duration=%ss)",
+                cached.format_name,
+                cached.duration_seconds,
+            )
             return cached
 
     async with _PROBE_SEMAPHORE:
@@ -194,6 +199,12 @@ async def probe_media(
         _PROBE_CACHE.move_to_end(cache_key)
         while len(_PROBE_CACHE) > PROBE_CACHE_LIMIT:
             _PROBE_CACHE.popitem(last=False)
+    logger.debug(
+        "Probed media (format=%s, duration=%ss, streams=%d)",
+        result.format_name,
+        result.duration_seconds,
+        len(result.streams),
+    )
     return result
 
 

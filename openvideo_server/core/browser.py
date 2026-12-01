@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import threading
 from dataclasses import dataclass
@@ -11,6 +12,8 @@ from pathlib import Path, PurePosixPath
 from pydantic import BaseModel
 
 from openvideo_server.config import SourceConfig
+
+logger = logging.getLogger(__name__)
 
 VIDEO_EXTENSIONS = frozenset(
     {
@@ -172,6 +175,11 @@ class Browser:
 
         self._load_identifier_store()
         self._persist_identifier_store()
+        logger.debug(
+            "Browser initialized with %d enabled source(s): %s",
+            len(self._sources),
+            ", ".join(self._sources),
+        )
 
     def list_sources(self) -> list[SourceSummary]:
         """Return enabled source identifiers and display names only."""
@@ -263,7 +271,21 @@ class Browser:
                 for candidate in selected
             ]
         except OSError as exc:
+            logger.debug(
+                "Could not read directory %s in source %s: %s",
+                directory_id,
+                source_id,
+                exc.__class__.__name__,
+            )
             raise DirectoryReadError("Could not read configured directory") from exc
+
+        logger.debug(
+            "Browsed directory %s in source %s (%d of %d entries)",
+            directory_id,
+            source_id,
+            len(page),
+            total_entries,
+        )
 
         self._persist_identifier_store()
         return DirectoryListing(

@@ -145,6 +145,7 @@ async def get_or_create_thumbnail(
 
     try:
         if cached_path.stat().st_size > 0:
+            logger.debug("Thumbnail cache hit for %s", media_id)
             return cached_path
     except FileNotFoundError:
         pass
@@ -258,6 +259,12 @@ async def get_or_create_thumbnail(
             raise ThumbnailError("ffmpeg did not produce a thumbnail") from exc
         except OSError as exc:
             raise ThumbnailError("Could not store thumbnail in cache") from exc
+        logger.debug(
+            "Created %s thumbnail for %s (max_dimension=%d)",
+            "audio" if audio else "frame",
+            media_id,
+            max_dimension,
+        )
         return cached_path
     finally:
         temporary_path.unlink(missing_ok=True)

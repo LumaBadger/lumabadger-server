@@ -1,5 +1,6 @@
 """FastAPI dependencies for authenticating paired devices."""
 
+import logging
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
@@ -15,6 +16,8 @@ from openvideo_server.storage.repository import (
     get_device_by_token_hash,
     touch_device_last_seen,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -109,9 +112,11 @@ def create_auth_dependency(
         if not require_pairing:
             return None
         if authorization is None:
+            logger.debug("Rejected request with no Authorization header")
             raise _unauthorized()
         scheme, _, token = authorization.partition(" ")
         if scheme.casefold() != "bearer" or not token:
+            logger.debug("Rejected request with a malformed Authorization header")
             raise _unauthorized()
 
         token_hash = hash_client_token(token)
@@ -127,14 +132,22 @@ def create_auth_dependency(
                         current_time,
                     )
                 cached.last_seen_at = current_time
+                logger.debug(
+                    "Updated last-seen time for device %s", cached.context.device_id
+                )
+            logger.debug(
+                "Authenticated device %s from auth cache", cached.context.device_id
+            )
             return cached.context
 
         async with connect_database(database_path) as database:
             device = await get_device_by_token_hash(database, token_hash)
             if device is None:
+                logger.debug("Rejected request with an unknown device token")
                 raise _unauthorized()
             if current_time - device.last_seen_at >= LAST_SEEN_UPDATE_INTERVAL_SECONDS:
                 await touch_device_last_seen(database, device.id, current_time)
+                logger.debug("Updated last-seen time for device %s", device.id)
         context = AuthContext(
             device_id=device.id,
             device_name=device.device_name,
@@ -145,6 +158,7 @@ def create_auth_dependency(
             last_seen_at=current_time,
             now=now,
         )
+        logger.debug("Authenticated device %s from the database", device.id)
         return context
 
     return get_current_device
