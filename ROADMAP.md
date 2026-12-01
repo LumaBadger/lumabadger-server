@@ -349,6 +349,13 @@ Ordered by expected support pain:
 - [ ] Homebrew tap (`isaiah1112/tap/openvideo-server`) as a thin formula that
       wraps `uv tool install`, with `brew services` wiring for the LaunchAgent.
       Only worth building once PyPI is green and upgrades are stable.
+- [ ] **Subtitles in convert-and-download artifacts.** Sidecar files discovered
+      by `discover_sidecar_subtitles()` are advertised during direct and HLS
+      playback but the conversion mux never adds them. Extend
+      `build_conversion_arguments()` to mux matching sidecars as a default
+      subtitle track (e.g. `-i <sidecar>` + `mov_text` for MP4/M4V), expose the
+      selected tracks on the job response, and keep audio-only profiles
+      subtitle-free.
 - [ ] Linux/Windows support, if ever: core imports must stay macOS-free, with
       the platform bits behind lazy imports (already the pattern).
 - [ ] Reproducible builds (`SOURCE_DATE_EPOCH`) if a distributor asks.
