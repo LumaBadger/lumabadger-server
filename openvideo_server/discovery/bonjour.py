@@ -3,6 +3,8 @@
 import importlib
 import logging
 import socket
+import struct
+import sys
 import uuid
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,31 @@ from openvideo_server import __version__
 SERVICE_TYPE = "_openvideo._tcp.local."
 DEFAULT_SERVICE_NAME = "OpenVideo-Server"
 LOGGER = logging.getLogger(__name__)
+
+# Only physical macOS interfaces (Ethernet, Wi-Fi, Thunderbolt, USB) are
+# advertised. Virtual adapters -- VMware Fusion ``vmnet*``, VPN ``utun*``
+# tunnels, Docker ``bridge*`` devices, and the like -- are skipped, because
+# advertising one hands clients an address they cannot reach. Add such an
+# address explicitly through ``network.advertised_urls`` when it is genuinely
+# reachable.
+PHYSICAL_INTERFACE_PREFIXES = ("en",)
+VIRTUAL_INTERFACE_PREFIXES = (
+    "utun",
+    "awdl",
+    "llw",
+    "bridge",
+    "gif",
+    "stf",
+    "ap",
+    "vmnet",
+    "vmenet",
+    "anpi",
+    "tun",
+    "tap",
+)
+
+# SIOCGIFADDR differs between the Darwin and Linux ioctl layouts.
+_SIOCGIFADDR = 0xC0206921 if sys.platform == "darwin" else 0x8915
 
 
 def normalize_service_name(name: str) -> str:
@@ -42,21 +69,61 @@ def local_hostname() -> str:
 
 
 def local_ipv4_addresses() -> list[str]:
-    """Return non-loopback IPv4 addresses for this machine."""
+    """Return IPv4 addresses of this machine's physical network interfaces.
+
+    Virtual adapters are skipped so clients are never handed an address they
+    cannot reach; add one explicitly through ``network.advertised_urls`` if it
+    is genuinely reachable.
+    """
     try:
-        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+        interfaces = socket.if_nameindex()
     except OSError:
         return []
     addresses: list[str] = []
-    for info in infos:
-        address = info[4][0]
-        if not isinstance(address, str):
+    for _, name in interfaces:
+        if not _is_physical_interface(name):
+            continue
+        address = _interface_ipv4(name)
+        if address is None:
             continue
         if address == "0.0.0.0" or address.startswith(("127.", "169.254.")):
             continue
         if address not in addresses:
             addresses.append(address)
     return addresses
+
+
+def _is_physical_interface(name: str) -> bool:
+    """Return whether ``name`` is a real, non-virtual interface."""
+    if name.startswith(VIRTUAL_INTERFACE_PREFIXES):
+        return False
+    return name.startswith(PHYSICAL_INTERFACE_PREFIXES)
+
+
+def _interface_ipv4(name: str) -> str | None:
+    """Return the IPv4 address bound to one interface, or ``None``."""
+    try:
+        import fcntl
+    except ImportError:  # pragma: no cover - non-POSIX platforms
+        return None
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    except OSError:
+        return None
+    try:
+        packed = fcntl.ioctl(
+            sock.fileno(),
+            _SIOCGIFADDR,
+            struct.pack("256s", name[:15].encode("utf-8")),
+        )
+    except OSError:
+        return None
+    finally:
+        sock.close()
+    try:
+        return socket.inet_ntoa(packed[20:24])
+    except OSError:
+        return None
 
 
 def build_txt_records(

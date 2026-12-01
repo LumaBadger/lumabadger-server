@@ -150,11 +150,10 @@ def _advertised_endpoints(config: AppConfig) -> list[ServerEndpoint]:
                 label="Bonjour",
             )
         )
-    addresses = local_ipv4_addresses()
-    if addresses:
+    for address in local_ipv4_addresses():
         endpoints.append(
             ServerEndpoint(
-                url=f"http://{addresses[0]}:{port}",
+                url=f"http://{address}:{port}",
                 kind="lan",
                 label="Home LAN",
             )

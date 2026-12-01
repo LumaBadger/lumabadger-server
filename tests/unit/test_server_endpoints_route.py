@@ -115,6 +115,49 @@ async def test_endpoints_lists_external_bonjour_and_lan(
 
 
 @pytest.mark.asyncio
+async def test_endpoints_lists_every_physical_address(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(routes_server, "local_hostname", lambda: "mac-mini.local.")
+    monkeypatch.setattr(
+        routes_server,
+        "local_ipv4_addresses",
+        lambda: ["192.168.144.5", "192.168.144.62"],
+    )
+    app = _make_app(
+        tmp_path,
+        config=AppConfig(
+            server=ServerConfig(name="Living Room", port=8888),
+            network=NetworkConfig(local_discovery=True),
+        ),
+    )
+
+    async with _client_for(app) as client:
+        headers = await _paired_headers(client)
+        response = await client.get("/api/v1/server/endpoints", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["endpoints"] == [
+        {
+            "url": "http://mac-mini.local:8888",
+            "kind": "bonjour",
+            "label": "Bonjour",
+        },
+        {
+            "url": "http://192.168.144.5:8888",
+            "kind": "lan",
+            "label": "Home LAN",
+        },
+        {
+            "url": "http://192.168.144.62:8888",
+            "kind": "lan",
+            "label": "Home LAN",
+        },
+    ]
+
+
+@pytest.mark.asyncio
 async def test_endpoints_skip_local_addresses_when_bound_to_loopback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

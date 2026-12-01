@@ -75,7 +75,7 @@ binaries:
 | `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
 | `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Pairing is mandatory; `false` is rejected at startup. Device-management routes always require a token. |
 | `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
-| `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. |
+| `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. Use it to advertise a virtual or VPN interface address that automatic LAN discovery intentionally skips. |
 
 ## `playback`
 

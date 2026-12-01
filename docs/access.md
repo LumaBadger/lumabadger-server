@@ -31,7 +31,11 @@ requests a PIN and displays it for entry on the client.
 
 When `network.local_discovery` is enabled and the `zeroconf` dependency is
 available, the server advertises `_openvideo._tcp.local` via Bonjour with
-`server_id`, `version`, and `requires_auth` TXT records.
+`server_id`, `version`, and `requires_auth` TXT records. Bonjour and the
+`GET /api/v1/server/endpoints` route only publish addresses from physical
+interfaces (Ethernet, Wi-Fi, Thunderbolt, USB). Virtual adapters such as VMware
+Fusion `vmnet*`, VPN `utun*` tunnels, and Docker/bridge devices are skipped;
+list a reachable virtual or proxy address in `network.advertised_urls` instead.
 
 ## Administration
 

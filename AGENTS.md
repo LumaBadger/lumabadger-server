@@ -229,6 +229,7 @@ async with db.execute(
 
 - `GET /api/v1/server/info` is the public identity probe. Keep it unauthenticated and keep returning `server_id`.
 - `GET /api/v1/server/endpoints` requires the normal device bearer dependency. Never expose the endpoint list from Bonjour TXT or any unauthenticated route.
+- `lan` entries come from `local_ipv4_addresses()` in `discovery/bonjour.py`, which enumerates physical interfaces (`en*`) and skips virtual adapters (VMware Fusion `vmnet*`, VPN `utun*`, Docker/bridge devices). Do not derive LAN addresses from `getaddrinfo`/hostname resolution: a VPN or DNS override can surface an unreachable address. Operators add virtual or proxy addresses through `network.advertised_urls`.
 - `network.advertised_urls` entries are validated by `_normalize_advertised_url` in `config.py`: absolute `http`/`https`, host required, no credentials, query, or fragment, trailing slash stripped, and exact duplicates after normalization rejected. Do not verify reachability from the server; hairpin NAT makes self-checks misleading.
 - `server_id` is derived from the server name and hostname. Renaming either invalidates saved pairings; document that behavior, and if it must change, persist an ID instead and describe the migration.
 

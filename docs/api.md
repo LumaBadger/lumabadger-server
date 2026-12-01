@@ -65,11 +65,16 @@ address is reachable:
 ```
 
 `kind` is `external` (from `network.advertised_urls`, in configuration order),
-`bonjour` (the advertised mDNS name), or `lan` (the first non-loopback IPv4
-address). Bonjour and LAN entries are omitted when the listener is bound to a
-loopback address; LAN is also omitted when no non-loopback IPv4 address exists,
-and Bonjour is omitted when `local_discovery` is false. Clients should try the
-listed URLs in order and fall back to Bonjour discovery.
+`bonjour` (the advertised mDNS name), or `lan` (each physical interface's
+non-loopback IPv4 address). Every physical interface is listed -- for example,
+Ethernet and Wi-Fi on a Mac mini both appear as separate `lan` entries. Virtual
+adapters (VMware Fusion `vmnet*`, VPN `utun*`, Docker/bridge devices, and
+similar) are never advertised, because clients cannot route to them; add such
+an address to `network.advertised_urls` instead if it is genuinely reachable.
+Bonjour and LAN entries are omitted when the listener is bound to a loopback
+address; LAN is also omitted when no physical IPv4 address exists, and Bonjour
+is omitted when `local_discovery` is false. Clients should try the listed URLs
+in order and fall back to Bonjour discovery.
 
 Before sending a bearer token, a client confirms the candidate belongs to the
 saved server with the public `GET /api/v1/server/info`, which returns

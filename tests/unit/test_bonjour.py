@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from openvideo_server.discovery import bonjour as bonjour_module
 from openvideo_server.discovery.bonjour import (
     SERVICE_TYPE,
     BonjourAdvertiser,
@@ -269,3 +270,67 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
     assert responder.closed is True
 
     await advertiser.stop()
+
+
+def test_is_physical_interface_rejects_virtual_adapters() -> None:
+    assert bonjour_module._is_physical_interface("en0") is True
+    assert bonjour_module._is_physical_interface("en5") is True
+    for name in ("vmnet1", "vmnet8", "utun3", "bridge100", "awdl0", "llw0", "ap1"):
+        assert bonjour_module._is_physical_interface(name) is False
+
+
+def test_local_ipv4_addresses_skips_virtual_and_link_local(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        bonjour_module.socket,
+        "if_nameindex",
+        lambda: [
+            (1, "lo0"),
+            (2, "en0"),
+            (3, "vmnet8"),
+            (4, "utun2"),
+            (5, "en1"),
+            (6, "bridge100"),
+        ],
+    )
+    addresses = {
+        "en0": "192.168.144.5",
+        "vmnet8": "172.16.1.1",
+        "utun2": "100.64.0.4",
+        "en1": "192.168.144.62",
+        "bridge100": "192.168.64.1",
+    }
+    monkeypatch.setattr(
+        bonjour_module,
+        "_interface_ipv4",
+        lambda name: addresses.get(name),
+    )
+
+    assert bonjour_module.local_ipv4_addresses() == [
+        "192.168.144.5",
+        "192.168.144.62",
+    ]
+
+
+def test_local_ipv4_addresses_drops_unusable_addresses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        bonjour_module.socket,
+        "if_nameindex",
+        lambda: [(1, "en0"), (2, "en1"), (3, "en2"), (4, "en3")],
+    )
+    addresses = {
+        "en0": "0.0.0.0",
+        "en1": "127.0.0.1",
+        "en2": "169.254.10.20",
+        "en3": None,
+    }
+    monkeypatch.setattr(
+        bonjour_module,
+        "_interface_ipv4",
+        lambda name: addresses.get(name),
+    )
+
+    assert bonjour_module.local_ipv4_addresses() == []
