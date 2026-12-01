@@ -1,5 +1,6 @@
 """SQLite database initialization."""
 
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -8,6 +9,8 @@ import aiosqlite
 
 from openvideo_server import runtime
 from openvideo_server.storage.migrations import INITIAL_SCHEMA
+
+logger = logging.getLogger(__name__)
 
 
 def default_database_path() -> Path:
@@ -41,3 +44,4 @@ async def initialize_database(database_path: str | Path) -> None:
             pass
         await database.executescript(INITIAL_SCHEMA)
         await database.commit()
+    logger.info("Database schema ready at %s", database_path)

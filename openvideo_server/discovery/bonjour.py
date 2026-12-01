@@ -253,3 +253,4 @@ class BonjourAdvertiser:
             await zeroconf.async_close()
             self._zeroconf = None
             self._service_info = None
+            LOGGER.info("Stopped Bonjour advertisement")

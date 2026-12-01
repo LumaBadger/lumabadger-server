@@ -29,6 +29,8 @@ from openvideo_server.macos.launch_agent import (
 from openvideo_server.main import create_app
 from openvideo_server.media.binaries import BinaryError, FFmpegManager
 
+logger = logging.getLogger(__name__)
+
 
 def _configure_logging(level: str | None = None) -> None:
     configured = level or os.environ.get("OPENVIDEO_LOG_LEVEL") or "INFO"
@@ -132,6 +134,14 @@ def server(ctx: click.Context, background: bool) -> None:
             config_path, config, log_level=ctx.obj.get("log_level")
         )
         return
+    logger.info(
+        "Listening on http://%s:%d", config.server.bind_address, config.server.port
+    )
+    logger.debug("Configuration: %s", config_path)
+    logger.debug(
+        "Sources: %s",
+        ", ".join(f"{source.id}={source.path}" for source in config.sources) or "none",
+    )
     uvicorn.run(
         create_app(
             config,

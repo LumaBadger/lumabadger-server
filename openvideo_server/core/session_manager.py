@@ -576,7 +576,10 @@ class HlsSessionManager:
             except asyncio.CancelledError:
                 pass
             self._cleanup_task = None
-        for session_id in tuple(self._sessions):
+        session_ids = tuple(self._sessions)
+        if session_ids:
+            logger.info("Closing %d active playback session(s)", len(session_ids))
+        for session_id in session_ids:
             await self.close_session(session_id)
 
     def _get_session(self, session_id: str) -> HlsSession:

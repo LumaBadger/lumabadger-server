@@ -93,6 +93,21 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+        LOGGER.info(
+            "Starting %s %s with %d source(s) (discovery=%s, admin=%s)",
+            config.server.name,
+            __version__,
+            len(config.sources),
+            enable_local_discovery,
+            enable_admin and config_path is not None,
+        )
+        LOGGER.debug("Database: %s", resolved_database_path)
+        LOGGER.debug("Cache roots: %s", ", ".join(str(root) for root in cache_roots))
+        LOGGER.debug(
+            "Binaries: ffmpeg=%s ffprobe=%s",
+            resolved_binaries.ffmpeg,
+            resolved_binaries.ffprobe,
+        )
         await initialize_database(resolved_database_path)
         await _purge_caches(config, cache_roots)
         advertiser: BonjourAdvertiser | None = None
@@ -126,16 +141,24 @@ def create_app(
             except Exception:
                 LOGGER.warning("Could not start the local admin service", exc_info=True)
                 admin_server = None
+            else:
+                LOGGER.info("Local admin service started")
         await download_manager.start()
+        LOGGER.info(
+            "Download service ready with %d conversion slot(s)",
+            config.download.conversion_sessions,
+        )
         try:
             yield
         finally:
+            LOGGER.info("Shutting down %s", config.server.name)
             if advertiser is not None:
                 await advertiser.stop()
             if admin_server is not None:
                 await admin_server.stop()
             await download_manager.close()
             await session_manager.close_all()
+            LOGGER.info("Server stopped")
 
     app = FastAPI(
         title=config.server.name,
