@@ -70,3 +70,10 @@ for `config.yaml`, and [API](api.md) for the REST contract.
 | [API](api.md) | REST endpoints, playback sessions, downloads |
 | [Access & Security](access.md) | Pairing, admin window, TLS and remote access |
 | [License](license.md) | Apache License 2.0 and notices |
+
+## Support
+
+If OpenVideo Server is useful to you, you can support its development:
+
+<a href="https://www.buymeacoffee.com/JesseAlmanrode" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a>
+
