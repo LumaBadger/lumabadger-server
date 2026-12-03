@@ -2,16 +2,13 @@ export type RFC3339DateTime = string;
 export type UnixEpochSeconds = number;
 
 export interface ErrorResponse {
-  detail: string | DownloadErrorDetail | ValidationError[];
+  error: ErrorDetail;
 }
 
-export interface DownloadErrorDetail {
+export interface ErrorDetail {
   code: string;
   message: string;
-}
-
-export interface HTTPValidationError {
-  detail: ValidationError[];
+  details: ValidationError[] | null;
 }
 
 export interface ValidationError {

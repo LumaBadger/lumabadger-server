@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `1.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `2.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -58,19 +58,23 @@ Contract version `1.0.0` documents current behavior as of server `0.0.1.dev114+g
 
 ### No single error envelope
 
-- Where: `openvideo_server/api/dependencies.py:165` (401), `openvideo_server/api/routes_downloads.py:202` (409 object), `openvideo_server/api/routes_downloads.py:306` (429/503 object), `openvideo_server/api/routes_auth.py:118` (429 string), and every `HTTPException` that passes a string.
+- Where: `openvideo_server/api/dependencies.py:165` (401), `openvideo_server/api/routes_downloads.py:202` (409 object), `openvideo_server/api/routes_downloads.py:306` (429/503 object), `openvideo_server/api/routes_auth.py:118` (429 string), `openvideo_server/main.py:107` and `:136` (new handlers), and every `HTTPException` that passes a string.
 - What: Failure bodies use FastAPI's `{"detail": ...}` wrapper, but `detail` is a string for most failures, an object `{code, message}` for download queue/limit failures, and an array for request-validation failures.
 - Evidence: `_unauthorized()` returns a string; download `_request_error()` returns objects; Pydantic validation returns `HTTPValidationError.detail` arrays; the 409 file-not-ready path returns `{code, message}`.
-- Impact: A Swift `Codable` error type cannot decode all failures with one shape, and the client must branch on status before decoding `detail`.
-- Options: (a) Introduce one envelope such as `{"error": {"code": "...", "message": "...", "details": ...}}`; (b) keep the union and publish it as the contract.
-- Recommendation: (a) for the next breaking version; the current spec documents (b) so today's behavior is not misrepresented.
-- Severity: blocker
+- Impact: A Swift `Codable` error type cannot decode all failures with one shape, and the client must branch on status before decoding `detail`. Implementing one envelope is a breaking change across every error path and requires custom exception handlers, spec/type updates, and test updates.
+- Options: (a) Introduce one envelope such as `{"error": {"code": "...", "message": "...", "details": ...}}`; (b) keep the union and publish it as the contract; (c) keep top-level `detail` but make it an object with `code`, `message`, and `details`.
+- Recommendation: Adopt one `{"error": {"code", "message", "details"}}` envelope for all non-2xx responses, using status-derived codes and preserving download `code` values in `error.code`.
+- Rationale: There is no custom exception handler in `openvideo_server/main.py`; FastAPI defaults emit `detail` strings while `openvideo_server/api/routes_downloads.py:202` and `:306` emit `detail` objects, and `tests/unit/test_auth_routes.py:190` already asserts the string form.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Resolution: RESOLVED 2026-12-03 (decision A) — added handlers in `openvideo_server/main.py:107` and `:136`; every non-2xx response now uses `{"error": {"code", "message", "details"}}`, including the loopback 403 at `openvideo_server/main.py:395`.
+- Decision: A — single `error` envelope.
+- Severity: blocker (resolved)
 
 ### Remote-access middleware can return 403 on every route
 
 - Where: `openvideo_server/main.py:263-281` (`_LoopbackOnlyMiddleware`).
-- What: When `remote_access_enabled` is false, any non-loopback HTTP request gets `403 {"detail": "Remote access is disabled"}` before routing, including routes that are otherwise public.
-- Evidence: The middleware short-circuits every HTTP scope with a JSON 403 before calling the app.
+- What: When `remote_access_enabled` is false, any non-loopback HTTP request gets `403` with `error.code: "forbidden"` before routing, including routes that are otherwise public.
+- Evidence: The middleware short-circuits every HTTP scope with the shared error envelope before calling the app.
 - Impact: A client on the LAN can see 403 on `GET /api/v1/server/info` and `POST /api/v1/auth/pair`, not just on loopback-only routes.
 - Options: (a) Document the middleware as a global 403 condition; (b) exempt public identity and pairing routes from the middleware.
 - Recommendation: (a) for the current contract; consider (b) only if LAN discovery must work with remote access disabled.

@@ -4,10 +4,14 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from openvideo_server import __version__
@@ -39,6 +43,119 @@ from openvideo_server.media.thumbnails import default_thumbnail_cache_path
 from openvideo_server.storage.db import default_database_path, initialize_database
 
 LOGGER = logging.getLogger(__name__)
+
+_STATUS_ERROR_CODES = {
+    400: "bad_request",
+    401: "unauthorized",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    406: "not_acceptable",
+    408: "request_timeout",
+    409: "conflict",
+    410: "gone",
+    412: "precondition_failed",
+    413: "payload_too_large",
+    415: "unsupported_media_type",
+    416: "range_not_satisfiable",
+    422: "unprocessable_entity",
+    423: "locked",
+    424: "failed_dependency",
+    428: "precondition_required",
+    429: "too_many_requests",
+    431: "request_header_fields_too_large",
+    500: "internal_error",
+    501: "not_implemented",
+    502: "bad_gateway",
+    503: "service_unavailable",
+    504: "gateway_timeout",
+}
+
+
+def _status_error_code(status_code: int) -> str:
+    return _STATUS_ERROR_CODES.get(status_code, f"http_{status_code}")
+
+
+def _status_message(status_code: int) -> str:
+    try:
+        return HTTPStatus(status_code).phrase
+    except ValueError:
+        return "HTTP error"
+
+
+def _error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    *,
+    details: object | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    return JSONResponse(
+        {
+            "error": {
+                "code": code,
+                "message": message,
+                "details": details,
+            }
+        },
+        status_code=status_code,
+        headers=headers,
+    )
+
+
+async def _http_exception_handler(
+    _request: Request,
+    exc: StarletteHTTPException,
+) -> JSONResponse:
+    code = _status_error_code(exc.status_code)
+    message = _status_message(exc.status_code)
+    details: object | None = None
+    if isinstance(exc.detail, dict):
+        detail_code = exc.detail.get("code")
+        if isinstance(detail_code, str) and detail_code:
+            code = detail_code
+        detail_message = exc.detail.get("message")
+        if isinstance(detail_message, str):
+            message = detail_message
+        if "details" in exc.detail:
+            details = exc.detail["details"]
+    elif isinstance(exc.detail, str):
+        message = exc.detail
+    elif exc.detail is not None:
+        details = exc.detail
+    return _error_response(
+        exc.status_code,
+        code,
+        message,
+        details=details,
+        headers=exc.headers,
+    )
+
+
+async def _validation_exception_handler(
+    _request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    return _error_response(
+        422,
+        "validation_error",
+        "Request validation failed",
+        details=jsonable_encoder(exc.errors()),
+    )
+
+
+async def _unhandled_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    LOGGER.error(
+        "Unhandled exception while handling %s %s",
+        request.method,
+        request.url.path,
+        exc_info=(type(exc), exc, exc.__traceback__),
+    )
+    return _error_response(500, "internal_error", "Internal server error")
 
 
 def create_app(
@@ -165,6 +282,9 @@ def create_app(
         version=__version__,
         lifespan=lifespan,
     )
+    app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
+    app.add_exception_handler(RequestValidationError, _validation_exception_handler)
+    app.add_exception_handler(Exception, _unhandled_exception_handler)
     app.state.browser = browser
     app.state.session_manager = session_manager
     app.state.download_manager = download_manager
@@ -272,9 +392,10 @@ class _LoopbackOnlyMiddleware:
             return
         request = Request(scope, receive=receive)
         if not is_loopback_request(request):
-            response = JSONResponse(
-                {"detail": "Remote access is disabled"},
-                status_code=403,
+            response = _error_response(
+                403,
+                "forbidden",
+                "Remote access is disabled",
             )
             await response(scope, receive, send)
             return

@@ -187,7 +187,11 @@ async def test_pairing_requires_correct_single_use_pin(tmp_path: Path) -> None:
             json={"device_name": "Tablet", "pin": wrong_pin},
         )
         assert wrong.status_code == 401
-        assert wrong.json()["detail"] == "Invalid or expired pairing PIN"
+        assert wrong.json()["error"] == {
+            "code": "unauthorized",
+            "message": "Invalid or expired pairing PIN",
+            "details": None,
+        }
 
         paired = await client.post(
             "/api/v1/auth/pair",
@@ -221,6 +225,38 @@ async def test_pair_request_validates_device_name_and_pin(tmp_path: Path) -> Non
         ):
             response = await client.post("/api/v1/auth/pair", json=payload)
             assert response.status_code == 422
+            body = response.json()
+            assert body["error"]["code"] == "validation_error"
+            assert body["error"]["message"] == "Request validation failed"
+            assert isinstance(body["error"]["details"], list)
+
+
+@pytest.mark.asyncio
+async def test_remote_access_denied_uses_error_envelope(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(
+                require_pairing=True,
+                remote_access_enabled=False,
+            ),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app, client_address=REMOTE_CLIENT) as client:
+        response = await client.get("/api/v1/server/info")
+
+    assert response.status_code == 403
+    assert response.json() == {
+        "error": {
+            "code": "forbidden",
+            "message": "Remote access is disabled",
+            "details": None,
+        }
+    }
 
 
 @pytest.mark.asyncio
@@ -231,6 +267,7 @@ async def test_bearer_token_protects_media_routes(tmp_path: Path) -> None:
         missing = await client.get("/api/v1/sources")
         assert missing.status_code == 401
         assert missing.headers["www-authenticate"] == "Bearer"
+        assert missing.json()["error"]["code"] == "unauthorized"
 
         basic = await client.get(
             "/api/v1/sources",

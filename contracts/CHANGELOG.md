@@ -2,9 +2,25 @@
 
 Contract versioning: MAJOR.MINOR.PATCH following SemVer pre-1.0 conventions.
 While the major is 0, MINOR bumps may contain breaking changes to request
-and response shapes. PATCH is always backward-compatible. Version 1.0.0 will
-be the stable, frozen contract.
+and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
+the initial contract; 2.0.0 is the first breaking revision.
 
+
+## 2.0.0 - 2026-12-03
+
+BREAKING: every non-2xx response now uses one error envelope.
+
+- Old: `{"detail": "..."}`, `{"detail": {"code": "...", "message": "..."}}`, or `{"detail": [{...}]}`.
+- New: `{"error": {"code": "...", "message": "...", "details": null | ValidationError[]}}`.
+
+### Decisions
+
+- Adopted a single `error` envelope because the previous `detail` union forced Swift clients to branch on status before decoding.
+- Mapped HTTP failures to lowercase status-derived codes such as `unauthorized`, `not_found`, and `too_many_requests` so clients can switch on one stable string.
+- Preserved uppercase download domain codes such as `QUEUE_FULL` and `FFMPEG_UNAVAILABLE` in `error.code` so existing download semantics stay visible.
+- Returned request-validation failures as `validation_error` with the FastAPI error list in `error.details`.
+- Added a 500 fallback that logs the exception and returns `internal_error`, keeping unhandled failures inside the same envelope.
+- Kept `details` required and `null` when absent so Swift can decode it without an optional-key distinction.
 
 ## 1.0.0 - 2026-12-03
 

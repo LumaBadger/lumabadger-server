@@ -10,7 +10,12 @@ import pytest
 from fastapi import FastAPI
 from support import authed_client_for
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
+from openvideo_server.config import (
+    AppConfig,
+    DownloadConfig,
+    NetworkConfig,
+    SourceConfig,
+)
 from openvideo_server.main import create_app
 from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
 
@@ -145,9 +150,80 @@ async def test_download_route_rejects_unconvertible_and_unknown_media(
             "/api/v1/downloads", json={"media_id": image_id}
         )
         assert unsupported.status_code == 415
+        assert unsupported.json()["error"] == {
+            "code": "unsupported_media_type",
+            "message": "Media cannot be converted",
+            "details": None,
+        }
 
         unknown = await client.post("/api/v1/downloads", json={"media_id": "missing"})
         assert unknown.status_code == 404
+        assert unknown.json()["error"]["code"] == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_download_route_preserves_domain_error_code(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "one.mkv").write_bytes(b"one")
+    (source_path / "two.mkv").write_bytes(b"two")
+    app = _app(
+        tmp_path,
+        source_path,
+        download=DownloadConfig(max_active_jobs_per_device=1),
+    )
+    monkeypatch.setattr(
+        "openvideo_server.api.routes_downloads.probe_media", _fake_probe
+    )
+    monkeypatch.setattr(
+        "openvideo_server.core.download_manager._executable_available",
+        lambda _: True,
+    )
+    monkeypatch.setattr(
+        "openvideo_server.core.download_manager.disk_space_available",
+        lambda *_: True,
+    )
+    gate = asyncio.Event()
+
+    async def slow_runner(
+        ffmpeg_executable: str,
+        job_id: str,
+        profile,
+        source_path: Path,
+        output_path: Path,
+        manager,
+        video_encoder: str,
+    ) -> tuple[int, str]:
+        del ffmpeg_executable, job_id, profile, source_path, manager, video_encoder
+        await gate.wait()
+        output_path.write_bytes(b"converted-bytes")
+        return 0, ""
+
+    app.state.download_manager._runner = slow_runner
+    media_ids = [entry.id for entry in app.state.browser.browse_source("films").entries]
+
+    try:
+        async with _client_for(app) as client:
+            first = await client.post(
+                "/api/v1/downloads", json={"media_id": media_ids[0]}
+            )
+            assert first.status_code == 202
+
+            second = await client.post(
+                "/api/v1/downloads", json={"media_id": media_ids[1]}
+            )
+            assert second.status_code == 429
+            assert second.headers["retry-after"] == "10"
+            assert second.json()["error"] == {
+                "code": "DEVICE_LIMIT",
+                "message": "Too many active conversions for this device",
+                "details": None,
+            }
+    finally:
+        gate.set()
 
 
 @pytest.mark.asyncio
@@ -163,11 +239,17 @@ async def test_download_routes_require_pairing(tmp_path: Path) -> None:
     assert response.status_code == 401
 
 
-def _app(tmp_path: Path, source_path: Path) -> FastAPI:
+def _app(
+    tmp_path: Path,
+    source_path: Path,
+    *,
+    download: DownloadConfig | None = None,
+) -> FastAPI:
     return create_app(
         AppConfig(
             network=NetworkConfig(require_pairing=True),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
+            download=download or DownloadConfig(),
         ),
         database_path=tmp_path / "database.db",
         download_cache_directory=tmp_path / "downloads",

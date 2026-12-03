@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 1.0.0
+  version: 2.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -12,7 +12,7 @@ info:
     Authentication is bearer-token authentication. Pairing is mandatory in the
     current server; `network.require_pairing: false` is rejected at startup.
     When `network.remote_access_enabled` is false, any non-loopback HTTP request
-    receives `403` with `{"detail": "Remote access is disabled"}` before routing.
+    receives `403` with the error envelope below before routing.
 
     Datetimes are RFC 3339 strings in UTC with a `Z` suffix, for example
     `2026-12-03T12:34:56Z`. Enum values are JSON strings. Response fields are
@@ -20,9 +20,18 @@ info:
     should ignore unknown response fields. Request bodies with
     `additionalProperties: false` reject unknown fields with `422`.
 
-    There is no single error envelope. The `detail` member of `ErrorResponse`
-    is a string, an object with `code` and `message`, or a FastAPI validation
-    array depending on the endpoint and failure.
+    All non-2xx responses use a single error envelope:
+
+    ```json
+    {"error": {"code": "unauthorized", "message": "Invalid or expired token", "details": null}}
+    ```
+
+    `error.code` is a stable machine-readable string. HTTP failures use
+    lowercase status-derived codes (`not_found`, `forbidden`,
+    `too_many_requests`, ...), download queue and file-state failures preserve
+    their uppercase domain codes (`QUEUE_FULL`, `FFMPEG_UNAVAILABLE`, ...), and
+    request validation uses `validation_error`. `error.details` is always
+    present and is `null` when there is no additional detail.
   x-server-version: 0.0.1.dev114+gb4237f1aa
   x-datetime-format: RFC3339 UTC with Z suffix
   x-unknown-response-fields: ignore
@@ -978,7 +987,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Artifact is not ready; detail is an object with code and message
+          description: Artifact is not ready; `error.code` is the download error code
           headers:
             Retry-After:
               schema:
@@ -1119,7 +1128,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/HTTPValidationError"
+            $ref: "#/components/schemas/ErrorResponse"
     RangeNotSatisfiable:
       description: Requested byte range is not satisfiable
       headers:
@@ -1143,35 +1152,33 @@ components:
   schemas:
     ErrorResponse:
       type: object
-      required: [detail]
+      required: [error]
+      additionalProperties: false
       properties:
-        detail:
-          oneOf:
-            - type: string
-            - $ref: "#/components/schemas/DownloadErrorDetail"
-            - type: array
-              items:
-                $ref: "#/components/schemas/ValidationError"
-      description: |
-        Current server error shape. `detail` is a string for most HTTPExceptions,
-        an object for download queue/file-state errors, and an array for FastAPI
-        request validation errors.
-    DownloadErrorDetail:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+    ErrorDetail:
       type: object
-      required: [code, message]
+      required: [code, message, details]
+      additionalProperties: false
       properties:
         code:
           type: string
+          description: |
+            Stable machine-readable error code. HTTP failures use lowercase
+            status-derived values; download failures preserve uppercase domain
+            codes; request validation uses `validation_error`.
         message:
           type: string
-    HTTPValidationError:
-      type: object
-      required: [detail]
-      properties:
-        detail:
-          type: array
-          items:
-            $ref: "#/components/schemas/ValidationError"
+        details:
+          description: |
+            Always present. `null` when there is no additional detail; an array
+            of validation errors for `validation_error`.
+          oneOf:
+            - type: "null"
+            - type: array
+              items:
+                $ref: "#/components/schemas/ValidationError"
     ValidationError:
       type: object
       required: [loc, msg, type]
