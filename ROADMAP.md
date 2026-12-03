@@ -167,7 +167,36 @@ guarded workflow and add a manual rehearsal before the first real tag.
 - [ ] Remove `--generate-notes` from `release.yml` in favor of the changelog
       section.
 
-### 2.7 Platform floor
+### 2.7 API and client contract
+
+- [ ] **Add `DOWNLOAD_CLIENT.md`.** The file is referenced by `AGENTS.md` and
+      this roadmap but is missing from the repo. Document the download job
+      contract: `POST /api/v1/downloads` returns `202` for a new job and `200`
+      for a reused active one with the same `DownloadJobResponse` and a
+      `Location` header; polling `GET /api/v1/downloads/{id}`; `GET
+      /api/v1/downloads/{id}/file` (206 on range, 416 unsatisfiable, 409
+      `NOT_READY` with `Retry-After`, 410 expired); `POST .../acknowledge`
+      (204/409); cancel is `DELETE /api/v1/downloads/{id}` (204/404); plus 429
+      queue/device limit, 503 `FFMPEG_UNAVAILABLE`/`DISK_LOW`, 415 not
+      convertible, 422 probe/profile error. Link it from the README and
+      `docs/api.md`.
+- [ ] **Echo `server_id` from the pairing routes.** Add `server_id` to the
+      `POST /api/v1/auth/pin` and `POST /api/v1/auth/pair` responses, computed
+      with the same `server_id_for(config.server.name)` used by `/info`,
+      `/endpoints`, and Bonjour TXT. Add a test asserting all four agree. The
+      client may keep reading `/info`; this only removes the ambiguity.
+- [ ] **Gate the `download_jobs` capability on conversion readiness.** `/info`
+      currently advertises `download_jobs` unconditionally. Compute readiness
+      once at startup from resolved ffmpeg/ffprobe and the configured disk
+      buffer, and omit the capability when conversion cannot start. Document
+      that runtime failures still surface as `503
+      FFMPEG_UNAVAILABLE`/`DISK_LOW`, and add a capabilities test for both
+      states.
+- [ ] **Document PIN rotation.** One paragraph in `docs/access.md`: issuing a new
+      PIN replaces any active PIN, PINs are single-use and expire after the TTL,
+      and failed attempts lock out per requesting source address.
+
+### 2.8 Platform floor
 
 - [ ] Decide and record the minimum macOS (target: 15.0 Sequoia) in
       `pyproject.toml` classifiers and the README after verifying pywebview and
@@ -196,6 +225,12 @@ Land these after P0, then cut v1.0.
       `mov_text` for MP4/M4V), expose selected tracks on the job response, and
       keep audio-only profiles subtitle-free. Update `docs/api.md`,
       `DOWNLOAD_CLIENT.md`, and `capability_version` together.
+- [ ] **Request rate limiting.** Add a bounded per-source (device or client IP)
+      token-bucket middleware returning `429` with `Retry-After`, configurable in
+      `config.yaml`. Cover at least auth/pairing and download creation. This is
+      separate from the existing per-source pairing failed-attempt lockout.
+      Decide the v1.0 default (recommended: on with modest limits) and document
+      it; if the demo does not need general throttling, record that decision.
 - [ ] Docs refresh for the v1.0 flow (install, upgrade, configuration, API).
 
 ---
@@ -224,41 +259,7 @@ Out of scope for v1.0. Listed so they are not lost.
 
 ## 5. iOS client handoff
 
-Client-side work lives in the iOS repo (per `AGENTS.md` tenet 6: do not change
-server behavior to compensate for a client concern). The server halves are
-already shipped. Hand the block below to the client agent verbatim.
-
-```text
-OpenVideo iOS client — server compatibility tasks
-
-Context: the server exposes GET /api/v1/server/info (public) and
-GET /api/v1/server/endpoints (requires the device bearer token).
-capability_version is currently 4. Gate features on capability_version,
-never on the package version.
-
-1. Capability negotiation
-   - Read `version` and `capability_version` from /api/v1/server/info after
-     pairing.
-   - If capability_version < 4, hide convert-and-download (`download_jobs`).
-   - Degrade gracefully on a capability mismatch; log the server's version and
-     capability_version for support. Do not compare package semver.
-
-2. Endpoint advertisement
-   - After pairing, call GET /api/v1/server/endpoints with the bearer token.
-   - Try the returned URLs in order. Before sending the bearer token to a
-     candidate, confirm its /api/v1/server/info `server_id` matches the paired
-     server.
-   - Treat HTTP 404 as "no advertised endpoints", not an error; fall back to the
-     manually entered host/port.
-
-3. Convert-and-download
-   - Follow DOWNLOAD_CLIENT.md: POST /downloads, handle 202 (new job) and 200
-     (reused active job), then poll the job JSON. Never hold the request open.
-
-4. Out of scope for v1.0 (post-1.0 server work)
-   - Adaptive bitrate and MPEG-DASH are not available yet. Do not assume
-     player-driven ABR or a DASH manifest.
-```
+All client-side requiremetns have been handed off at this time.
 
 ---
 
