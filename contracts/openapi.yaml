@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 7.0.0
+  version: 8.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -743,7 +743,7 @@ paths:
       tags: [history]
       summary: Update playback progress
       operationId: update_progress_api_v1_history__media_id__put
-      x-source: openvideo_server/api/routes_history.py:73
+      x-source: openvideo_server/api/routes_history.py:81
       parameters:
         - $ref: "#/components/parameters/MediaId"
       requestBody:
@@ -771,7 +771,7 @@ paths:
       tags: [history]
       summary: Delete one history entry
       operationId: delete_history_item_api_v1_history__media_id__delete
-      x-source: openvideo_server/api/routes_history.py:143
+      x-source: openvideo_server/api/routes_history.py:162
       parameters:
         - $ref: "#/components/parameters/MediaId"
       responses:
@@ -790,7 +790,10 @@ paths:
       tags: [history]
       summary: List playback history
       operationId: list_history_api_v1_history_get
-      x-source: openvideo_server/api/routes_history.py:112
+      x-source: openvideo_server/api/routes_history.py:117
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
           description: Playback history
@@ -804,7 +807,7 @@ paths:
       tags: [history]
       summary: Clear playback history
       operationId: clear_history_api_v1_history_delete
-      x-source: openvideo_server/api/routes_history.py:165
+      x-source: openvideo_server/api/routes_history.py:184
       responses:
         "204":
           description: History cleared
@@ -816,7 +819,7 @@ paths:
       summary: Create or reuse an offline conversion job
       description: Returns 202 for a newly created job and 200 for a reused active job.
       operationId: create_download_api_v1_downloads_post
-      x-source: openvideo_server/api/routes_downloads.py:107
+      x-source: openvideo_server/api/routes_downloads.py:118
       requestBody:
         required: true
         content:
@@ -878,16 +881,17 @@ paths:
       tags: [downloads]
       summary: List this device's conversion jobs
       operationId: list_downloads_api_v1_downloads_get
-      x-source: openvideo_server/api/routes_downloads.py:175
+      x-source: openvideo_server/api/routes_downloads.py:186
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
           description: Conversion jobs for the authenticated device
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/DownloadJobResponse"
+                $ref: "#/components/schemas/DownloadListing"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/v1/downloads/{job_id}:
@@ -895,7 +899,7 @@ paths:
       tags: [downloads]
       summary: Get one conversion job
       operationId: get_download_api_v1_downloads__job_id__get
-      x-source: openvideo_server/api/routes_downloads.py:182
+      x-source: openvideo_server/api/routes_downloads.py:208
       parameters:
         - $ref: "#/components/parameters/JobId"
       responses:
@@ -923,7 +927,7 @@ paths:
       tags: [downloads]
       summary: Cancel a conversion job
       operationId: delete_download_api_v1_downloads__job_id__delete
-      x-source: openvideo_server/api/routes_downloads.py:274
+      x-source: openvideo_server/api/routes_downloads.py:287
       parameters:
         - $ref: "#/components/parameters/JobId"
       responses:
@@ -942,7 +946,7 @@ paths:
       tags: [downloads]
       summary: Download a ready conversion artifact
       operationId: get_download_file_api_v1_downloads__job_id__file_get
-      x-source: openvideo_server/api/routes_downloads.py:189
+      x-source: openvideo_server/api/routes_downloads.py:215
       parameters:
         - $ref: "#/components/parameters/JobId"
         - $ref: "#/components/parameters/Range"
@@ -1009,7 +1013,7 @@ paths:
       tags: [downloads]
       summary: Acknowledge a completed download
       operationId: acknowledge_download_api_v1_downloads__job_id__acknowledge_post
-      x-source: openvideo_server/api/routes_downloads.py:261
+      x-source: openvideo_server/api/routes_downloads.py:300
       parameters:
         - $ref: "#/components/parameters/JobId"
       responses:
@@ -1369,6 +1373,26 @@ components:
           description: Unix epoch seconds.
         file_url:
           type: [string, "null"]
+    DownloadListing:
+      type: object
+      required: [items, total, offset, limit, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DownloadJobResponse"
+        total:
+          type: integer
+          default: 0
+        offset:
+          type: integer
+          default: 0
+        limit:
+          type: integer
+          default: 200
+        has_more:
+          type: boolean
+          default: false
     HistoryItem:
       type: object
       required: [media_id, name, kind, position_seconds, duration_seconds, updated_at]
@@ -1389,12 +1413,24 @@ components:
           format: date-time
     HistoryListing:
       type: object
-      required: [items]
+      required: [items, total, offset, limit, has_more]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/HistoryItem"
+        total:
+          type: integer
+          default: 0
+        offset:
+          type: integer
+          default: 0
+        limit:
+          type: integer
+          default: 200
+        has_more:
+          type: boolean
+          default: false
     HlsPlaybackResponse:
       type: object
       required: [mode, session_id, playlist_url, video_encoder, remux, audio_only, start_seconds, duration_seconds, resume_position_seconds, subtitle_tracks]

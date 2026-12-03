@@ -6,6 +6,19 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 8.0.0 - 2026-12-03
+
+BREAKING: `GET /api/v1/downloads` now returns a `DownloadListing` envelope instead of a bare array. Both list endpoints accept `limit` and `offset`.
+
+- Old: `GET /api/v1/downloads` returned `DownloadJobResponse[]`; `GET /api/v1/history` returned `{items}`.
+- New: `GET /api/v1/downloads` returns `{items, total, offset, limit, has_more}`. `GET /api/v1/history` returns the same fields with `items`.
+- Both endpoints accept `limit` (default `200`, `1..1000`) and `offset` (default `0`, minimum `0`). Values outside those bounds return `422`.
+- `GET /api/v1/history` filters entries whose media no longer resolves before computing `total`, so `total` and `has_more` describe the returned list.
+
+### Decisions
+
+- Reused the browse pagination shape so clients have one envelope convention. Downloads keeps its newest-first order; history keeps newest-first order and applies the page after filtering unavailable media.
+
 ## 7.0.0 - 2026-12-03
 
 BREAKING: `POST /api/v1/playback/session` now accepts only the shared `low|medium|high` quality enum or `null`; all other strings return `422`.

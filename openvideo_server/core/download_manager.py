@@ -29,6 +29,7 @@ from openvideo_server.storage.disk import disk_space_available
 from openvideo_server.storage.repository import (
     DownloadJob,
     acknowledge_download_job,
+    count_download_jobs,
     count_pending_download_jobs,
     count_queued_download_jobs,
     create_download_job,
@@ -276,10 +277,26 @@ class DownloadManager:
             return None
         return job
 
-    async def list_jobs(self, device_id: str) -> list[DownloadJob]:
-        """List one device's jobs."""
+    async def list_jobs(
+        self,
+        device_id: str,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[DownloadJob]:
+        """List one device's jobs, optionally paginated."""
         async with connect_database(self._database_path) as database:
-            return await list_download_jobs(database, device_id)
+            return await list_download_jobs(
+                database,
+                device_id,
+                limit=limit,
+                offset=offset,
+            )
+
+    async def count_jobs(self, device_id: str) -> int:
+        """Count one device's jobs."""
+        async with connect_database(self._database_path) as database:
+            return await count_download_jobs(database, device_id)
 
     async def acknowledge(self, device_id: str, job_id: str) -> bool:
         """Record a completed download and move expiry to the earlier bound."""

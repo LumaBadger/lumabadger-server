@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from openvideo_server.api.dependencies import AuthContext, AuthDependency
@@ -59,6 +59,10 @@ class HistoryItem(BaseModel):
 
 class HistoryListing(BaseModel):
     items: list[HistoryItem]
+    total: int = 0
+    offset: int = 0
+    limit: int = 200
+    has_more: bool = False
 
 
 def create_history_router(
@@ -112,6 +116,8 @@ def create_history_router(
     @router.get("/api/v1/history", response_model=HistoryListing)
     async def list_history(
         device: Annotated[AuthContext | None, Depends(auth_dependency)],
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
     ) -> HistoryListing:
         async with connect_database(database_path) as database:
             if device is None:
@@ -138,7 +144,15 @@ def create_history_router(
                     updated_at=datetime.fromtimestamp(row.updated_at, tz=UTC),
                 )
             )
-        return HistoryListing(items=items)
+        total = len(items)
+        page = items[offset : offset + limit]
+        return HistoryListing(
+            items=page,
+            total=total,
+            offset=offset,
+            limit=limit,
+            has_more=offset + len(page) < total,
+        )
 
     @router.delete(
         "/api/v1/history/{media_id}",

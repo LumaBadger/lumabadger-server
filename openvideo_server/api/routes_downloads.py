@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -75,6 +75,16 @@ class DownloadJobResponse(BaseModel):
     ready_at: int | None
     expires_at: int | None
     file_url: str | None
+
+
+class DownloadListing(BaseModel):
+    """One page of a device's conversion jobs."""
+
+    items: list[DownloadJobResponse]
+    total: int = 0
+    offset: int = 0
+    limit: int = 200
+    has_more: bool = False
 
 
 def create_downloads_router(
@@ -172,12 +182,27 @@ def create_downloads_router(
             headers=headers,
         )
 
-    @router.get("", response_model=list[DownloadJobResponse])
+    @router.get("", response_model=DownloadListing)
     async def list_downloads(
         context: Annotated[AuthContext | None, Depends(auth_dependency)],
-    ) -> list[DownloadJobResponse]:
-        jobs = await download_manager.list_jobs(_device_id(context))
-        return [_serialize(job) for job in jobs]
+        limit: int = Query(default=200, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ) -> DownloadListing:
+        device_id = _device_id(context)
+        jobs = await download_manager.list_jobs(
+            device_id,
+            limit=limit,
+            offset=offset,
+        )
+        total = await download_manager.count_jobs(device_id)
+        items = [_serialize(job) for job in jobs]
+        return DownloadListing(
+            items=items,
+            total=total,
+            offset=offset,
+            limit=limit,
+            has_more=offset + len(items) < total,
+        )
 
     @router.get("/{job_id}", response_model=DownloadJobResponse)
     async def get_download(

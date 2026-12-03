@@ -238,7 +238,71 @@ async def test_history_listing_returns_empty_items(tmp_path: Path) -> None:
         response = await client.get("/api/v1/history")
 
     assert response.status_code == 200
-    assert response.json() == {"items": []}
+    assert response.json() == {
+        "items": [],
+        "total": 0,
+        "offset": 0,
+        "limit": 200,
+        "has_more": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_history_listing_paginates_known_media(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"video")
+    (source_path / "song.mp3").write_bytes(b"audio")
+    database_path = tmp_path / "database.db"
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=database_path,
+    )
+    entries = {
+        entry.name: entry.id
+        for entry in app.state.browser.browse_source("films").entries
+    }
+
+    await initialize_database(database_path)
+    await ensure_test_device(database_path)
+    async with connect_database(database_path) as database:
+        await upsert_playback_progress(
+            database,
+            entries["clip.mp4"],
+            15.0,
+            120.0,
+            False,
+            1_700_000_000,
+            device_id=TEST_DEVICE_ID,
+        )
+        await upsert_playback_progress(
+            database,
+            entries["song.mp3"],
+            30.0,
+            240.0,
+            False,
+            1_700_000_100,
+            device_id=TEST_DEVICE_ID,
+        )
+
+    async with _client_for(app) as client:
+        response = await client.get(
+            "/api/v1/history",
+            params={"limit": 1, "offset": 1},
+        )
+        invalid = await client.get("/api/v1/history", params={"limit": 0})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["media_id"] for item in body["items"]] == [entries["clip.mp4"]]
+    assert body["total"] == 2
+    assert body["offset"] == 1
+    assert body["limit"] == 1
+    assert body["has_more"] is False
+    assert invalid.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -326,7 +390,13 @@ async def test_clear_history_removes_all_items(tmp_path: Path) -> None:
 
     assert cleared.status_code == 204
     assert cleared.content == b""
-    assert listing.json() == {"items": []}
+    assert listing.json() == {
+        "items": [],
+        "total": 0,
+        "offset": 0,
+        "limit": 200,
+        "has_more": False,
+    }
 
 
 @pytest.mark.asyncio

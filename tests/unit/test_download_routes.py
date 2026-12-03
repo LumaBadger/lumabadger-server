@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI
-from support import authed_client_for
+from support import TEST_DEVICE_ID, authed_client_for, ensure_test_device
 
 from openvideo_server.config import (
     AppConfig,
@@ -18,6 +18,8 @@ from openvideo_server.config import (
 )
 from openvideo_server.main import create_app
 from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
+from openvideo_server.storage.db import connect_database, initialize_database
+from openvideo_server.storage.repository import DownloadJob, create_download_job
 
 
 def _probe_result() -> MediaProbeResult:
@@ -105,7 +107,12 @@ async def test_download_route_lifecycle(
 
         listing = await client.get("/api/v1/downloads")
         assert listing.status_code == 200
-        assert [entry["id"] for entry in listing.json()] == [job_id]
+        listing_body = listing.json()
+        assert [entry["id"] for entry in listing_body["items"]] == [job_id]
+        assert listing_body["total"] == 1
+        assert listing_body["offset"] == 0
+        assert listing_body["limit"] == 200
+        assert listing_body["has_more"] is False
 
         full = await client.get(f"/api/v1/downloads/{job_id}/file")
         assert full.status_code == 200
@@ -224,6 +231,59 @@ async def test_download_route_preserves_domain_error_code(
             }
     finally:
         gate.set()
+
+
+@pytest.mark.asyncio
+async def test_download_listing_paginates_jobs(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = _app(tmp_path, source_path)
+    database_path = tmp_path / "database.db"
+
+    await initialize_database(database_path)
+    await ensure_test_device(database_path)
+    async with connect_database(database_path) as database:
+        for index, job_id in enumerate(["job-a", "job-b", "job-c"]):
+            await create_download_job(
+                database,
+                DownloadJob(
+                    id=job_id,
+                    device_id=TEST_DEVICE_ID,
+                    dedup_key=f"key-{job_id}",
+                    media_id="media-1",
+                    source_path=str(source_path / "clip.mkv"),
+                    source_fingerprint=f"fingerprint-{job_id}",
+                    profile="medium",
+                    extension="mp4",
+                    status="ready",
+                    progress=1.0,
+                    error_code=None,
+                    error_message=None,
+                    output_path=str(tmp_path / f"{job_id}.mp4"),
+                    size_bytes=1,
+                    created_at=1_000 + index,
+                    updated_at=1_000 + index,
+                    ready_at=1_000 + index,
+                    acked_at=None,
+                    expires_at=None,
+                ),
+            )
+
+    async with _client_for(app) as client:
+        response = await client.get(
+            "/api/v1/downloads",
+            params={"limit": 1, "offset": 1},
+        )
+        invalid = await client.get("/api/v1/downloads", params={"limit": 0})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["id"] for item in body["items"]] == ["job-b"]
+    assert body["total"] == 3
+    assert body["offset"] == 1
+    assert body["limit"] == 1
+    assert body["has_more"] is True
+    assert invalid.status_code == 422
 
 
 @pytest.mark.asyncio

@@ -90,6 +90,14 @@ export interface DownloadJobResponse {
   file_url: string | null;
 }
 
+export interface DownloadListing {
+  items: DownloadJobResponse[];
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+}
+
 export interface HistoryItem {
   media_id: string;
   name: string;
@@ -101,6 +109,10 @@ export interface HistoryItem {
 
 export interface HistoryListing {
   items: HistoryItem[];
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
 }
 
 export interface HlsPlaybackResponse {

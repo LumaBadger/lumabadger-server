@@ -424,19 +424,37 @@ async def get_download_job(
 async def list_download_jobs(
     database: aiosqlite.Connection,
     device_id: str,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[DownloadJob]:
     """List one device's conversion jobs, newest first."""
-    async with database.execute(
-        f"""
+    query = f"""
         SELECT {_DOWNLOAD_JOB_COLUMNS}
         FROM download_jobs
         WHERE device_id = ?
         ORDER BY created_at DESC, id DESC
-        """,
-        (device_id,),
-    ) as cursor:
+        """
+    params: list[object] = [device_id]
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+    async with database.execute(query, tuple(params)) as cursor:
         rows = await cursor.fetchall()
     return [_download_job_from_row(row) for row in rows]
+
+
+async def count_download_jobs(
+    database: aiosqlite.Connection,
+    device_id: str,
+) -> int:
+    """Count one device's conversion jobs."""
+    async with database.execute(
+        "SELECT COUNT(*) FROM download_jobs WHERE device_id = ?",
+        (device_id,),
+    ) as cursor:
+        row = await cursor.fetchone()
+    return int(row[0]) if row is not None else 0
 
 
 async def find_active_download_job(
