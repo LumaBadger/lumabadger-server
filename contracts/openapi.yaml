@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 5.0.0
+  version: 6.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1523,8 +1523,9 @@ components:
         completed:
           type: boolean
         updated_at:
-          type: integer
-          description: Unix epoch seconds.
+          type: string
+          format: date-time
+          description: RFC 3339 UTC timestamp.
     PlaybackProgressUpdate:
       type: object
       additionalProperties: false

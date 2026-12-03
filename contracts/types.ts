@@ -162,7 +162,7 @@ export interface PlaybackProgressResponse {
   position_seconds: number;
   duration_seconds: number;
   completed: boolean;
-  updated_at: UnixEpochSeconds;
+  updated_at: RFC3339DateTime;
 }
 
 export interface PlaybackProgressUpdate {

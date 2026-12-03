@@ -50,11 +50,14 @@ async def test_progress_update_is_idempotent_and_derives_completed(
     assert resumed.status_code == 200
     assert resumed.json()["completed"] is True
     assert resumed.json()["position_seconds"] == 95
+    updated_at = datetime.fromisoformat(resumed.json()["updated_at"])
+    assert updated_at.tzinfo == UTC
 
     async with connect_database(database_path) as database:
         async with database.execute(
             """
-            SELECT media_id, device_id, position_seconds, duration_seconds, completed
+            SELECT media_id, device_id, position_seconds, duration_seconds, completed,
+                updated_at
             FROM playback_history
             """
         ) as cursor:
@@ -64,7 +67,14 @@ async def test_progress_update_is_idempotent_and_derives_completed(
 
     assert row is not None
     assert count_row is not None
-    assert row == (media_id, TEST_DEVICE_ID, 95.0, 100.0, 1)
+    assert row == (
+        media_id,
+        TEST_DEVICE_ID,
+        95.0,
+        100.0,
+        1,
+        int(updated_at.timestamp()),
+    )
     assert count_row[0] == 1
 
 

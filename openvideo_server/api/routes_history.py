@@ -45,7 +45,7 @@ class PlaybackProgressResponse(BaseModel):
     position_seconds: float
     duration_seconds: float
     completed: bool
-    updated_at: int
+    updated_at: datetime
 
 
 class HistoryItem(BaseModel):
@@ -106,7 +106,7 @@ def create_history_router(
             position_seconds=update.position_seconds,
             duration_seconds=update.duration_seconds,
             completed=completed,
-            updated_at=updated_at,
+            updated_at=datetime.fromtimestamp(updated_at, tz=UTC),
         )
 
     @router.get("/api/v1/history", response_model=HistoryListing)

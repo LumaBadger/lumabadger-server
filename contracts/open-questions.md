@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `5.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `6.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -178,8 +178,12 @@ Contract version `5.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Evidence: `HistoryItem` declares `updated_at: datetime` and the route converts with `datetime.fromtimestamp(...)`; `PlaybackProgressResponse` declares `updated_at: int`. The database stores the same concept as `playback_history.updated_at INTEGER` (`openvideo_server/storage/migrations.py:19`).
 - Impact: The same concept changes type between two adjacent history endpoints, forcing a client-side split model.
 - Options: (a) Use one encoding for both; (b) keep both and document the difference.
-- Recommendation: (a), preferring RFC 3339 for consistency with other display timestamps.
-- Severity: blocker
+- Recommendation: (a), RFC 3339 UTC for both endpoints.
+- Rationale: `HistoryItem` already emits RFC 3339 via `datetime.fromtimestamp(row.updated_at, tz=UTC)` and its test parses the value with `datetime.fromisoformat` (`tests/unit/test_history_routes.py:205`); browse now uses RFC 3339 for the same display concept. `PlaybackProgressResponse` is the outlier at `updated_at: int`.
+- Impact: BREAKING for `PUT /api/v1/history/{media_id}`: `updated_at` changes from integer epoch seconds to an RFC 3339 string. The Swift model changes from `Int` to `Date`/`String`; the DB column stays `INTEGER`, so no migration is needed. Work is one model/route change plus spec/types/tests.
+- Resolution: RESOLVED — decision A. `PlaybackProgressResponse.updated_at` is now an RFC 3339 UTC string; the database column remains `INTEGER`. Contract v6.0.0.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Severity: blocker (resolved)
 
 ### Playback quality is unconstrained while download quality is an enum
 

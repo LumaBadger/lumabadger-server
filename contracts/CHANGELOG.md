@@ -6,6 +6,18 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 6.0.0 - 2026-12-03
+
+BREAKING: `PUT /api/v1/history/{media_id}` now returns `updated_at` as an RFC 3339 UTC string instead of integer Unix epoch seconds.
+
+- Old: `PlaybackProgressResponse.updated_at: integer` (`2023-11-14T22:13:20Z` was represented as `1700000000`).
+- New: `PlaybackProgressResponse.updated_at: string` with `format: date-time` (`2023-11-14T22:13:20Z`).
+- `GET /api/v1/history` already returned RFC 3339 and is unchanged.
+
+### Decisions
+
+- Unified history timestamps on RFC 3339 UTC because the list endpoint and its test already use that encoding, while the update response was the outlier. The database column remains `INTEGER`.
+
 ## 5.0.0 - 2026-12-03
 
 BREAKING: all three browse endpoints now return `BrowseListing` with `items`/`total`, `path`, `parent_path`, nullable `source_id`/`directory_id`, and `BrowseItem` entries.
