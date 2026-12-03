@@ -17,7 +17,7 @@ from openvideo_server.discovery.bonjour import (
     server_id_for,
 )
 
-CAPABILITY_VERSION = 4
+CAPABILITY_VERSION = 5
 
 NATIVE_AUDIO_CONTAINERS = [
     "aac",

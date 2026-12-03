@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 8.0.0
+  version: 9.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1344,9 +1344,11 @@ components:
           type: string
         status:
           type: string
+          enum: [queued, converting, ready, failed, canceled, expired]
           description: |
-            Current values are `queued`, `converting`, `ready`, `failed`,
-            `canceled`, and `expired`. The server does not model this as an enum.
+            Closed job-state enum. Clients may switch exhaustively on these
+            values. An unknown persisted value is a server error, not a new
+            wire value.
         profile:
           type: string
         extension:

@@ -3,7 +3,7 @@
 import mimetypes
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -58,12 +58,17 @@ class DownloadCreateRequest(BaseModel):
     client_capabilities: ClientCapabilities = Field(default_factory=ClientCapabilities)
 
 
+DownloadStatus = Literal[
+    "queued", "converting", "ready", "failed", "canceled", "expired"
+]
+
+
 class DownloadJobResponse(BaseModel):
     """Serialized conversion job state."""
 
     id: str
     media_id: str
-    status: str
+    status: DownloadStatus
     profile: str
     extension: str
     progress: float | None
@@ -313,7 +318,7 @@ def _serialize(job: DownloadJob) -> DownloadJobResponse:
     return DownloadJobResponse(
         id=job.id,
         media_id=job.media_id,
-        status=job.status,
+        status=cast(DownloadStatus, job.status),
         profile=job.profile,
         extension=job.extension,
         progress=job.progress,

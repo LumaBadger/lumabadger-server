@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `8.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `9.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -90,14 +90,17 @@ Contract version `8.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Recommendation: (a), because the distinction is useful and already shipped.
 - Severity: should-fix
 
-### Download job status is an untyped string
+### Download job status is an untyped string (RESOLVED)
 
-- Where: `openvideo_server/api/routes_downloads.py:66` (`DownloadJobResponse.status`).
-- What: The model declares `status: str`, not a `Literal`, so the contract cannot enumerate the actual states.
-- Evidence: The download manager uses `queued`, `converting`, `ready`, `failed`, `canceled`, and `expired`, but the response model does not constrain them.
-- Impact: Swift clients must treat status as an open string and cannot exhaustively switch without a fallback.
-- Options: (a) Change the model to a `Literal`/`StrEnum`; (b) keep `string` and list known values in the description.
-- Recommendation: (a) in the next version; the current spec documents the known values in the field description.
+- Where: `openvideo_server/api/routes_downloads.py:71` (`DownloadJobResponse.status`).
+- What: The model declared `status: str`, not a `Literal`, so the contract could not enumerate the actual states.
+- Evidence: Every status write uses one of six literals: `queued` (`openvideo_server/core/download_manager.py:237`), `converting` (`openvideo_server/storage/repository.py:516`), `ready` (`:552`), `failed` (`:574` and `:686`), `canceled` (`:592`), and `expired` (`:657` and `:735`). `_serialize` passed `job.status` through unchanged (`openvideo_server/api/routes_downloads.py:321`), and the database column has no check constraint.
+- Impact: Swift clients had to treat status as an open string and could not exhaustively switch without a fallback. The contract is now closed, so a Swift client can switch exhaustively. No wire values change for valid jobs; a row with an unexpected legacy value now fails response validation instead of leaking through.
+- Options: (a) Change the response field to a `Literal` of the six values and add the enum to the spec; (b) keep `string` and list known values in the description.
+- Recommendation: (a), define one six-value string enum shared by the Pydantic response, OpenAPI, and TypeScript.
+- Rationale: The server already controls every write, and `openvideo_server/api/routes_downloads.py:317` branches on `ready`; the only open-string path was the response model. Existing tests cover `ready`, `canceled`, `failed`, and `expired`, and the remaining two values are written by the manager and repository.
+- Default: Leave this item OPEN and make no code change if I do not answer this session.
+- Resolution: RESOLVED — decision A (six-value `Literal`), contract v9.0.0.
 - Severity: should-fix
 
 ### History silently drops unavailable media

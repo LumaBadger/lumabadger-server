@@ -87,3 +87,19 @@ def test_generated_openapi_matches_contract_security_and_errors(
                 ) == _resolved_response(
                     contract, contract_operation["responses"][status]
                 )
+
+
+def test_download_status_enum_matches_contract(tmp_path: Path) -> None:
+    spec = _app(tmp_path).openapi()
+    contract = yaml.safe_load(_CONTRACT_PATH.read_text())
+    expected = ["queued", "converting", "ready", "failed", "canceled", "expired"]
+
+    generated = spec["components"]["schemas"]["DownloadJobResponse"]["properties"][
+        "status"
+    ]
+    documented = contract["components"]["schemas"]["DownloadJobResponse"]["properties"][
+        "status"
+    ]
+
+    assert generated["type"] == documented["type"] == "string"
+    assert generated["enum"] == documented["enum"] == expected

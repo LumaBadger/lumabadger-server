@@ -1,6 +1,13 @@
 export type RFC3339DateTime = string;
 export type UnixEpochSeconds = number;
 export type Quality = "low" | "medium" | "high";
+export type DownloadStatus =
+  | "queued"
+  | "converting"
+  | "ready"
+  | "failed"
+  | "canceled"
+  | "expired";
 
 export interface ErrorResponse {
   error: ErrorDetail;
@@ -76,7 +83,7 @@ export interface DownloadCreateRequest {
 export interface DownloadJobResponse {
   id: string;
   media_id: string;
-  status: string;
+  status: DownloadStatus;
   profile: string;
   extension: string;
   progress: number | null;

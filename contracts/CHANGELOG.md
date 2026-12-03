@@ -6,6 +6,20 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 9.0.0 - 2026-12-03
+
+BREAKING: `DownloadJobResponse.status` is now a closed six-value string enum instead of an open string.
+
+- Old: `status: string`, with `queued`, `converting`, `ready`, `failed`, `canceled`, and `expired` listed only in the description.
+- New: `status: "queued" | "converting" | "ready" | "failed" | "canceled" | "expired"`.
+- A persisted row with any other value now fails response validation (`500`) instead of leaking an unknown state to the client.
+- `GET /api/v1/server/info` reports `capability_version: 5` (was `4`) because the download job-state contract changed.
+
+### Decisions
+
+- Closed the download state machine because every status write uses one of the six literals; Swift clients can now switch exhaustively.
+- Kept the wire values unchanged for valid jobs; the break is schema narrowing, not a value rename.
+
 ## 8.0.0 - 2026-12-03
 
 BREAKING: `GET /api/v1/downloads` now returns a `DownloadListing` envelope instead of a bare array. Both list endpoints accept `limit` and `offset`.

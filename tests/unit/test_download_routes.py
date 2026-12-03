@@ -287,6 +287,51 @@ async def test_download_listing_paginates_jobs(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_download_listing_serializes_closed_status_enum(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    app = _app(tmp_path, source_path)
+    database_path = tmp_path / "database.db"
+    statuses = ["queued", "converting", "ready", "failed", "canceled", "expired"]
+
+    await initialize_database(database_path)
+    await ensure_test_device(database_path)
+
+    async with _client_for(app) as client:
+        async with connect_database(database_path) as database:
+            for index, status in enumerate(statuses):
+                await create_download_job(
+                    database,
+                    DownloadJob(
+                        id=f"job-{status}",
+                        device_id=TEST_DEVICE_ID,
+                        dedup_key=f"key-{status}",
+                        media_id="media-1",
+                        source_path=str(source_path / "clip.mkv"),
+                        source_fingerprint=f"fingerprint-{status}",
+                        profile="medium",
+                        extension="mp4",
+                        status=status,
+                        progress=None,
+                        error_code=None,
+                        error_message=None,
+                        output_path=None,
+                        size_bytes=None,
+                        created_at=1_000 + index,
+                        updated_at=1_000 + index,
+                        ready_at=None,
+                        acked_at=None,
+                        expires_at=None,
+                    ),
+                )
+        response = await client.get("/api/v1/downloads")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["status"] for item in body["items"]] == list(reversed(statuses))
+
+
+@pytest.mark.asyncio
 async def test_download_routes_require_pairing(tmp_path: Path) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()

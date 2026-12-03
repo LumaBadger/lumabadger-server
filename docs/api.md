@@ -108,7 +108,7 @@ its first segment, so playback starts while the rest of the file is still being
 transcoded. A playlist request waits at most 15 seconds for that first segment
 and returns `503` with `Retry-After` if the encoder has not produced one yet.
 
-`/api/v1/server/info` reports `capability_version: 4`, an `audio_capabilities`
+`/api/v1/server/info` reports `capability_version: 5`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the
 `audio_playback`, `audio_direct_play`, `audio_artwork`, and `download_jobs`
 capabilities, plus `server_endpoints` for the authenticated URL list. Audio
@@ -126,6 +126,9 @@ H.264/AAC in MP4, and audio-only sources produce M4A. Conversion runs in its own
 pool so it never starves live playback. Jobs are per-device and are deduplicated
 on device, media, source fingerprint, and resolved profile while an active job
 exists.
+
+The `status` field is a closed enum of `queued`, `converting`, `ready`, `failed`,
+`canceled`, and `expired`.
 
 A job becomes `ready` and stays downloadable for `download.ttl_hours` from the
 time it became ready. Acknowledging shortens that deadline to
