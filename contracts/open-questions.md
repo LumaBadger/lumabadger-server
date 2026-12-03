@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `9.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `10.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -103,14 +103,17 @@ Contract version `9.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Resolution: RESOLVED — decision A (six-value `Literal`), contract v9.0.0.
 - Severity: should-fix
 
-### History silently drops unavailable media
+### History silently drops unavailable media (RESOLVED)
 
-- Where: `openvideo_server/api/routes_history.py:118-130` (`GET /api/v1/history`).
-- What: Rows whose media can no longer be resolved are skipped, so the response is shorter than the stored history without any indication.
-- Evidence: The loop catches `BrowserError` and `continue`s; `HistoryListing` has no `total` or `skipped` count.
-- Impact: A client cannot tell whether history is complete or whether a source is temporarily unavailable, and the list can change size between polls.
-- Options: (a) Include unavailable entries with a status flag; (b) add a `skipped`/`total` count; (c) keep dropping and document it.
-- Recommendation: (a), because it preserves stable identity and lets the client show an unavailable item.
+- Where: `openvideo_server/api/routes_history.py:128-136` (`GET /api/v1/history`).
+- What: Rows whose media can no longer be resolved are skipped, so the response is shorter than the stored history without any indication and pagination shifts.
+- Evidence: `get_media_name_and_kind` calls `get_media_path`, which raises `SourceUnavailableError` when the file is missing (`openvideo_server/core/browser.py:316-334`); the handler catches every `BrowserError` and `continue`s (`openvideo_server/api/routes_history.py:135-136`). `HistoryListing` has no count of omitted rows, and `total` is computed after filtering (`openvideo_server/api/routes_history.py:147`).
+- Impact: A temporarily offline source or unmounted drive erases its history from the client and changes `total`/page contents between polls.
+- Options: (a) Include the row with `available: false`, `name: null`, and `kind: "other"`; (b) add `skipped`/`total` counts and keep dropping.
+- Recommendation: (a), include unavailable rows so identity and pagination stay stable.
+- Rationale: The history row already carries `media_id`, position, duration, and timestamp; only display metadata is missing. Returning the row with `available: false` needs no database migration and lets the client show an unavailable item instead of silently losing it. The old listing test seeded an `unknown-media` row without a device id, so it never exercised this path; the test now uses the test device and asserts inclusion.
+- Default: Leave this item OPEN and make no code change if I do not answer this session.
+- Resolution: RESOLVED — decision A (include every row with `available: false`, `name: null`, `kind: "other"`), contract v10.0.0. This is a breaking response shape: `HistoryItem` gains required `available: boolean`, `name` becomes nullable, and pagination covers all history rows.
 - Severity: should-fix
 
 ### Global history branch is unreachable

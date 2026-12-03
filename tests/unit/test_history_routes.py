@@ -137,7 +137,7 @@ async def test_progress_update_obeys_pairing_gate(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_history_listing_returns_known_media_newest_first(
+async def test_history_listing_includes_unavailable_media_newest_first(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -200,24 +200,38 @@ async def test_history_listing_returns_known_media_newest_first(
             10.0,
             False,
             1_700_000_200,
+            device_id=TEST_DEVICE_ID,
         )
 
     async with _client_for(app) as client:
         response = await client.get("/api/v1/history")
 
     assert response.status_code == 200
-    items = response.json()["items"]
-    assert [item["media_id"] for item in items] == [song_id, clip_id]
-    assert items[0]["name"] == "song.mp3"
-    assert items[0]["kind"] == "audio"
-    assert items[0]["position_seconds"] == 30.0
-    assert items[0]["duration_seconds"] == 240.0
+    body = response.json()
+    items = body["items"]
+    assert body["total"] == 3
+    assert [item["media_id"] for item in items] == ["unknown-media", song_id, clip_id]
+    assert items[0]["available"] is False
+    assert items[0]["name"] is None
+    assert items[0]["kind"] == "other"
+    assert items[0]["position_seconds"] == 1.0
+    assert items[0]["duration_seconds"] == 10.0
     assert datetime.fromisoformat(items[0]["updated_at"]) == datetime.fromtimestamp(
+        1_700_000_200,
+        tz=UTC,
+    )
+    assert items[1]["name"] == "song.mp3"
+    assert items[1]["kind"] == "audio"
+    assert items[1]["available"] is True
+    assert items[1]["position_seconds"] == 30.0
+    assert items[1]["duration_seconds"] == 240.0
+    assert datetime.fromisoformat(items[1]["updated_at"]) == datetime.fromtimestamp(
         1_700_000_100,
         tz=UTC,
     )
-    assert items[1]["name"] == "clip.mp4"
-    assert items[1]["kind"] == "video"
+    assert items[2]["name"] == "clip.mp4"
+    assert items[2]["kind"] == "video"
+    assert items[2]["available"] is True
     assert lookup_threads
     assert threading.get_ident() not in lookup_threads
 
@@ -248,7 +262,9 @@ async def test_history_listing_returns_empty_items(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_history_listing_paginates_known_media(tmp_path: Path) -> None:
+async def test_history_listing_paginates_history_including_unavailable(
+    tmp_path: Path,
+) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"video")
@@ -287,6 +303,15 @@ async def test_history_listing_paginates_known_media(tmp_path: Path) -> None:
             1_700_000_100,
             device_id=TEST_DEVICE_ID,
         )
+        await upsert_playback_progress(
+            database,
+            "unknown-media",
+            1.0,
+            10.0,
+            False,
+            1_700_000_200,
+            device_id=TEST_DEVICE_ID,
+        )
 
     async with _client_for(app) as client:
         response = await client.get(
@@ -297,11 +322,12 @@ async def test_history_listing_paginates_known_media(tmp_path: Path) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert [item["media_id"] for item in body["items"]] == [entries["clip.mp4"]]
-    assert body["total"] == 2
+    assert [item["media_id"] for item in body["items"]] == [entries["song.mp3"]]
+    assert body["items"][0]["available"] is True
+    assert body["total"] == 3
     assert body["offset"] == 1
     assert body["limit"] == 1
-    assert body["has_more"] is False
+    assert body["has_more"] is True
     assert invalid.status_code == 422
 
 

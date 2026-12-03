@@ -6,6 +6,20 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 10.0.0 - 2026-12-03
+
+BREAKING: `GET /api/v1/history` now includes rows whose media is unavailable.
+
+- Old: `HistoryItem` always had `name: string`; unavailable rows were silently omitted and `total` counted only the returned rows.
+- New: every stored row is returned. `HistoryItem` adds required `available: boolean`; `name` is `string | null`; unavailable rows use `name: null`, `kind: "other"`, and stay in `total`/offset pagination.
+- `kind` remains `"video" | "audio" | "other"`; `"other"` is the fallback when the file cannot be resolved.
+
+### Decisions
+
+- Kept identity and pagination stable across temporary source outages instead of adding a `skipped` count that cannot identify omitted rows.
+- No database migration: the stored row already has the media id, progress, and timestamp; only display metadata is missing.
+- `capability_version` remains `5`; this corrects the history response shape without adding an advertised capability.
+
 ## 9.0.0 - 2026-12-03
 
 BREAKING: `DownloadJobResponse.status` is now a closed six-value string enum instead of an open string.

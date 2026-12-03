@@ -50,8 +50,9 @@ class PlaybackProgressResponse(BaseModel):
 
 class HistoryItem(BaseModel):
     media_id: str
-    name: str
+    name: str | None
     kind: Literal["video", "audio", "other"]
+    available: bool
     position_seconds: float
     duration_seconds: float
     updated_at: datetime
@@ -133,12 +134,19 @@ def create_history_router(
                     row.media_id,
                 )
             except BrowserError:
-                continue
+                display_name = None
+                history_kind: Literal["video", "audio", "other"] = "other"
+                available = False
+            else:
+                display_name = name
+                history_kind = _history_kind(kind)
+                available = True
             items.append(
                 HistoryItem(
                     media_id=row.media_id,
-                    name=name,
-                    kind=_history_kind(kind),
+                    name=display_name,
+                    kind=history_kind,
+                    available=available,
                     position_seconds=row.position_seconds,
                     duration_seconds=row.duration_seconds,
                     updated_at=datetime.fromtimestamp(row.updated_at, tz=UTC),

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 9.0.0
+  version: 10.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -789,6 +789,10 @@ paths:
     get:
       tags: [history]
       summary: List playback history
+      description: |-
+        Returns every stored row for the caller. Rows whose media is currently
+        unavailable are included with available false, name null, and kind
+        other; total and offset count those rows too.
       operationId: list_history_api_v1_history_get
       x-source: openvideo_server/api/routes_history.py:117
       parameters:
@@ -1397,15 +1401,23 @@ components:
           default: false
     HistoryItem:
       type: object
-      required: [media_id, name, kind, position_seconds, duration_seconds, updated_at]
+      required:
+        [media_id, name, kind, available, position_seconds, duration_seconds, updated_at]
       properties:
         media_id:
           type: string
         name:
-          type: string
+          type: [string, "null"]
+          description: Display name, or null when the media is unavailable.
         kind:
           type: string
           enum: [video, audio, other]
+        available:
+          type: boolean
+          description: |-
+            False when the media cannot currently be resolved. Unavailable rows
+            keep their media_id, progress, and timestamp, use name null and
+            kind other, and remain in pagination.
         position_seconds:
           type: number
         duration_seconds:

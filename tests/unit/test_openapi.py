@@ -89,6 +89,33 @@ def test_generated_openapi_matches_contract_security_and_errors(
                 )
 
 
+def _allows_null(schema: dict[str, Any]) -> bool:
+    schema_type = schema.get("type")
+    if schema_type == "null":
+        return True
+    if isinstance(schema_type, list) and "null" in schema_type:
+        return True
+    return any(
+        isinstance(option, dict) and _allows_null(option)
+        for option in schema.get("anyOf", [])
+    )
+
+
+def test_history_item_availability_matches_contract(tmp_path: Path) -> None:
+    spec = _app(tmp_path).openapi()
+    contract = yaml.safe_load(_CONTRACT_PATH.read_text())
+
+    generated = spec["components"]["schemas"]["HistoryItem"]
+    documented = contract["components"]["schemas"]["HistoryItem"]
+
+    assert "available" in generated["required"]
+    assert "available" in documented["required"]
+    assert generated["properties"]["available"]["type"] == "boolean"
+    assert documented["properties"]["available"]["type"] == "boolean"
+    assert _allows_null(generated["properties"]["name"])
+    assert _allows_null(documented["properties"]["name"])
+
+
 def test_download_status_enum_matches_contract(tmp_path: Path) -> None:
     spec = _app(tmp_path).openapi()
     contract = yaml.safe_load(_CONTRACT_PATH.read_text())

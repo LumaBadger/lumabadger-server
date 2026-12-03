@@ -44,6 +44,10 @@ access. Device-management routes always require a bearer token. See
 | `POST` | `/api/v1/downloads/{job_id}/acknowledge` | Record a completed download so the artifact can be removed after the grace period |
 | `DELETE` | `/api/v1/downloads/{job_id}` | Cancel a job and remove its artifact |
 
+`GET /api/v1/history` returns every stored row for the caller. If a media file
+is currently unavailable, its row is still returned with `available: false`,
+`name: null`, and `kind: "other"`; `total` and `offset` include those rows.
+
 The interactive OpenAPI documentation is served by the running server at `/docs`
 and `/redoc`.
 

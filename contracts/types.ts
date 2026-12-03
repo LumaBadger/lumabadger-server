@@ -107,8 +107,9 @@ export interface DownloadListing {
 
 export interface HistoryItem {
   media_id: string;
-  name: string;
+  name: string | null;
   kind: "video" | "audio" | "other";
+  available: boolean;
   position_seconds: number;
   duration_seconds: number;
   updated_at: RFC3339DateTime;
