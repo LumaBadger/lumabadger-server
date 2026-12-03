@@ -1,5 +1,11 @@
 # Changelog
 
+Contract versioning: MAJOR.MINOR.PATCH following SemVer pre-1.0 conventions.
+While the major is 0, MINOR bumps may contain breaking changes to request
+and response shapes. PATCH is always backward-compatible. Version 1.0.0 will
+be the stable, frozen contract.
+
+
 ## 1.0.0 - 2026-12-03
 
 Initial canonical contract for OpenVideo Server `0.0.1.dev114+gb4237f1aa`.
