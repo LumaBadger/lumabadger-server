@@ -192,6 +192,12 @@ class Browser:
             for source in self._sources.values()
         ]
 
+    def source_root_id(self, source_id: str) -> str:
+        """Return the opaque directory identifier for an enabled source root."""
+        if source_id not in self._sources:
+            raise SourceUnavailableError("Configured source is unavailable")
+        return self._identifier(source_id, PurePosixPath())
+
     def browse_source(
         self,
         source_id: str,

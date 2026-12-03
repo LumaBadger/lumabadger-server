@@ -125,7 +125,7 @@ def _browse_path(
     if normalized == "/":
         items = [
             BrowseItem(
-                id=source.id,
+                id=browser.source_root_id(source.id),
                 name=source.name,
                 path=f"/{source.id}",
                 kind="folder",

@@ -163,15 +163,21 @@ async def test_browse_path_lists_sources_at_root(tmp_path: Path) -> None:
     )
 
     async with _client_for(app) as client:
+        source_root = await client.get("/api/v1/sources/films/browse")
+        root_directory_id = source_root.json()["directory_id"]
         response = await client.get("/api/v1/browse", params={"path": "/"})
+        root_browse = await client.get(f"/api/v1/browse/{root_directory_id}")
 
+    assert source_root.status_code == 200
+    assert root_browse.status_code == 200
+    assert root_browse.json()["directory_id"] == root_directory_id
     assert response.status_code == 200
     assert response.json() == {
         "path": "/",
         "parent_path": None,
         "items": [
             {
-                "id": "films",
+                "id": root_directory_id,
                 "name": "Films",
                 "path": "/films",
                 "kind": "folder",

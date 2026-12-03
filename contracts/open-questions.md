@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `3.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `4.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -121,14 +121,18 @@ Contract version `3.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Resolution: RESOLVED — decision A. `PairedDeviceResponse.device_id` renamed to `id`; contract v3.0.0. The `DELETE` path parameter remains `device_id`.
 - Severity: blocker
 
-### Root browse IDs are source IDs, but directory browse expects opaque directory IDs
+### Root browse IDs are source IDs, but directory browse expects opaque directory IDs — RESOLVED
 
 - Where: `openvideo_server/api/routes_sources.py:126-134` (root items) and `openvideo_server/api/routes_sources.py:94-110` (`GET /api/v1/browse/{directory_id}`), backed by `openvideo_server/core/browser.py:388-393`.
 - What: At `/api/v1/browse?path=/`, each `BrowseItem.id` is a configured source ID, but `GET /api/v1/browse/{directory_id}` resolves only browser-issued opaque identifiers.
 - Evidence: Root items set `id=source.id`; `browse_directory` calls `browser.browse_directory(directory_id)`, which calls `_resolve_identifier()` and raises `InvalidIdentifierError` for an unknown ID. Source IDs are not registered in that identifier store.
 - Impact: A client that follows the natural `id` field from a root listing into `/api/v1/browse/{directory_id}` gets `404 Directory not found`; it must instead use the root item's `path` with `/api/v1/browse?path=...`.
-- Options: (a) Make root `BrowseItem.id` the opaque directory identifier for the source root; (b) add an explicit `browse_id` field and keep `id` as the source ID; (c) document that root `id` is not a directory ID.
-- Recommendation: (a), because it makes `id` consistent across every browse listing; if source IDs must remain visible, add (b).
+- Options: (a) Make root `BrowseItem.id` the opaque directory identifier for the source root; (b) keep the source ID and document that root items are not directory-addressable.
+- Recommendation: (a), because `id` should be usable as the `directory_id` path parameter in every browse listing.
+- Rationale: `Browser.browse_source()` already derives the root identifier with `self._identifier(source.id, PurePosixPath())` (`openvideo_server/core/browser.py:198-204`) and the constructor registers that same identifier (`openvideo_server/core/browser.py:170-175`), so the route can return an already-valid opaque ID without changing resolution. `tests/unit/test_sources_route.py:166-183` currently pins `id` to `"films"` and will need updating; `test_browse_directory_accepts_opaque_identifier` already exercises the opaque path.
+- Impact: BREAKING for clients that treat the root `id` as the configured source ID; they should use `path` or the source list for that value. Root navigation by `id` starts working. Work is one browser accessor, the root item assignment, a spec description, and one test.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Resolution: RESOLVED — decision A. Root `BrowseItem.id` now returns the source root's opaque directory identifier; `path` remains `/source_id`. Contract v4.0.0.
 - Severity: blocker
 
 ### Browse and directory listings use different field names

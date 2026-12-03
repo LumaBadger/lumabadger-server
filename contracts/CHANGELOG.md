@@ -6,6 +6,19 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 4.0.0 - 2026-12-03
+
+BREAKING: `GET /api/v1/browse?path=/` now returns the source root's opaque directory identifier in `BrowseItem.id` instead of the configured source ID.
+
+- Old: `{"id": "films", "name": "Films", "path": "/films", ...}`
+- New: `{"id": "<source-root directory id>", "name": "Films", "path": "/films", ...}`
+
+### Decisions
+
+- Made root `BrowseItem.id` usable as the `directory_id` for `GET /api/v1/browse/{directory_id}` so clients can navigate a listing without switching to `path`.
+- Kept `BrowseItem.path` as `/source_id` because it remains the stable logical client path.
+- Reused the root identifier already registered by `Browser` at startup; no identifier-store format change.
+
 ## 3.0.0 - 2026-12-03
 
 BREAKING: `POST /api/v1/auth/pair` now returns the device identifier as `id`.
