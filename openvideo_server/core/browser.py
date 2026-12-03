@@ -304,6 +304,15 @@ class Browser:
             has_more=offset + len(page) < total_entries,
         )
 
+    def directory_path(self, directory_id: str) -> str:
+        """Return the logical client path for a directory identifier."""
+        source_id, relative_path, is_directory = self._resolve_identifier(directory_id)
+        if not is_directory:
+            raise InvalidIdentifierError("Identifier does not refer to a directory")
+        if relative_path == PurePosixPath():
+            return f"/{source_id}"
+        return f"/{source_id}/{relative_path.as_posix()}"
+
     def get_media_path(self, media_id: str) -> Path:
         """Resolve a previously returned file identifier for internal media work."""
         source_id, relative_path, is_directory = self._resolve_identifier(media_id)

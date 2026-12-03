@@ -67,7 +67,7 @@ async def test_list_sources_requires_pairing_when_configured(tmp_path: Path) -> 
 
 
 @pytest.mark.asyncio
-async def test_browse_source_returns_opaque_entries_without_paths(
+async def test_browse_source_returns_opaque_items_with_logical_paths(
     tmp_path: Path,
 ) -> None:
     source_path = tmp_path / "media"
@@ -87,9 +87,17 @@ async def test_browse_source_returns_opaque_entries_without_paths(
 
     assert response.status_code == 200
     body = response.json()
+    assert body["path"] == "/films"
+    assert body["parent_path"] == "/"
     assert body["source_id"] == "films"
-    assert [entry["name"] for entry in body["entries"]] == ["clip.mp4", "collection"]
-    assert all(len(entry["id"]) == 64 for entry in body["entries"])
+    assert len(body["directory_id"]) == 64
+    assert [item["name"] for item in body["items"]] == ["clip.mp4", "collection"]
+    assert [item["path"] for item in body["items"]] == [
+        "/films/clip.mp4",
+        "/films/collection",
+    ]
+    assert [item["kind"] for item in body["items"]] == ["video", "folder"]
+    assert all(len(item["id"]) == 64 for item in body["items"])
     assert str(source_path) not in response.text
 
 
@@ -125,14 +133,18 @@ async def test_browse_directory_supports_nested_navigation(tmp_path: Path) -> No
 
     async with _client_for(app) as client:
         root_response = await client.get("/api/v1/sources/films/browse")
-        directory_id = root_response.json()["entries"][0]["id"]
+        directory_id = root_response.json()["items"][0]["id"]
         response = await client.get(f"/api/v1/browse/{directory_id}")
 
     assert response.status_code == 200
     body = response.json()
+    assert body["path"] == "/films/collection"
+    assert body["parent_path"] == "/films"
     assert body["source_id"] == "films"
     assert body["directory_id"] == directory_id
-    assert [entry["name"] for entry in body["entries"]] == ["clip.mp4"]
+    assert [item["name"] for item in body["items"]] == ["clip.mp4"]
+    assert body["items"][0]["path"] == "/films/collection/clip.mp4"
+    assert body["items"][0]["kind"] == "video"
     assert str(source_path) not in response.text
 
 
@@ -175,6 +187,8 @@ async def test_browse_path_lists_sources_at_root(tmp_path: Path) -> None:
     assert response.json() == {
         "path": "/",
         "parent_path": None,
+        "source_id": None,
+        "directory_id": None,
         "items": [
             {
                 "id": root_directory_id,
@@ -223,6 +237,8 @@ async def test_browse_path_lists_source_contents_and_supports_navigation(
     source_body = source_response.json()
     assert source_body["path"] == "/films"
     assert source_body["parent_path"] == "/"
+    assert source_body["source_id"] == "films"
+    assert len(source_body["directory_id"]) == 64
     assert [item["name"] for item in source_body["items"]] == ["clip.mp4", "collection"]
     assert source_body["items"][0]["kind"] == "video"
     assert source_body["items"][0]["path"] == "/films/clip.mp4"
@@ -235,6 +251,8 @@ async def test_browse_path_lists_source_contents_and_supports_navigation(
     nested_body = nested_response.json()
     assert nested_body["path"] == "/films/collection"
     assert nested_body["parent_path"] == "/films"
+    assert nested_body["source_id"] == "films"
+    assert len(nested_body["directory_id"]) == 64
     assert nested_body["items"] == []
 
 

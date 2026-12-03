@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 4.0.0
+  version: 5.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -208,7 +208,7 @@ paths:
       tags: [sources]
       summary: List enabled sources
       operationId: list_sources_api_v1_sources_get
-      x-source: openvideo_server/api/routes_sources.py:50
+      x-source: openvideo_server/api/routes_sources.py:52
       responses:
         "200":
           description: Enabled sources
@@ -225,7 +225,7 @@ paths:
       tags: [sources]
       summary: Browse the root of a source
       operationId: browse_source_api_v1_sources__source_id__browse_get
-      x-source: openvideo_server/api/routes_sources.py:54
+      x-source: openvideo_server/api/routes_sources.py:56
       parameters:
         - $ref: "#/components/parameters/SourceId"
         - $ref: "#/components/parameters/Limit"
@@ -236,7 +236,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DirectoryListing"
+                $ref: "#/components/schemas/BrowseListing"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -250,7 +250,7 @@ paths:
       tags: [sources]
       summary: Browse a logical client path
       operationId: browse_path_api_v1_browse_get
-      x-source: openvideo_server/api/routes_sources.py:73
+      x-source: openvideo_server/api/routes_sources.py:76
       parameters:
         - name: path
           in: query
@@ -280,7 +280,7 @@ paths:
       tags: [sources]
       summary: Browse a previously returned directory ID
       operationId: browse_directory_api_v1_browse__directory_id__get
-      x-source: openvideo_server/api/routes_sources.py:94
+      x-source: openvideo_server/api/routes_sources.py:97
       parameters:
         - name: directory_id
           in: path
@@ -295,7 +295,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/DirectoryListing"
+                $ref: "#/components/schemas/BrowseListing"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1230,12 +1230,18 @@ components:
           format: date-time
     BrowseListing:
       type: object
-      required: [path, parent_path, items, total, offset, limit, has_more]
+      required: [path, parent_path, source_id, directory_id, items, total, offset, limit, has_more]
       properties:
         path:
           type: string
         parent_path:
           type: [string, "null"]
+        source_id:
+          type: [string, "null"]
+          description: Configured source ID; null for the virtual root listing.
+        directory_id:
+          type: [string, "null"]
+          description: Opaque directory identifier; null for the virtual root listing.
         items:
           type: array
           items:
@@ -1306,45 +1312,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlaybackSubtitleTrack"
-    DirectoryEntry:
-      type: object
-      required: [id, name, kind, size_bytes, modified_at]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        kind:
-          $ref: "#/components/schemas/EntryKind"
-        size_bytes:
-          type: [integer, "null"]
-        modified_at:
-          type: integer
-          description: Unix epoch seconds.
-    DirectoryListing:
-      type: object
-      required: [source_id, directory_id, entries, total_entries, offset, limit, has_more]
-      properties:
-        source_id:
-          type: string
-        directory_id:
-          type: string
-        entries:
-          type: array
-          items:
-            $ref: "#/components/schemas/DirectoryEntry"
-        total_entries:
-          type: integer
-          default: 0
-        offset:
-          type: integer
-          default: 0
-        limit:
-          type: [integer, "null"]
-          default: 200
-        has_more:
-          type: boolean
-          default: false
     DownloadCreateRequest:
       type: object
       additionalProperties: false
@@ -1399,9 +1366,6 @@ components:
           description: Unix epoch seconds.
         file_url:
           type: [string, "null"]
-    EntryKind:
-      type: string
-      enum: [directory, video, audio, image, file]
     HistoryItem:
       type: object
       required: [media_id, name, kind, position_seconds, duration_seconds, updated_at]

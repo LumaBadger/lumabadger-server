@@ -6,6 +6,22 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 5.0.0 - 2026-12-03
+
+BREAKING: all three browse endpoints now return `BrowseListing` with `items`/`total`, `path`, `parent_path`, nullable `source_id`/`directory_id`, and `BrowseItem` entries.
+
+- `/api/v1/sources/{source_id}/browse` old: `{source_id, directory_id, entries, total_entries, ...}` with `DirectoryEntry` (`kind: directory|video|audio|image|file`, `modified_at` Unix seconds).
+- `/api/v1/sources/{source_id}/browse` new: `{path, parent_path, source_id, directory_id, items, total, ...}` with `BrowseItem` (`kind: folder|video|audio|image|other`, `modified_at` RFC 3339 or null).
+- `/api/v1/browse/{directory_id}` changes the same way.
+- `/api/v1/browse?path=/` gains `source_id: null` and `directory_id: null` at the virtual root.
+
+### Decisions
+
+- Unified the public listing envelope on `BrowseListing`; `Browser` keeps its internal `DirectoryListing` and the routes convert at the boundary.
+- Settled the item kind enum on `folder|video|audio|image|other`; `EntryKind.FILE` maps to `other`.
+- Settled browse timestamps on RFC 3339 UTC, nullable for virtual root items.
+- Removed `DirectoryEntry`, `DirectoryListing`, and `EntryKind` from the public contract because no endpoint returns them after this change.
+
 ## 4.0.0 - 2026-12-03
 
 BREAKING: `GET /api/v1/browse?path=/` now returns the source root's opaque directory identifier in `BrowseItem.id` instead of the configured source ID.

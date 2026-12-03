@@ -32,6 +32,8 @@ class BrowseItem(BaseModel):
 class BrowseListing(BaseModel):
     path: str
     parent_path: str | None
+    source_id: str | None = None
+    directory_id: str | None = None
     items: list[BrowseItem]
     total: int = 0
     offset: int = 0
@@ -53,15 +55,15 @@ def create_sources_router(
 
     @router.get(
         "/api/v1/sources/{source_id}/browse",
-        response_model=DirectoryListing,
+        response_model=BrowseListing,
     )
     def browse_source(
         source_id: str,
         limit: int = Query(default=200, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
-    ) -> DirectoryListing:
+    ) -> BrowseListing:
         try:
-            return browser.browse_source(source_id, limit=limit, offset=offset)
+            listing = browser.browse_source(source_id, limit=limit, offset=offset)
         except SourceUnavailableError as exc:
             raise HTTPException(status_code=404, detail="Source not found") from exc
         except (DirectoryReadError, PathOutsideSourceError) as exc:
@@ -69,6 +71,7 @@ def create_sources_router(
                 status_code=403,
                 detail="Could not read configured source",
             ) from exc
+        return _browse_listing_from_directory(listing, path=f"/{source_id}")
 
     @router.get("/api/v1/browse", response_model=BrowseListing)
     def browse_path(
@@ -91,14 +94,15 @@ def create_sources_router(
                 detail="Could not read configured directory",
             ) from exc
 
-    @router.get("/api/v1/browse/{directory_id}", response_model=DirectoryListing)
+    @router.get("/api/v1/browse/{directory_id}", response_model=BrowseListing)
     def browse_directory(
         directory_id: str,
         limit: int = Query(default=200, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
-    ) -> DirectoryListing:
+    ) -> BrowseListing:
         try:
-            return browser.browse_directory(directory_id, limit=limit, offset=offset)
+            listing = browser.browse_directory(directory_id, limit=limit, offset=offset)
+            path = browser.directory_path(directory_id)
         except InvalidIdentifierError as exc:
             raise HTTPException(status_code=404, detail="Directory not found") from exc
         except SourceUnavailableError as exc:
@@ -108,6 +112,7 @@ def create_sources_router(
                 status_code=403,
                 detail="Could not read configured directory",
             ) from exc
+        return _browse_listing_from_directory(listing, path=path)
 
     return router
 
@@ -136,6 +141,8 @@ def _browse_path(
         return BrowseListing(
             path="/",
             parent_path=None,
+            source_id=None,
+            directory_id=None,
             items=page,
             total=len(items),
             offset=offset,
@@ -150,14 +157,24 @@ def _browse_path(
         limit=limit,
         offset=offset,
     )
+    return _browse_listing_from_directory(listing, path=normalized)
+
+
+def _browse_listing_from_directory(
+    listing: DirectoryListing,
+    *,
+    path: str,
+) -> BrowseListing:
     return BrowseListing(
-        path=normalized,
-        parent_path=_parent_path(normalized),
+        path=path,
+        parent_path=_parent_path(path),
+        source_id=listing.source_id,
+        directory_id=listing.directory_id,
         items=[
             BrowseItem(
                 id=entry.id,
                 name=entry.name,
-                path=_join_path(normalized, entry.name),
+                path=_join_path(path, entry.name),
                 kind=_app_kind(entry.kind),
                 size_bytes=entry.size_bytes,
                 modified_at=datetime.fromtimestamp(entry.modified_at, tz=UTC),

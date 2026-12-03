@@ -36,6 +36,8 @@ export interface BrowseItem {
 export interface BrowseListing {
   path: string;
   parent_path: string | null;
+  source_id: string | null;
+  directory_id: string | null;
   items: BrowseItem[];
   total: number;
   offset: number;
@@ -62,26 +64,6 @@ export interface DirectPlaybackResponse {
   duration_seconds: number | null;
   resume_position_seconds: number;
   subtitle_tracks: PlaybackSubtitleTrack[];
-}
-
-export type EntryKind = "directory" | "video" | "audio" | "image" | "file";
-
-export interface DirectoryEntry {
-  id: string;
-  name: string;
-  kind: EntryKind;
-  size_bytes: number | null;
-  modified_at: UnixEpochSeconds;
-}
-
-export interface DirectoryListing {
-  source_id: string;
-  directory_id: string;
-  entries: DirectoryEntry[];
-  total_entries: number;
-  offset: number;
-  limit: number | null;
-  has_more: boolean;
 }
 
 export interface DownloadCreateRequest {

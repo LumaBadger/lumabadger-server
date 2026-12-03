@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `4.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `5.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -141,9 +141,13 @@ Contract version `4.0.0` documents current behavior as of server `0.0.1.dev114+g
 - What: One endpoint family returns `items`, `total`, and no `source_id`/`directory_id`; the other returns `entries`, `total_entries`, `source_id`, and `directory_id`.
 - Evidence: The two Pydantic models use different field names for the same list and count concepts.
 - Impact: A Swift client needs two listing models and cannot share pagination or cell code without adapters.
-- Options: (a) Unify on one listing shape; (b) keep both and document which endpoint returns which.
-- Recommendation: (a) in the next breaking version; the current spec preserves both.
-- Severity: blocker
+- Options: (a) Unify all three listing endpoints on `BrowseListing`/`BrowseItem`; (b) keep both shapes and document which endpoint returns which.
+- Recommendation: (a), using `BrowseListing` (`items`, `total`, `path`, `parent_path`) for every listing and adding nullable `source_id`/`directory_id` to the envelope.
+- Rationale: `/api/v1/browse` is the primary path-addressed client surface and already returns `BrowseListing` (`openvideo_server/api/routes_sources.py:70-110`); `DirectoryListing` is only exposed by the two source/directory routes (`openvideo_server/api/routes_sources.py:53-105`) and internally by `Browser` (`openvideo_server/core/browser.py:108-115`). Converting at the route boundary lets `Browser` keep its internal model while the public contract has one listing shape.
+- Impact: BREAKING for `/api/v1/sources/{source_id}/browse` and `/api/v1/browse/{directory_id}`: `entries` becomes `items`, `total_entries` becomes `total`, each item gains `path`, and the envelope gains `path`/`parent_path` plus nullable `source_id`/`directory_id`. Root `/api/v1/browse?path=/` gains nullable `source_id`/`directory_id`. This also forces one item representation, so it settles the kind-enum and timestamp blockers in the same shape; I recommend the existing `BrowseItem` values (`folder|video|audio|image|other`, RFC 3339) because they are the primary path contract. Work is route-level conversion, two browser accessors for logical paths, and spec/types/test updates.
+- Resolution: RESOLVED — decision A. All three listing endpoints return `BrowseListing`/`BrowseItem`; `BrowseListing` gains nullable `source_id` and `directory_id`, and `Browser` keeps its internal `DirectoryListing`. Contract v5.0.0.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Severity: blocker (resolved)
 
 ### Browse item kind and directory entry kind use different enum values
 
@@ -152,8 +156,9 @@ Contract version `4.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Evidence: `_app_kind()` maps `EntryKind.DIRECTORY` to `"folder"` and `EntryKind.FILE` to `"other"` before building `BrowseItem`.
 - Impact: A client cannot use one enum for both browse responses, and `file` becomes `other` only on one path.
 - Options: (a) Use one enum everywhere; (b) keep the app-facing enum and document the mapping.
-- Recommendation: (a), preferring `folder|video|audio|image|file` because it preserves the real distinction between a directory and an ordinary file.
-- Severity: blocker
+- Recommendation: (a), using `folder|video|audio|image|other`; ordinary files map to `other`.
+- Resolution: RESOLVED — decision A on the unified listing shape. All listings now use `BrowseItem.kind` with `folder|video|audio|image|other`; `EntryKind.FILE` maps to `other`. Contract v5.0.0. If a distinct `file` value is needed, reopen as a new decision.
+- Severity: blocker (resolved)
 
 ### Browse item timestamps are ISO strings but directory entry timestamps are epoch integers
 
@@ -162,8 +167,9 @@ Contract version `4.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Evidence: The route builds `datetime.fromtimestamp(entry.modified_at, tz=UTC)` for browse items and returns the raw integer for directory entries.
 - Impact: Swift date decoding differs by endpoint, and a shared media cell cannot decode both without a custom decoder.
 - Options: (a) Use RFC 3339 everywhere; (b) use epoch integers everywhere; (c) keep both and document per endpoint.
-- Recommendation: (a) for new clients; the current spec preserves both.
-- Severity: blocker
+- Recommendation: (a) RFC 3339 everywhere; nullable for virtual root items.
+- Resolution: RESOLVED — decision A on the unified listing shape. All listing timestamps are RFC 3339 UTC (`BrowseItem.modified_at`, nullable for virtual root items); the epoch integer form is removed from the public contract. Contract v5.0.0.
+- Severity: blocker (resolved)
 
 ### History and playback-progress timestamps use different encodings
 
