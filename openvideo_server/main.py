@@ -18,6 +18,7 @@ from openvideo_server import __version__
 from openvideo_server.admin.server import AdminServer
 from openvideo_server.admin.service import create_admin_app
 from openvideo_server.api.dependencies import DeviceAuthCache, create_auth_dependency
+from openvideo_server.api.openapi import install_openapi
 from openvideo_server.api.routes_auth import create_auth_router, is_loopback_request
 from openvideo_server.api.routes_downloads import create_downloads_router
 from openvideo_server.api.routes_history import create_history_router
@@ -282,6 +283,7 @@ def create_app(
         version=__version__,
         lifespan=lifespan,
     )
+    install_openapi(app)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)
     app.add_exception_handler(Exception, _unhandled_exception_handler)

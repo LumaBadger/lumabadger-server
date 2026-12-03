@@ -6,6 +6,16 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 2.0.1 - 2026-12-03
+
+Generated `/openapi.json` now matches the canonical contract's auth and error metadata.
+
+### Decisions
+
+- Added a custom OpenAPI transform that publishes `bearerAuth`, per-operation `security`, and the canonical non-2xx responses while removing the optional `authorization` header parameter produced by `Header()`.
+- Kept this as a PATCH because the wire contract is unchanged; only the generated schema now reflects the documented security and error behavior.
+- Added a parity test against `contracts/openapi.yaml` so future routes cannot silently drop their security or failure responses.
+
 ## 2.0.0 - 2026-12-03
 
 BREAKING: every non-2xx response now uses one error envelope.

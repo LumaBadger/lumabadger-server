@@ -1,18 +1,23 @@
 # Open Questions
 
-Contract version `2.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `2.0.1` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
 ### Generated baseline omits bearer security and almost every failure response
 
-- Where: `openvideo_server/main.py:163` (OpenAPI generation) and `openvideo_server/api/dependencies.py:110` (shared bearer dependency); affects every protected endpoint.
+- Where: `openvideo_server/main.py:280` (FastAPI construction) and `openvideo_server/api/dependencies.py:110` (shared bearer dependency); affects every protected endpoint.
 - What: The generated `/openapi.json` models `authorization` as an optional header parameter and declares no `securitySchemes`; it documents only `200`/`201`/`204` and `422` for most operations, omitting `401`, `403`, `404`, `409`, `410`, `415`, `416`, `429`, `502`, and `503`.
 - Evidence: The baseline has `security: null`, no `components.securitySchemes`, and an optional `authorization` header on protected routes. The handlers raise the omitted statuses directly.
 - Impact: A client generated only from `/openapi.json` will not send a token by default and cannot decode the real failure bodies.
-- Options: (a) Keep the canonical spec as the source of truth and fix the generated OpenAPI metadata; (b) add a custom `openapi()` transform that injects security and error responses.
-- Recommendation: (a), then add (b) so `/openapi.json` and the contract cannot drift.
-- Severity: blocker
+- Options: (a) Add a custom `openapi()` transform that adds `bearerAuth`, sets security, removes the generated `authorization` header parameter, and adds the documented error responses; (b) leave `/openapi.json` generated and make `contracts/openapi.yaml` authoritative only, documenting the mismatch; (c) serve the canonical contract directly as `/openapi.json`.
+- Recommendation: (a), because it keeps the runtime schema accurate while preserving FastAPI's route introspection.
+- Rationale: `create_app` currently passes only title and version to `FastAPI` (`openvideo_server/main.py:280`), and the dependency uses `Header()` (`openvideo_server/api/dependencies.py:110`), which generates an optional header parameter. No test currently exercises `/openapi.json`.
+- Impact: No wire behavior changes. The generated schema gains a security scheme, per-operation security, and documented failure responses; work is localized to `create_app` plus a helper and tests. Future routes still need correct status metadata or the transform will omit their failures.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Resolution: RESOLVED 2026-12-03 (decision A) — added `openvideo_server/api/openapi.py`, wired `install_openapi(app)` in `openvideo_server/main.py`, and added `tests/unit/test_openapi.py` parity coverage.
+- Decision: A — custom `openapi()` transform.
+- Severity: blocker (resolved)
 
 ### Generated baseline omits hidden routes and the legacy thumbnail query
 
