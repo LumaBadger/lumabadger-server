@@ -50,7 +50,7 @@ class PairRequest(BaseModel):
 
 
 class PairedDeviceResponse(BaseModel):
-    device_id: str
+    id: str
     device_name: str
     client_token: str
     paired_at: int
@@ -145,7 +145,7 @@ def create_auth_router(
             )
         LOGGER.info("Paired new device %s (%s)", device.device_name, device.id)
         return PairedDeviceResponse(
-            device_id=device.id,
+            id=device.id,
             device_name=device.device_name,
             client_token=client_token,
             paired_at=device.paired_at,

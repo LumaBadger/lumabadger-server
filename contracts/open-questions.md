@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `2.0.1` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `3.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -107,14 +107,18 @@ Contract version `2.0.1` documents current behavior as of server `0.0.1.dev114+g
 
 ## Same Concept, Different Shapes
 
-### Device identifier has two field names
+### Device identifier has two field names — RESOLVED
 
 - Where: `openvideo_server/api/routes_auth.py:52-57` (`PairedDeviceResponse`) and `openvideo_server/api/routes_auth.py:59-63` (`DeviceInfo`); affects `POST /api/v1/auth/pair` versus `GET /api/v1/auth/devices`.
 - What: Pairing returns the new device identifier as `device_id`, while listing returns the same identifier as `id`.
 - Evidence: `PairedDeviceResponse(device_id=device.id, ...)` and `DeviceInfo(id=device.id, ...)`.
 - Impact: A Swift model cannot reuse one device type, and a client that stores `device_id` from pairing must map it to `id` for revocation.
-- Options: (a) Rename one field to match the other; (b) keep both and document the mapping.
-- Recommendation: (a) in the next breaking version; use `id` consistently because `DELETE /api/v1/auth/devices/{device_id}` already calls it a path parameter.
+- Options: (a) Rename pairing's `device_id` to `id`; (b) keep both names and document the mapping.
+- Recommendation: (a), rename `PairedDeviceResponse.device_id` to `id`; keep the `DELETE /api/v1/auth/devices/{device_id}` path parameter unchanged.
+- Rationale: `SourceSummary` already uses `id` (`openvideo_server/core/browser.py:118`), `DeviceInfo` uses `id`, and the database primary key is `paired_devices.id` (`openvideo_server/storage/migrations.py:5`); only the pairing response is the outlier. `tests/unit/test_auth_routes.py:343-344` already asserts the list `id` equals the pairing `device_id`, so the test change is mechanical.
+- Impact: BREAKING for clients that read `device_id` from `POST /api/v1/auth/pair`; they must read `id`. Auth, revocation, and storage are unchanged. Work is one Pydantic field, the spec/types, and auth-route tests.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Resolution: RESOLVED — decision A. `PairedDeviceResponse.device_id` renamed to `id`; contract v3.0.0. The `DELETE` path parameter remains `device_id`.
 - Severity: blocker
 
 ### Root browse IDs are source IDs, but directory browse expects opaque directory IDs

@@ -163,7 +163,7 @@ export interface PairRequest {
 }
 
 export interface PairedDeviceResponse {
-  device_id: string;
+  id: string;
   device_name: string;
   client_token: string;
   paired_at: UnixEpochSeconds;

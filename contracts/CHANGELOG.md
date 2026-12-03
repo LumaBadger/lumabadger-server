@@ -6,6 +6,19 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 3.0.0 - 2026-12-03
+
+BREAKING: `POST /api/v1/auth/pair` now returns the device identifier as `id`.
+
+- Old: `{"device_id": "...", "device_name": "...", "client_token": "...", "paired_at": 0}`
+- New: `{"id": "...", "device_name": "...", "client_token": "...", "paired_at": 0}`
+
+### Decisions
+
+- Renamed `PairedDeviceResponse.device_id` to `id` so pairing and `GET /api/v1/auth/devices` share one device identity field.
+- Kept `DELETE /api/v1/auth/devices/{device_id}` unchanged because the path parameter already names the target unambiguously.
+- Chose `id` over `device_id` because `SourceSummary` and `DeviceInfo` already use `id`, and `paired_devices.id` is the persisted primary key.
+
 ## 2.0.1 - 2026-12-03
 
 Generated `/openapi.json` now matches the canonical contract's auth and error metadata.

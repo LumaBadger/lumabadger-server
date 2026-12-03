@@ -198,6 +198,12 @@ async def test_pairing_requires_correct_single_use_pin(tmp_path: Path) -> None:
             json={"device_name": "  Living Room iPad  ", "pin": pin},
         )
         assert paired.status_code == 201
+        assert set(paired.json()) == {
+            "id",
+            "device_name",
+            "client_token",
+            "paired_at",
+        }
         assert paired.json()["device_name"] == "Living Room iPad"
         assert paired.json()["client_token"]
 
@@ -311,7 +317,7 @@ async def test_paired_token_digest_is_stored_instead_of_raw_token(
         async with connect_database(database_path) as database:
             cursor = await database.execute(
                 "SELECT client_token FROM paired_devices WHERE id = ?",
-                (paired["device_id"],),
+                (paired["id"],),
             )
             row = await cursor.fetchone()
 
@@ -339,7 +345,7 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
         assert len(devices) == 1
         device = devices[0]
         assert set(device) == {"id", "device_name", "paired_at", "last_seen_at"}
-        assert device["id"] == paired["device_id"]
+        assert device["id"] == paired["id"]
         assert device["device_name"] == "Living Room iPad"
         assert device["paired_at"] == paired["paired_at"]
         assert device["last_seen_at"] >= device["paired_at"]
@@ -360,7 +366,7 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
                 (
                     "history-1",
                     "media-1",
-                    paired["device_id"],
+                    paired["id"],
                     5.0,
                     10.0,
                     0,
@@ -370,7 +376,7 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
             await database.commit()
 
         revoked = await client.delete(
-            f"/api/v1/auth/devices/{paired['device_id']}",
+            f"/api/v1/auth/devices/{paired['id']}",
             headers=headers,
         )
         assert revoked.status_code == 204
@@ -379,7 +385,7 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
         async with connect_database(database_path) as database:
             cursor = await database.execute(
                 "SELECT COUNT(*) FROM playback_history WHERE device_id = ?",
-                (paired["device_id"],),
+                (paired["id"],),
             )
             history_count = await cursor.fetchone()
         assert history_count is not None
@@ -416,4 +422,4 @@ async def test_progress_updates_record_the_authenticated_device(
             )
             row = await cursor.fetchone()
 
-    assert row == (paired["device_id"],)
+    assert row == (paired["id"],)
