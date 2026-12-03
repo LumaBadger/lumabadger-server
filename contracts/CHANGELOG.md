@@ -1,0 +1,42 @@
+# Changelog
+
+## 1.0.0 - 2026-12-03
+
+Initial canonical contract for OpenVideo Server `0.0.1.dev114+gb4237f1aa`.
+
+### Decisions
+
+- Adopted OpenAPI 3.1.0 because the generated baseline is 3.1.0 and uses 3.1 nullable and `const` constructs.
+- Set the contract version to `1.0.0` while preserving the runtime server version in `info.x-server-version`.
+- Counted 34 operations across 30 paths, including the 31 operations present in the generated baseline and the three `include_in_schema=False` routes.
+- Documented `GET /pair`, `GET /api/v1/download/{media_id}`, and `GET /api/v1/thumbnails/{media_id}` with `x-hidden: true` and `deprecated: true` because they are callable but omitted from the generated spec.
+- Excluded the private Unix-socket admin application because it is not reachable through the public HTTP API.
+- Applied `bearerAuth` globally and overrode `security: []` only for `GET /api/v1/server/info`, `POST /api/v1/auth/pin`, `POST /api/v1/auth/pair`, and `GET /pair`.
+- Used an opaque `http` bearer scheme rather than a JWT or OAuth scheme because the server stores SHA-256 token digests and issues random URL-safe tokens.
+- Documented 401 for missing, malformed, or unknown bearer tokens, with `WWW-Authenticate: Bearer`, matching the shared auth dependency.
+- Documented 403 separately for loopback-only PIN/page requests, the remote-access middleware, and path-sandbox violations because those are authorization failures after or outside bearer authentication.
+- Stated the remote-access middleware rule in `info.description` because it can reject any non-loopback request before routing, including public routes.
+- Modeled the device-name trim and blank rejection as `x-validation` instead of a regex because OpenAPI cannot express `str.strip()`.
+- Modeled the current error body as `ErrorResponse.detail` being a string, a download `{code,message}` object, or a FastAPI validation array because there is no single error envelope.
+- Left `HTTPValidationError.detail` as an array of `ValidationError` for standard request-validation failures and did not force all failures into that shape.
+- Chose RFC 3339 UTC strings with a `Z` suffix for every `datetime` response field because FastAPI serializes timezone-aware UTC datetimes that way.
+- Kept `PlaybackProgressResponse.updated_at`, `DeviceInfo.paired_at`, `DeviceInfo.last_seen_at`, `PairedDeviceResponse.paired_at`, and download timestamps as integer Unix epoch seconds because those Pydantic models use `int`.
+- Made every response field required and nullable where the server can emit `null` because Pydantic serializes absent optional response values as explicit `null`.
+- Declared that clients should ignore unknown response fields because the server does not promise closed response objects.
+- Kept `additionalProperties: false` only on request models that set `extra="forbid"` and left query extras ignored, matching FastAPI/Pydantic behavior.
+- Encoded all enums as JSON strings because the code uses `Literal` string values and `StrEnum`.
+- Preserved the two distinct quality domains: playback `quality` remains an unconstrained nullable string, while download `quality` remains `low|medium|high`.
+- Preserved the two different quality alias tables in open questions rather than normalizing them silently.
+- Preserved `BrowseItem.kind` as `folder|video|audio|image|other` and `DirectoryEntry.kind` as `directory|video|audio|image|file` because the route conversion deliberately maps between them.
+- Preserved `BrowseItem.modified_at` as an RFC 3339 datetime and `DirectoryEntry.modified_at` as epoch seconds because the route converts one into the other.
+- Documented `POST /api/v1/downloads` returning both 202 for a new job and 200 for a reused active job, including the `Location` header.
+- Left `DownloadJobResponse.status` as `string` because the Pydantic model is `str`; known values are listed in the field description.
+- Documented byte-range responses as `200` and `206` with `Accept-Ranges` and `Content-Range`, and `416` with `Content-Range: bytes */<size>`.
+- Used `application/octet-stream` for direct media and download artifacts, with open questions noting that the actual response `Content-Type` is guessed from the file extension.
+- Used `application/vnd.apple.mpegurl` for both HLS playlists and `text/vtt` for subtitles because those media types are set explicitly in the handlers.
+- Documented the HLS playlist readiness contract as `503` with `Retry-After`, matching the session manager wait and retry behavior.
+- Documented browse pagination as `limit` (1-1000, default 200) plus `offset` (minimum 0), and left history/download lists unpaginated because the code exposes no cursor or page parameters.
+- Kept media, job, session, source, and directory identifiers as plain strings because the server treats them as opaque and does not constrain their format at the HTTP boundary.
+- Represented `ClientCapabilities` arrays as string arrays with `uniqueItems: true` because the model uses `set[str]` and normalizes values.
+- Generated `contracts/types.ts` from the finalized schemas with required nullable response fields and optional defaulted request fields to match Pydantic serialization and input behavior.
+- Left the `PlaybackProgressUpdate` cross-field rule as `x-validation` because OpenAPI cannot express `position_seconds <= duration_seconds`.

@@ -1,0 +1,1659 @@
+openapi: 3.1.0
+info:
+  title: OpenVideo Server API
+  version: 1.0.0
+  description: |
+    Canonical contract for the public OpenVideo Server HTTP API.
+
+    The API is served by the main FastAPI application. The separate local admin
+    application is hosted on a private Unix domain socket and is intentionally
+    not part of this contract.
+
+    Authentication is bearer-token authentication. Pairing is mandatory in the
+    current server; `network.require_pairing: false` is rejected at startup.
+    When `network.remote_access_enabled` is false, any non-loopback HTTP request
+    receives `403` with `{"detail": "Remote access is disabled"}` before routing.
+
+    Datetimes are RFC 3339 strings in UTC with a `Z` suffix, for example
+    `2026-12-03T12:34:56Z`. Enum values are JSON strings. Response fields are
+    always present; absent optional values are serialized as `null`. Clients
+    should ignore unknown response fields. Request bodies with
+    `additionalProperties: false` reject unknown fields with `422`.
+
+    There is no single error envelope. The `detail` member of `ErrorResponse`
+    is a string, an object with `code` and `message`, or a FastAPI validation
+    array depending on the endpoint and failure.
+  x-server-version: 0.0.1.dev114+gb4237f1aa
+  x-datetime-format: RFC3339 UTC with Z suffix
+  x-unknown-response-fields: ignore
+  x-null-semantics: present-and-null
+servers:
+  - url: http://{host}:{port}
+    description: Server host and port
+    variables:
+      host:
+        default: 127.0.0.1
+      port:
+        default: "8888"
+security:
+  - bearerAuth: []
+tags:
+  - name: server
+  - name: auth
+  - name: sources
+  - name: media
+  - name: playback
+  - name: subtitles
+  - name: history
+  - name: downloads
+paths:
+  /api/v1/server/info:
+    get:
+      tags: [server]
+      summary: Get public server identity and capabilities
+      operationId: get_server_info_api_v1_server_info_get
+      x-source: openvideo_server/api/routes_server.py:82
+      security: []
+      responses:
+        "200":
+          description: Public server identity and capabilities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerInfo"
+  /api/v1/server/endpoints:
+    get:
+      tags: [server]
+      summary: List advertised server base URLs
+      operationId: get_server_endpoints_api_v1_server_endpoints_get
+      x-source: openvideo_server/api/routes_server.py:122
+      responses:
+        "200":
+          description: Advertised endpoints for this server
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerEndpoints"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/pin:
+    post:
+      tags: [auth]
+      summary: Issue a short-lived pairing PIN
+      description: Loopback requests only. A new PIN is valid for 300 seconds.
+      operationId: issue_pin_api_v1_auth_pin_post
+      x-source: openvideo_server/api/routes_auth.py:92
+      security: []
+      responses:
+        "200":
+          description: Active pairing PIN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PinResponse"
+        "403":
+          description: Request did not originate from the server host
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/pair:
+    post:
+      tags: [auth]
+      summary: Exchange a pairing PIN for a device token
+      operationId: pair_device_api_v1_auth_pair_post
+      x-source: openvideo_server/api/routes_auth.py:109
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PairRequest"
+      responses:
+        "201":
+          description: Device paired; the raw token is returned only once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairedDeviceResponse"
+        "401":
+          description: Invalid or expired pairing PIN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          description: Too many failed pairing attempts
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /pair:
+    get:
+      tags: [auth]
+      summary: Legacy browser pairing page
+      description: HTML pairing page available only to loopback requests.
+      operationId: pairing_page_pair_get
+      x-source: openvideo_server/api/routes_auth.py:83
+      x-hidden: true
+      deprecated: true
+      security: []
+      responses:
+        "200":
+          description: Pairing HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        "403":
+          description: Request did not originate from the server host
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/devices:
+    get:
+      tags: [auth]
+      summary: List paired devices
+      operationId: list_devices_api_v1_auth_devices_get
+      x-source: openvideo_server/api/routes_auth.py:154
+      responses:
+        "200":
+          description: Paired devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeviceInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/auth/devices/{device_id}:
+    delete:
+      tags: [auth]
+      summary: Revoke a paired device
+      operationId: revoke_device_api_v1_auth_devices__device_id__delete
+      x-source: openvideo_server/api/routes_auth.py:164
+      parameters:
+        - $ref: "#/components/parameters/DeviceId"
+      responses:
+        "204":
+          description: Device revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Device not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/sources:
+    get:
+      tags: [sources]
+      summary: List enabled sources
+      operationId: list_sources_api_v1_sources_get
+      x-source: openvideo_server/api/routes_sources.py:50
+      responses:
+        "200":
+          description: Enabled sources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SourceSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/sources/{source_id}/browse:
+    get:
+      tags: [sources]
+      summary: Browse the root of a source
+      operationId: browse_source_api_v1_sources__source_id__browse_get
+      x-source: openvideo_server/api/routes_sources.py:54
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Source root listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectoryListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/browse:
+    get:
+      tags: [sources]
+      summary: Browse a logical client path
+      operationId: browse_path_api_v1_browse_get
+      x-source: openvideo_server/api/routes_sources.py:73
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+            default: /
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Directory listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrowseListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/browse/{directory_id}:
+    get:
+      tags: [sources]
+      summary: Browse a previously returned directory ID
+      operationId: browse_directory_api_v1_browse__directory_id__get
+      x-source: openvideo_server/api/routes_sources.py:94
+      parameters:
+        - name: directory_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Directory listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectoryListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/media/{media_id}:
+    get:
+      tags: [media]
+      summary: Get media metadata
+      operationId: get_media_metadata_api_v1_media__media_id__get
+      x-source: openvideo_server/api/routes_media.py:61
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: Probed media metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaProbeResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/media/{media_id}/stream:
+    get:
+      tags: [media]
+      summary: Direct-play media with byte ranges
+      operationId: stream_media_api_v1_media__media_id__stream_get
+      x-source: openvideo_server/api/routes_media.py:185
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - $ref: "#/components/parameters/Range"
+      responses:
+        "200":
+          description: Full media body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial media body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Direct play is not supported for this file type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiable"
+  /api/v1/media/{media_id}/download:
+    get:
+      tags: [media]
+      summary: Download the original media file
+      operationId: download_media_api_v1_media__media_id__download_get
+      x-source: openvideo_server/api/routes_media.py:177
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: Original media file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/download/{media_id}:
+    get:
+      tags: [media]
+      summary: Legacy download alias
+      operationId: download_media_legacy_api_v1_download__media_id__get
+      x-source: openvideo_server/api/routes_media.py:181
+      x-hidden: true
+      deprecated: true
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: Original media file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/thumbnails/{media_id}.jpg:
+    get:
+      tags: [media]
+      summary: Get a JPEG thumbnail or audio artwork
+      operationId: get_thumbnail_api_v1_thumbnails__media_id__jpg_get
+      x-source: openvideo_server/api/routes_media.py:140
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: JPEG thumbnail
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Thumbnails are not available for this file type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/thumbnails/{media_id}:
+    get:
+      tags: [media]
+      summary: Legacy thumbnail alias
+      description: The `size` query parameter is accepted but ignored.
+      operationId: get_thumbnail_legacy_api_v1_thumbnails__media_id__get
+      x-source: openvideo_server/api/routes_media.py:144
+      x-hidden: true
+      deprecated: true
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - name: size
+          in: query
+          required: false
+          description: Accepted for backward compatibility and ignored.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: JPEG thumbnail
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Thumbnails are not available for this file type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/playback/session:
+    post:
+      tags: [playback]
+      summary: Start direct play or an HLS session
+      operationId: create_session_api_v1_playback_session_post
+      x-source: openvideo_server/api/routes_playback.py:128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaybackSessionRequest"
+      responses:
+        "201":
+          description: Direct-play or HLS playback session
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/DirectPlaybackResponse"
+                  - $ref: "#/components/schemas/HlsPlaybackResponse"
+                discriminator:
+                  propertyName: mode
+                  mapping:
+                    direct: "#/components/schemas/DirectPlaybackResponse"
+                    hls: "#/components/schemas/HlsPlaybackResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Playback is not supported for this file
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          description: Too many simultaneous playback sessions
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/playback/{session_id}:
+    delete:
+      tags: [playback]
+      summary: Stop a playback session
+      operationId: delete_session_api_v1_playback__session_id__delete
+      x-source: openvideo_server/api/routes_playback.py:328
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "204":
+          description: Session stopped
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playback session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/playback/{session_id}/master.m3u8:
+    get:
+      tags: [playback]
+      summary: Get the HLS master playlist
+      operationId: get_playlist_api_v1_playback__session_id__master_m3u8_get
+      x-source: openvideo_server/api/routes_playback.py:285
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: HLS master playlist
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playback session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: HLS transcoding failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/playback/{session_id}/stream.m3u8:
+    get:
+      tags: [playback]
+      summary: Get the HLS media playlist
+      operationId: get_media_playlist_api_v1_playback__session_id__stream_m3u8_get
+      x-source: openvideo_server/api/routes_playback.py:292
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: HLS media playlist
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playback session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: HLS transcoding failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/playback/{session_id}/{segment_name}:
+    get:
+      tags: [playback]
+      summary: Get an HLS segment
+      operationId: get_segment_api_v1_playback__session_id___segment_name__get
+      x-source: openvideo_server/api/routes_playback.py:299
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: segment_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: HLS segment
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: HLS segment or session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: HLS transcoding failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt:
+    get:
+      tags: [subtitles]
+      summary: Get a sidecar subtitle as WebVTT
+      operationId: get_sidecar_subtitle_api_v1_subtitles__media_id__sidecar__track_index__vtt_get
+      x-source: openvideo_server/api/routes_subtitles.py:37
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - name: track_index
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: WebVTT subtitle
+          content:
+            text/vtt:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/subtitles/{media_id}/{track_id}.vtt:
+    get:
+      tags: [subtitles]
+      summary: Get an embedded subtitle as WebVTT
+      operationId: get_subtitle_api_v1_subtitles__media_id___track_id__vtt_get
+      x-source: openvideo_server/api/routes_subtitles.py:77
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - name: track_id
+          in: path
+          required: true
+          description: ffprobe stream index of the subtitle track.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: WebVTT subtitle
+          content:
+            text/vtt:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/history/{media_id}:
+    put:
+      tags: [history]
+      summary: Update playback progress
+      operationId: update_progress_api_v1_history__media_id__put
+      x-source: openvideo_server/api/routes_history.py:73
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaybackProgressUpdate"
+      responses:
+        "200":
+          description: Updated playback progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaybackProgressResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [history]
+      summary: Delete one history entry
+      operationId: delete_history_item_api_v1_history__media_id__delete
+      x-source: openvideo_server/api/routes_history.py:143
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "204":
+          description: History entry deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: History entry not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/history:
+    get:
+      tags: [history]
+      summary: List playback history
+      operationId: list_history_api_v1_history_get
+      x-source: openvideo_server/api/routes_history.py:112
+      responses:
+        "200":
+          description: Playback history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryListing"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [history]
+      summary: Clear playback history
+      operationId: clear_history_api_v1_history_delete
+      x-source: openvideo_server/api/routes_history.py:165
+      responses:
+        "204":
+          description: History cleared
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/downloads:
+    post:
+      tags: [downloads]
+      summary: Create or reuse an offline conversion job
+      description: Returns 202 for a newly created job and 200 for a reused active job.
+      operationId: create_download_api_v1_downloads_post
+      x-source: openvideo_server/api/routes_downloads.py:107
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadCreateRequest"
+      responses:
+        "200":
+          description: Existing active job reused
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadJobResponse"
+        "202":
+          description: New conversion job queued
+          headers:
+            Location:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadJobResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Media cannot be converted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error or unprocessable conversion request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Queue or per-device conversion limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      tags: [downloads]
+      summary: List this device's conversion jobs
+      operationId: list_downloads_api_v1_downloads_get
+      x-source: openvideo_server/api/routes_downloads.py:175
+      responses:
+        "200":
+          description: Conversion jobs for the authenticated device
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DownloadJobResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/downloads/{job_id}:
+    get:
+      tags: [downloads]
+      summary: Get one conversion job
+      operationId: get_download_api_v1_downloads__job_id__get
+      x-source: openvideo_server/api/routes_downloads.py:182
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Conversion job state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadJobResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Download job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "410":
+          description: Download has expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [downloads]
+      summary: Cancel a conversion job
+      operationId: delete_download_api_v1_downloads__job_id__delete
+      x-source: openvideo_server/api/routes_downloads.py:274
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "204":
+          description: Job canceled
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Download job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/downloads/{job_id}/file:
+    get:
+      tags: [downloads]
+      summary: Download a ready conversion artifact
+      operationId: get_download_file_api_v1_downloads__job_id__file_get
+      x-source: openvideo_server/api/routes_downloads.py:189
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+        - $ref: "#/components/parameters/Range"
+      responses:
+        "200":
+          description: Full artifact body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial artifact body
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Download job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Artifact is not ready; detail is an object with code and message
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "410":
+          description: Download or artifact has expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiable"
+  /api/v1/downloads/{job_id}/acknowledge:
+    post:
+      tags: [downloads]
+      summary: Acknowledge a completed download
+      operationId: acknowledge_download_api_v1_downloads__job_id__acknowledge_post
+      x-source: openvideo_server/api/routes_downloads.py:261
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "204":
+          description: Download acknowledged
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Download job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Job is not ready to acknowledge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "410":
+          description: Download has expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque device token
+      description: |
+        Send `Authorization: Bearer <client_token>`. Missing, malformed, or
+        unknown tokens return 401 with `WWW-Authenticate: Bearer`.
+  parameters:
+    MediaId:
+      name: media_id
+      in: path
+      required: true
+      description: Opaque SHA-256 media identifier.
+      schema:
+        type: string
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        type: string
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+    SourceId:
+      name: source_id
+      in: path
+      required: true
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 200
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Range:
+      name: Range
+      in: header
+      required: false
+      description: HTTP byte range, for example `bytes=0-1023`.
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: Missing, malformed, or unknown bearer token
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Loopback-only, remote-access, or path-sandbox violation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ValidationError:
+      description: FastAPI request validation failure
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/HTTPValidationError"
+    RangeNotSatisfiable:
+      description: Requested byte range is not satisfiable
+      headers:
+        Content-Range:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: Required media tooling or transcoding is unavailable
+      headers:
+        Retry-After:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          oneOf:
+            - type: string
+            - $ref: "#/components/schemas/DownloadErrorDetail"
+            - type: array
+              items:
+                $ref: "#/components/schemas/ValidationError"
+      description: |
+        Current server error shape. `detail` is a string for most HTTPExceptions,
+        an object for download queue/file-state errors, and an array for FastAPI
+        request validation errors.
+    DownloadErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    HTTPValidationError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            $ref: "#/components/schemas/ValidationError"
+    ValidationError:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          items:
+            oneOf:
+              - type: string
+              - type: integer
+        msg:
+          type: string
+        type:
+          type: string
+        input: {}
+        ctx:
+          type: object
+          additionalProperties: true
+    AudioCapabilities:
+      type: object
+      required: [containers, codecs]
+      properties:
+        containers:
+          type: array
+          items:
+            type: string
+        codecs:
+          type: array
+          items:
+            type: string
+    BrowseItem:
+      type: object
+      required: [id, name, path, kind, size_bytes, modified_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        kind:
+          type: string
+          enum: [folder, video, audio, image, other]
+        size_bytes:
+          type: [integer, "null"]
+        modified_at:
+          type: [string, "null"]
+          format: date-time
+    BrowseListing:
+      type: object
+      required: [path, parent_path, items, total, offset, limit, has_more]
+      properties:
+        path:
+          type: string
+        parent_path:
+          type: [string, "null"]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrowseItem"
+        total:
+          type: integer
+          default: 0
+        offset:
+          type: integer
+          default: 0
+        limit:
+          type: [integer, "null"]
+          default: 200
+        has_more:
+          type: boolean
+          default: false
+    ClientCapabilities:
+      type: object
+      additionalProperties: false
+      properties:
+        video_codecs:
+          type: array
+          uniqueItems: true
+          default: []
+          items:
+            type: string
+        audio_codecs:
+          type: array
+          uniqueItems: true
+          default: []
+          items:
+            type: string
+        containers:
+          type: array
+          uniqueItems: true
+          default: []
+          items:
+            type: string
+    DeviceInfo:
+      type: object
+      required: [id, device_name, paired_at, last_seen_at]
+      properties:
+        id:
+          type: string
+        device_name:
+          type: string
+        paired_at:
+          type: integer
+          description: Unix epoch seconds.
+        last_seen_at:
+          type: integer
+          description: Unix epoch seconds.
+    DirectPlaybackResponse:
+      type: object
+      required: [mode, stream_url, duration_seconds, resume_position_seconds, subtitle_tracks]
+      properties:
+        mode:
+          type: string
+          const: direct
+        stream_url:
+          type: string
+        duration_seconds:
+          type: [number, "null"]
+        resume_position_seconds:
+          type: number
+          default: 0
+        subtitle_tracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybackSubtitleTrack"
+    DirectoryEntry:
+      type: object
+      required: [id, name, kind, size_bytes, modified_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/EntryKind"
+        size_bytes:
+          type: [integer, "null"]
+        modified_at:
+          type: integer
+          description: Unix epoch seconds.
+    DirectoryListing:
+      type: object
+      required: [source_id, directory_id, entries, total_entries, offset, limit, has_more]
+      properties:
+        source_id:
+          type: string
+        directory_id:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/DirectoryEntry"
+        total_entries:
+          type: integer
+          default: 0
+        offset:
+          type: integer
+          default: 0
+        limit:
+          type: [integer, "null"]
+          default: 200
+        has_more:
+          type: boolean
+          default: false
+    DownloadCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [media_id]
+      properties:
+        media_id:
+          type: string
+        quality:
+          oneOf:
+            - type: string
+              enum: [low, medium, high]
+            - type: "null"
+          default: null
+        client_capabilities:
+          $ref: "#/components/schemas/ClientCapabilities"
+    DownloadJobResponse:
+      type: object
+      required: [id, media_id, status, profile, extension, progress, size_bytes, error_code, error_message, created_at, updated_at, ready_at, expires_at, file_url]
+      properties:
+        id:
+          type: string
+        media_id:
+          type: string
+        status:
+          type: string
+          description: |
+            Current values are `queued`, `converting`, `ready`, `failed`,
+            `canceled`, and `expired`. The server does not model this as an enum.
+        profile:
+          type: string
+        extension:
+          type: string
+        progress:
+          type: [number, "null"]
+        size_bytes:
+          type: [integer, "null"]
+        error_code:
+          type: [string, "null"]
+        error_message:
+          type: [string, "null"]
+        created_at:
+          type: integer
+          description: Unix epoch seconds.
+        updated_at:
+          type: integer
+          description: Unix epoch seconds.
+        ready_at:
+          type: [integer, "null"]
+          description: Unix epoch seconds.
+        expires_at:
+          type: [integer, "null"]
+          description: Unix epoch seconds.
+        file_url:
+          type: [string, "null"]
+    EntryKind:
+      type: string
+      enum: [directory, video, audio, image, file]
+    HistoryItem:
+      type: object
+      required: [media_id, name, kind, position_seconds, duration_seconds, updated_at]
+      properties:
+        media_id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [video, audio, other]
+        position_seconds:
+          type: number
+        duration_seconds:
+          type: number
+        updated_at:
+          type: string
+          format: date-time
+    HistoryListing:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryItem"
+    HlsPlaybackResponse:
+      type: object
+      required: [mode, session_id, playlist_url, video_encoder, remux, audio_only, start_seconds, duration_seconds, resume_position_seconds, subtitle_tracks]
+      properties:
+        mode:
+          type: string
+          const: hls
+        session_id:
+          type: string
+        playlist_url:
+          type: string
+        video_encoder:
+          type: string
+        remux:
+          type: boolean
+          default: false
+        audio_only:
+          type: boolean
+          default: false
+        start_seconds:
+          type: number
+          default: 0
+        duration_seconds:
+          type: [number, "null"]
+        resume_position_seconds:
+          type: number
+          default: 0
+        subtitle_tracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaybackSubtitleTrack"
+    MediaProbeResult:
+      type: object
+      required: [format_name, duration_seconds, streams]
+      properties:
+        format_name:
+          type: [string, "null"]
+        duration_seconds:
+          type: [number, "null"]
+        streams:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaStreamInfo"
+    MediaStreamInfo:
+      type: object
+      required: [index, codec_type, codec_name, width, height, sample_aspect_ratio, display_aspect_ratio, aspect_ratio, rotation_degrees, sample_rate, channels, channel_layout, language, title, attached_pic]
+      properties:
+        index:
+          type: integer
+        codec_type:
+          type: string
+        codec_name:
+          type: [string, "null"]
+        width:
+          type: [integer, "null"]
+        height:
+          type: [integer, "null"]
+        sample_aspect_ratio:
+          type: [string, "null"]
+        display_aspect_ratio:
+          type: [string, "null"]
+        aspect_ratio:
+          type: [number, "null"]
+        rotation_degrees:
+          type: integer
+          default: 0
+        sample_rate:
+          type: [integer, "null"]
+        channels:
+          type: [integer, "null"]
+        channel_layout:
+          type: [string, "null"]
+        language:
+          type: [string, "null"]
+        title:
+          type: [string, "null"]
+        attached_pic:
+          type: boolean
+          default: false
+    PairRequest:
+      type: object
+      additionalProperties: false
+      required: [device_name, pin]
+      properties:
+        device_name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Leading and trailing whitespace is stripped; the stripped value must contain at least one non-whitespace character.
+          x-validation: stripped; must not be blank
+        pin:
+          type: string
+          minLength: 6
+          maxLength: 6
+    PairedDeviceResponse:
+      type: object
+      required: [device_id, device_name, client_token, paired_at]
+      properties:
+        device_id:
+          type: string
+        device_name:
+          type: string
+        client_token:
+          type: string
+        paired_at:
+          type: integer
+          description: Unix epoch seconds.
+    PinResponse:
+      type: object
+      required: [pin, expires_at, expires_in_seconds]
+      properties:
+        pin:
+          type: string
+        expires_at:
+          type: integer
+          description: Unix epoch seconds.
+        expires_in_seconds:
+          type: integer
+    PlaybackProgressResponse:
+      type: object
+      required: [media_id, position_seconds, duration_seconds, completed, updated_at]
+      properties:
+        media_id:
+          type: string
+        position_seconds:
+          type: number
+        duration_seconds:
+          type: number
+        completed:
+          type: boolean
+        updated_at:
+          type: integer
+          description: Unix epoch seconds.
+    PlaybackProgressUpdate:
+      type: object
+      additionalProperties: false
+      required: [position_seconds, duration_seconds]
+      properties:
+        position_seconds:
+          type: number
+          minimum: 0
+        duration_seconds:
+          type: number
+          exclusiveMinimum: 0
+      description: |
+        `position_seconds` must also be less than or equal to
+        `duration_seconds`; the server enforces this with a model validator.
+        Both values must be finite; NaN and infinity are rejected.
+      x-validation: position_seconds <= duration_seconds; both values finite
+    PlaybackSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [media_id]
+      properties:
+        media_id:
+          type: string
+        client_capabilities:
+          $ref: "#/components/schemas/ClientCapabilities"
+        quality:
+          type: [string, "null"]
+          maxLength: 32
+          default: null
+        start_seconds:
+          type: number
+          minimum: 0
+          default: 0
+    PlaybackSubtitleTrack:
+      type: object
+      required: [id, kind, language, label, codec, url]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [embedded, sidecar]
+        language:
+          type: [string, "null"]
+        label:
+          type: [string, "null"]
+        codec:
+          type: [string, "null"]
+        url:
+          type: string
+    ServerEndpoint:
+      type: object
+      required: [url, kind, label]
+      properties:
+        url:
+          type: string
+        kind:
+          type: string
+          enum: [external, bonjour, lan]
+        label:
+          type: string
+    ServerEndpoints:
+      type: object
+      required: [server_id, endpoints]
+      properties:
+        server_id:
+          type: string
+        endpoints:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServerEndpoint"
+    ServerInfo:
+      type: object
+      required: [name, server_id, version, pairing_required, pairing_available, capability_version, capabilities, audio_capabilities]
+      properties:
+        name:
+          type: string
+        server_id:
+          type: string
+        version:
+          type: string
+        pairing_required:
+          type: boolean
+        pairing_available:
+          type: boolean
+        capability_version:
+          type: integer
+        capabilities:
+          type: array
+          items:
+            type: string
+        audio_capabilities:
+          $ref: "#/components/schemas/AudioCapabilities"
+    SourceSummary:
+      type: object
+      required: [id, name, read_only]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        read_only:
+          type: boolean
+          default: true
