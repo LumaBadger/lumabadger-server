@@ -92,36 +92,21 @@ _RENDITIONS: dict[str, HlsRendition] = {
     "1080p": HlsRendition("1080p", 1080, "6M", "8M", "12M"),
 }
 
-_QUALITY_ALIASES = {
-    "auto": "auto",
-    "original": "auto",
-    "source": "auto",
+_QUALITY_RENDITIONS = {
     "low": "480p",
-    "sd": "480p",
     "medium": "720p",
-    "hd": "720p",
     "high": "1080p",
-    "fhd": "1080p",
-    "uhd": "1080p",
-    "4k": "1080p",
-    "2160p": "1080p",
 }
 
 
 def resolve_quality(quality: str | None) -> HlsRendition:
-    """Map a client quality hint to a bounded HLS rendition."""
+    """Map a shared quality value to a bounded HLS rendition."""
     if quality is None:
         return _RENDITIONS["auto"]
-    normalized = quality.strip().casefold()
-    if not normalized:
-        return _RENDITIONS["auto"]
-    if normalized in _QUALITY_ALIASES:
-        return _RENDITIONS[_QUALITY_ALIASES[normalized]]
-    if normalized in _RENDITIONS:
-        return _RENDITIONS[normalized]
-    if normalized.isdigit() and f"{normalized}p" in _RENDITIONS:
-        return _RENDITIONS[f"{normalized}p"]
-    return _RENDITIONS["auto"]
+    try:
+        return _RENDITIONS[_QUALITY_RENDITIONS[quality]]
+    except KeyError as exc:
+        raise ValueError(f"Unsupported quality: {quality}") from exc
 
 
 @dataclass

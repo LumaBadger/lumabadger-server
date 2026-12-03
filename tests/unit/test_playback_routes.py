@@ -641,6 +641,49 @@ async def test_flac_and_opus_transcode_when_client_cannot_play_natively(
     assert body["playlist_url"].endswith("/master.m3u8")
 
 
+@pytest.mark.asyncio
+async def test_playback_session_uses_shared_quality_enum(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    create_process = AsyncMock(return_value=_FakeProcess(stdout=_PROBE_OUTPUT))
+
+    with patch("asyncio.create_subprocess_exec", create_process):
+        async with _client_for(app) as client:
+            accepted = await client.post(
+                "/api/v1/playback/session",
+                json={
+                    "media_id": media_id,
+                    "quality": "high",
+                    "client_capabilities": {
+                        "video_codecs": ["h264"],
+                        "audio_codecs": ["aac"],
+                        "containers": ["mp4"],
+                    },
+                },
+            )
+            rejected = [
+                await client.post(
+                    "/api/v1/playback/session",
+                    json={"media_id": media_id, "quality": quality},
+                )
+                for quality in ("auto", "720p", "4k", "bogus")
+            ]
+
+    assert accepted.status_code == 201
+    assert accepted.json()["mode"] == "direct"
+    assert [response.status_code for response in rejected] == [422, 422, 422, 422]
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with authed_client_for(app) as client:

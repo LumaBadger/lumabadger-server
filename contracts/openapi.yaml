@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 6.0.0
+  version: 7.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1280,6 +1280,10 @@ components:
           default: []
           items:
             type: string
+    Quality:
+      type: string
+      enum: [low, medium, high]
+      description: Shared playback and download quality hint.
     DeviceInfo:
       type: object
       required: [id, device_name, paired_at, last_seen_at]
@@ -1321,8 +1325,7 @@ components:
           type: string
         quality:
           oneOf:
-            - type: string
-              enum: [low, medium, high]
+            - $ref: "#/components/schemas/Quality"
             - type: "null"
           default: null
         client_capabilities:
@@ -1552,8 +1555,9 @@ components:
         client_capabilities:
           $ref: "#/components/schemas/ClientCapabilities"
         quality:
-          type: [string, "null"]
-          maxLength: 32
+          oneOf:
+            - $ref: "#/components/schemas/Quality"
+            - type: "null"
           default: null
         start_seconds:
           type: number

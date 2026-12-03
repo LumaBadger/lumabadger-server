@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `6.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `7.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -192,18 +192,23 @@ Contract version `6.0.0` documents current behavior as of server `0.0.1.dev114+g
 - Evidence: Playback uses `quality: str | None = Field(default=None, max_length=32)`; download uses `Literal["low", "medium", "high"] | None`.
 - Impact: A client cannot reuse one quality selector, and a typo in playback silently changes behavior while the same typo in download returns `422`.
 - Options: (a) Define one shared quality enum; (b) keep playback free-form and document the accepted aliases.
-- Recommendation: (a) for a stable client contract; at minimum publish the playback aliases and fallback behavior.
-- Severity: blocker
+- Recommendation: (a), using one shared `low|medium|high` enum with `null` meaning the server default, and reject other playback strings.
+- Rationale: Download already enforces `Literal["low", "medium", "high"] | None` (`openvideo_server/api/routes_downloads.py:57`), while playback accepts any string and silently falls back to `auto` for unknown values (`openvideo_server/core/session_manager.py:111-123`). The playback aliases are undocumented and overlap with download without matching its semantics.
+- Impact: BREAKING for `POST /api/v1/playback/session`: clients sending `360p`, `720p`, `1080p`, `auto`, `4k`, or the other aliases will receive `422` instead of a rendition. The Swift client can use one enum for both endpoints; work covers the request model, resolver, tests, spec, and types.
+- Resolution: RESOLVED — decision A. Both endpoints now use `low|medium|high`; playback rejects every other value with `422`. Contract v7.0.0.
+- Default: Leave this blocker OPEN and make no code change if I do not answer this session.
+- Severity: blocker (resolved)
 
 ### Playback and download quality aliases disagree
 
-- Where: `openvideo_server/core/session_manager.py:95-108` (`_QUALITY_ALIASES`) and `openvideo_server/media/downloads.py:256-262` (`_quality_preset`).
-- What: Playback maps `low`/`sd` to `480p`, `medium`/`hd` to `720p`, and `high`/`fhd`/`uhd`/`4k`/`2160p` to `1080p`; download maps `low`/`480p`/`540p` to low, `high`/`1080p`/`1440p`/`2160p`/`4k` to high, and everything else to medium.
-- Evidence: The two tables overlap but disagree on `540p` and `720p` handling, and download has no `auto`/`original`/`source` aliases.
-- Impact: The same quality string can select different renditions depending on whether the client streams or downloads.
+- Where: `openvideo_server/core/session_manager.py` (`resolve_quality`) and `openvideo_server/media/downloads.py:256-262` (`_quality_preset`).
+- What: Playback previously mapped aliases such as `low`/`sd` to `480p`, `medium`/`hd` to `720p`, and `high`/`fhd`/`4k` to `1080p`; download maps `low`/`480p`/`540p` to low, `high`/`1080p`/`1440p`/`2160p`/`4k` to high, and everything else to medium.
+- Evidence: The two tables overlapped but disagreed on `540p` and `720p` handling, and download had no `auto`/`original`/`source` aliases.
+- Impact: The same quality string could select different renditions depending on whether the client streamed or downloaded.
 - Options: (a) Share one resolver; (b) document the two domains separately.
-- Recommendation: (a); until then, the spec keeps playback `quality` as a string and download `quality` as the enum.
-- Severity: should-fix
+- Recommendation: (a), using the shared `low|medium|high` enum.
+- Resolution: RESOLVED by blocker 9. Playback rejects aliases with `422`, and only `low|medium|high` reach both endpoints. Contract v7.0.0.
+- Severity: should-fix (resolved)
 
 ## Endpoint Behavior and Gaps
 

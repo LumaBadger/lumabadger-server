@@ -6,6 +6,18 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 7.0.0 - 2026-12-03
+
+BREAKING: `POST /api/v1/playback/session` now accepts only the shared `low|medium|high` quality enum or `null`; all other strings return `422`.
+
+- Old: `PlaybackSessionRequest.quality` was any string up to 32 characters. Unknown values silently selected `auto`, and aliases such as `720p`, `4k`, `hd`, and `source` were accepted.
+- New: `PlaybackSessionRequest.quality` uses the shared `Quality` schema (`low`, `medium`, `high`) or `null`. `low` selects 480p, `medium` selects 720p, `high` selects 1080p, and `null` selects automatic rendition selection.
+- `DownloadCreateRequest.quality` keeps the same `low|medium|high|null` values and now references the same `Quality` schema.
+
+### Decisions
+
+- Unified playback and download quality on one closed enum. Playback aliases and silent fallback to `auto` were removed so a typo fails with `422` instead of changing the stream.
+
 ## 6.0.0 - 2026-12-03
 
 BREAKING: `PUT /api/v1/history/{media_id}` now returns `updated_at` as an RFC 3339 UTC string instead of integer Unix epoch seconds.

@@ -1,5 +1,6 @@
 export type RFC3339DateTime = string;
 export type UnixEpochSeconds = number;
+export type Quality = "low" | "medium" | "high";
 
 export interface ErrorResponse {
   error: ErrorDetail;
@@ -68,7 +69,7 @@ export interface DirectPlaybackResponse {
 
 export interface DownloadCreateRequest {
   media_id: string;
-  quality?: "low" | "medium" | "high" | null;
+  quality?: Quality | null;
   client_capabilities?: ClientCapabilities;
 }
 
@@ -173,7 +174,7 @@ export interface PlaybackProgressUpdate {
 export interface PlaybackSessionRequest {
   media_id: string;
   client_capabilities?: ClientCapabilities;
-  quality?: string | null;
+  quality?: Quality | null;
   start_seconds?: number;
 }
 
