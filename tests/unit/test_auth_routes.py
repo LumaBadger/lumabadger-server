@@ -88,6 +88,16 @@ async def test_pin_endpoint_accepts_ipv6_loopback(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_pairing_page_route_is_removed(tmp_path: Path) -> None:
+    app, _ = _make_app(tmp_path, require_pairing=True)
+
+    async with _client_for(app) as client:
+        response = await client.get("/pair")
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_issue_pin_returns_six_digit_pin_and_reports_availability(
     tmp_path: Path,
 ) -> None:
