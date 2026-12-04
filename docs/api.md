@@ -18,10 +18,10 @@ access. Device-management routes always require a bearer token. See
 | `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token |
 | `GET` | `/api/v1/auth/devices` | List paired devices (requires bearer token) |
 | `DELETE` | `/api/v1/auth/devices/{device_id}` | Revoke a paired device (requires bearer token) |
-| `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`) |
+| `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`, `read_only`) |
 | `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
 | `GET` | `/api/v1/browse?path={path}` | Browse a logical client path (`/` lists configured sources) |
-| `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (subfolders, video, audio) |
+| `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (`folder`, `video`, `audio`, `image`, and `other` entries) |
 | `GET` | `/api/v1/media/{media_id}` | Detailed metadata (aspect ratio, duration, audio/sub tracks) |
 | `GET` | `/api/v1/thumbnails/{media_id}.jpg` | Stream cached video, image, or audio artwork preview |
 | `GET` | `/api/v1/thumbnails/{media_id}?size={px}` | Legacy thumbnail alias for older clients |
