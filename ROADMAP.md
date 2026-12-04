@@ -169,17 +169,15 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.7 API and client contract
 
-- [ ] **Add `DOWNLOAD_CLIENT.md`.** The file is referenced by `AGENTS.md` and
-      this roadmap but is missing from the repo. Document the download job
-      contract: `POST /api/v1/downloads` returns `202` for a new job and `200`
-      for a reused active one with the same `DownloadJobResponse` and a
-      `Location` header; polling `GET /api/v1/downloads/{id}`; `GET
-      /api/v1/downloads/{id}/file` (206 on range, 416 unsatisfiable, 409
-      `NOT_READY` with `Retry-After`, 410 expired); `POST .../acknowledge`
-      (204/409); cancel is `DELETE /api/v1/downloads/{id}` (204/404); plus 429
-      queue/device limit, 503 `FFMPEG_UNAVAILABLE`/`DISK_LOW`, 415 not
-      convertible, 422 probe/profile error. Link it from the README and
-      `docs/api.md`.
+- [x] **Document the download client contract.** `DOWNLOAD_CLIENT.md` covers
+      `POST /api/v1/downloads` (202 for a new job, 200 for a reused active one,
+      with the same `DownloadJobResponse` and a `Location` header), polling
+      `GET /api/v1/downloads/{id}`, `GET /api/v1/downloads/{id}/file` (206 on
+      range, 416 unsatisfiable, 409 `NOT_READY` with `Retry-After`, 410
+      expired), `POST .../acknowledge` (204/409), cancel via `DELETE
+      /api/v1/downloads/{id}` (204/404), 429 queue/device limits, 503
+      `FFMPEG_UNAVAILABLE`/`DISK_LOW`, 415 not convertible, and 422
+      probe/profile errors. Linked from `README.md` and `docs/api.md`.
 - [ ] **Echo `server_id` from the pairing routes.** Add `server_id` to the
       `POST /api/v1/auth/pin` and `POST /api/v1/auth/pair` responses, computed
       with the same `server_id_for(config.server.name)` used by `/info`,

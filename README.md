@@ -81,6 +81,7 @@ openvideo-server --version
 | [Architecture](https://isaiah1112.github.io/openvideo-server/architecture/) | Components, runtime layout, database schema |
 | [Configuration](https://isaiah1112.github.io/openvideo-server/configuration/) | `config.yaml` sample and full reference |
 | [API](https://isaiah1112.github.io/openvideo-server/api/) | REST endpoints, playback sessions, downloads |
+| [Download client contract](DOWNLOAD_CLIENT.md) | Job lifecycle, polling, byte ranges, retries, and error handling |
 | [Access & Security](https://isaiah1112.github.io/openvideo-server/access/) | Pairing, admin window, TLS and remote access |
 
 ## Development

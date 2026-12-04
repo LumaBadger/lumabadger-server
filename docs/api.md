@@ -8,6 +8,13 @@ routes require `Authorization: Bearer <token>`. Pairing is mandatory, so
 access. Device-management routes always require a bearer token. See
 [Access & Security](access.md) for the pairing flow.
 
+The canonical machine-readable contract is
+[`contracts/openapi.yaml`](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/openapi.yaml);
+contract history is in
+[`contracts/CHANGELOG.md`](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/CHANGELOG.md).
+This page is the human-readable companion. If they disagree, the OpenAPI
+document wins.
+
 ## Endpoints
 
 | Method | Endpoint | Description |
@@ -163,4 +170,6 @@ streaming. Acknowledging and deleting return no content. Clients should poll
 `GET /api/v1/downloads/{job_id}` and download the artifact with
 `GET /api/v1/downloads/{job_id}/file` using byte ranges.
 
-See [Configuration](configuration.md#download) for the download limits.
+See [Configuration](configuration.md#download) for the download limits. See the
+[Download client contract](https://github.com/isaiah1112/openvideo-server/blob/master/DOWNLOAD_CLIENT.md)
+for the job lifecycle, retry rules, and client-side error handling.

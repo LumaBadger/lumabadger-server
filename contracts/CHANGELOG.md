@@ -6,6 +6,23 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 11.0.1 - 2026-12-04
+
+PATCH: documentation clarifications and the download client contract.
+
+- Added `DOWNLOAD_CLIENT.md` with the job lifecycle, polling, byte-range, acknowledgement, cancellation, expiry, and error-handling rules.
+- Added `contracts/README.md` with artifact roles, the per-change checklist, versioning rules, and verification commands.
+- Linked the canonical spec and changelog from `docs/api.md`, and linked the download client contract from `README.md` and `docs/api.md`.
+- Documented source `read_only` and every browse `kind` in `docs/api.md`.
+- Documented client capability normalization in the `ClientCapabilities` description and `docs/api.md`.
+- Removed unreachable global-history branches; no public API or wire change.
+- No wire schema, public behavior, or `capability_version` change.
+
+### Decisions
+
+- Kept the contract version separate from `capability_version`; this is documentation only, so clients need no new gate.
+- Documented the existing download behavior rather than changing the API to fit the missing guide.
+
 ## 11.0.0 - 2026-12-03
 
 BREAKING: removed the undocumented `GET /pair` browser page.
