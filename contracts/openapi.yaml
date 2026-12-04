@@ -1266,6 +1266,12 @@ components:
     ClientCapabilities:
       type: object
       additionalProperties: false
+      description: |-
+        Codecs and containers a client can play without server conversion.
+
+        The server strips surrounding whitespace, casefolds each value, removes
+        leading dots, and collapses duplicates. Send lowercase values without a
+        leading dot. A value that is empty after trimming is rejected with `422`.
       properties:
         video_codecs:
           type: array

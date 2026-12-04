@@ -105,8 +105,12 @@ is only a local hint.
 ## Playback sessions
 
 Playback session requests may include `client_capabilities` with `video_codecs`,
-`audio_codecs`, and `containers` arrays. Direct Play is selected only when the
-container and every audio/video codec are supported. An omitted or empty
+`audio_codecs`, and `containers` arrays. Capability values are normalized before
+matching: surrounding whitespace is stripped, values are casefolded, leading
+dots are removed, and duplicates are collapsed. Send lowercase values without a
+leading dot. A value that is empty after trimming is rejected with `422`.
+Direct Play is selected only when the container and every audio/video codec are
+supported. An omitted or empty
 `client_capabilities` object means the client declared no capabilities, so
 Direct Play is not selected and video media falls back to HLS; incompatible
 capabilities also fall back to HLS. Audio-only media that cannot be
@@ -139,7 +143,8 @@ for AVPlayer compatibility.
 ## Offline downloads
 
 `POST /api/v1/downloads` accepts a `media_id`, an optional `quality` (`low`,
-`medium`, or `high`), and the client's `client_capabilities`. The server probes
+`medium`, or `high`), and the client's `client_capabilities`. Capability values
+use the same normalization as playback sessions. The server probes
 the source and prefers a remux into the requested container; a re-encode is used
 only when the client cannot play the source tracks. Converted video is always
 H.264/AAC in MP4, and audio-only sources produce M4A. Conversion runs in its own

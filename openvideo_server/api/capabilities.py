@@ -4,7 +4,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ClientCapabilities(BaseModel):
-    """Codecs and containers a client can play without server conversion."""
+    """Codecs and containers a client can play without server conversion.
+
+    The server strips surrounding whitespace, casefolds each value, removes
+    leading dots, and collapses duplicates. Send lowercase values without a
+    leading dot. A value that is empty after trimming is rejected with `422`.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
