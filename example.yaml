@@ -38,7 +38,7 @@ network:
   # CIDR ranges of reverse proxies you control (e.g. Caddy, nginx, Tailscale
   # funnel). When the direct TCP peer matches one of these, the server reads
   # the first X-Forwarded-For entry (or X-Real-IP) to determine the real
-  # client. This matters for loopback-only endpoints such as GET /pair and
+  # client. This matters for loopback-only endpoints such as
   # POST /api/v1/auth/pin. Without it, those endpoints trust the raw TCP peer,
   # so a proxied remote request could look like loopback. Entries are validated
   # as IP networks; blank or invalid values raise a config error.

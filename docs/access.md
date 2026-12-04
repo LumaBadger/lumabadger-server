@@ -24,8 +24,8 @@ affected entries immediately.
 
 Pairing cannot be disabled: `network.require_pairing` must remain `true`, and
 `false` is rejected at startup. `/api/v1/server/info` remains public and reports
-pairing availability. On the server host, the localhost-only `/pair` page
-requests a PIN and displays it for entry on the client.
+pairing availability. Request a PIN on the server host with
+`POST /api/v1/auth/pin` or `openvideo-server pair`.
 
 ## Discovery
 

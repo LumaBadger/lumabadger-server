@@ -28,9 +28,11 @@ access. Device-management routes always require a bearer token. See
 | `GET` | `/api/v1/media/{media_id}/stream` | Direct-play media with HTTP byte ranges |
 | `POST` | `/api/v1/playback/session` | Select Direct Play when client capabilities match the media; otherwise create an HLS session |
 | `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS master playlist for the selected transcode rendition |
+| `GET` | `/api/v1/playback/{session_id}/stream.m3u8` | HLS media playlist, available after the first segment is written |
 | `GET` | `/api/v1/playback/{session_id}/{segment_name}` | HLS transport-stream segment |
 | `DELETE` | `/api/v1/playback/{session_id}` | Stop a playback session and remove its transcode files |
 | `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
+| `GET` | `/api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt` | Extract and return a cached WebVTT sidecar subtitle track |
 | `PUT` | `/api/v1/history/{media_id}` | Update playback position and completed status |
 | `GET` | `/api/v1/history` | List recently played media and resume timestamps |
 | `DELETE` | `/api/v1/history/{media_id}` | Delete one media's playback history for the current device |
@@ -47,6 +49,10 @@ access. Device-management routes always require a bearer token. See
 `GET /api/v1/history` returns every stored row for the caller. If a media file
 is currently unavailable, its row is still returned with `available: false`,
 `name: null`, and `kind: "other"`; `total` and `offset` include those rows.
+
+`PUT /api/v1/history/{media_id}` rejects a request with `422` when
+`position_seconds` is greater than `duration_seconds`, or when either value is
+not finite. OpenAPI cannot express those cross-field and finiteness rules.
 
 The interactive OpenAPI documentation is served by the running server at `/docs`
 and `/redoc`.
@@ -100,8 +106,10 @@ is only a local hint.
 
 Playback session requests may include `client_capabilities` with `video_codecs`,
 `audio_codecs`, and `containers` arrays. Direct Play is selected only when the
-container and every audio/video codec are supported. If capabilities are omitted
-or incompatible, video media falls back to HLS. Audio-only media that cannot be
+container and every audio/video codec are supported. An omitted or empty
+`client_capabilities` object means the client declared no capabilities, so
+Direct Play is not selected and video media falls back to HLS; incompatible
+capabilities also fall back to HLS. Audio-only media that cannot be
 played directly falls back to audio-only HLS with AAC, so clients always receive
 a playable session for supported audio files. FLAC and Opus are server-transcoded
 unless the client declares native support. Audio-only HLS sessions report
