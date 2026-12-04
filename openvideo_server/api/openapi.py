@@ -181,7 +181,6 @@ _PUBLIC_OPERATIONS = {
     ("get", "/api/v1/server/info"),
     ("post", "/api/v1/auth/pin"),
     ("post", "/api/v1/auth/pair"),
-    ("get", "/pair"),
 }
 
 _OPERATION_ERRORS: dict[tuple[str, str], dict[str, str]] = {
@@ -194,7 +193,6 @@ _OPERATION_ERRORS: dict[tuple[str, str], dict[str, str]] = {
         "422": "422_error",
         "429": "429_too_many_failed_pairing_attempts",
     },
-    ("get", "/pair"): {"403": "403_request_did_not_originate_from_the_server_host"},
     ("get", "/api/v1/auth/devices"): {"401": "401_error"},
     ("delete", "/api/v1/auth/devices/{device_id}"): {
         "401": "401_error",

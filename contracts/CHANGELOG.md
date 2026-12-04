@@ -6,6 +6,21 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 11.0.0 - 2026-12-03
+
+BREAKING: removed the undocumented `GET /pair` browser page.
+
+- `GET /pair` and `_PAIRING_PAGE_HTML` are gone; clients must use `POST /api/v1/auth/pin` and `POST /api/v1/auth/pair`. A regression test asserts the route returns `404`.
+- Marked the legacy thumbnail and download aliases deprecated in FastAPI and the canonical spec; they remain hidden and callable.
+- Renamed the internal `download_jobs.bytes` column to `size_bytes` with an idempotent migration; API field names are unchanged.
+- Documented `GET /api/v1/playback/{session_id}/stream.m3u8`, the sidecar subtitle route, the empty-capability HLS fallback, and playback-progress validation in `docs/api.md`.
+- No wire schema or `capability_version` change beyond the `/pair` removal.
+
+### Decisions
+
+- Removed `/pair` instead of adding tests because the page only duplicated the PIN flow and had no client contract.
+- Kept the legacy media aliases for one more deprecation window rather than removing them in the same release.
+
 ## 10.0.2 - 2026-12-03
 
 PATCH: generated OpenAPI now documents explicit binary media types and range headers.

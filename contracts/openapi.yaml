@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 10.0.2
+  version: 11.0.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -91,7 +91,7 @@ paths:
       summary: Issue a short-lived pairing PIN
       description: Loopback requests only. A new PIN is valid for 300 seconds.
       operationId: issue_pin_api_v1_auth_pin_post
-      x-source: openvideo_server/api/routes_auth.py:92
+      x-source: openvideo_server/api/routes_auth.py:82
       security: []
       responses:
         "200":
@@ -111,7 +111,7 @@ paths:
       tags: [auth]
       summary: Exchange a pairing PIN for a device token
       operationId: pair_device_api_v1_auth_pair_post
-      x-source: openvideo_server/api/routes_auth.py:109
+      x-source: openvideo_server/api/routes_auth.py:99
       security: []
       requestBody:
         required: true
@@ -144,35 +144,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /pair:
-    get:
-      tags: [auth]
-      summary: Legacy browser pairing page
-      description: HTML pairing page available only to loopback requests.
-      operationId: pairing_page_pair_get
-      x-source: openvideo_server/api/routes_auth.py:83
-      x-hidden: true
-      deprecated: true
-      security: []
-      responses:
-        "200":
-          description: Pairing HTML page
-          content:
-            text/html:
-              schema:
-                type: string
-        "403":
-          description: Request did not originate from the server host
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/devices:
     get:
       tags: [auth]
       summary: List paired devices
       operationId: list_devices_api_v1_auth_devices_get
-      x-source: openvideo_server/api/routes_auth.py:154
+      x-source: openvideo_server/api/routes_auth.py:144
       responses:
         "200":
           description: Paired devices
@@ -189,7 +166,7 @@ paths:
       tags: [auth]
       summary: Revoke a paired device
       operationId: revoke_device_api_v1_auth_devices__device_id__delete
-      x-source: openvideo_server/api/routes_auth.py:164
+      x-source: openvideo_server/api/routes_auth.py:154
       parameters:
         - $ref: "#/components/parameters/DeviceId"
       responses:
@@ -339,7 +316,7 @@ paths:
         contract documents `application/octet-stream` as the conservative
         fallback. Range requests return `206` with `Content-Range`.
       operationId: stream_media_api_v1_media__media_id__stream_get
-      x-source: openvideo_server/api/routes_media.py:211
+      x-source: openvideo_server/api/routes_media.py:217
       parameters:
         - $ref: "#/components/parameters/MediaId"
         - $ref: "#/components/parameters/Range"
@@ -393,7 +370,7 @@ paths:
         contract documents `application/octet-stream` as the conservative
         fallback.
       operationId: download_media_api_v1_media__media_id__download_get
-      x-source: openvideo_server/api/routes_media.py:190
+      x-source: openvideo_server/api/routes_media.py:192
       parameters:
         - $ref: "#/components/parameters/MediaId"
       responses:
@@ -415,7 +392,7 @@ paths:
       tags: [media]
       summary: Legacy download alias
       operationId: download_media_legacy_api_v1_download__media_id__get
-      x-source: openvideo_server/api/routes_media.py:207
+      x-source: openvideo_server/api/routes_media.py:209
       x-hidden: true
       deprecated: true
       parameters:
@@ -472,7 +449,7 @@ paths:
       summary: Legacy thumbnail alias
       description: The `size` query parameter is accepted but ignored.
       operationId: get_thumbnail_legacy_api_v1_thumbnails__media_id__get
-      x-source: openvideo_server/api/routes_media.py:157
+      x-source: openvideo_server/api/routes_media.py:155
       x-hidden: true
       deprecated: true
       parameters:
@@ -1624,6 +1601,9 @@ components:
           type: string
         client_capabilities:
           $ref: "#/components/schemas/ClientCapabilities"
+          description: |
+            Omitted or empty means the client declares no capabilities, so
+            Direct Play is not selected and video falls back to HLS.
         quality:
           oneOf:
             - $ref: "#/components/schemas/Quality"
