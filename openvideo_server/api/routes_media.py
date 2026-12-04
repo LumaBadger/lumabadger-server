@@ -152,7 +152,11 @@ def create_media_router(
     async def get_thumbnail(media_id: str) -> FileResponse:
         return await _thumbnail_for(media_id)
 
-    @router.get("/api/v1/thumbnails/{media_id}", include_in_schema=False)
+    @router.get(
+        "/api/v1/thumbnails/{media_id}",
+        include_in_schema=False,
+        deprecated=True,
+    )
     async def get_thumbnail_legacy(
         media_id: str,
         size: int | None = None,
@@ -202,7 +206,11 @@ def create_media_router(
     async def download_media(media_id: str) -> FileResponse:
         return await _download_for(media_id)
 
-    @router.get("/api/v1/download/{media_id}", include_in_schema=False)
+    @router.get(
+        "/api/v1/download/{media_id}",
+        include_in_schema=False,
+        deprecated=True,
+    )
     async def download_media_legacy(media_id: str) -> FileResponse:
         return await _download_for(media_id)
 

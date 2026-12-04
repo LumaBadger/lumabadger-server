@@ -7,7 +7,6 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from openvideo_server.api.dependencies import DeviceAuthCache, create_auth_dependency
@@ -79,15 +78,6 @@ def create_auth_router(
         cache=device_auth_cache,
     )
     proxy_networks = _trusted_proxy_networks(trusted_proxies or [])
-
-    @router.get("/pair", response_class=HTMLResponse, include_in_schema=False)
-    async def pairing_page(request: Request) -> HTMLResponse:
-        if not is_loopback_request(request, proxy_networks):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="The pairing page is only available on the server host",
-            )
-        return HTMLResponse(_PAIRING_PAGE_HTML)
 
     @router.post("/api/v1/auth/pin", response_model=PinResponse)
     async def issue_pin(request: Request) -> PinResponse:
@@ -260,39 +250,3 @@ def _address_in_networks(
     except ValueError:
         return False
     return any(address in network for network in networks)
-
-
-_PAIRING_PAGE_HTML = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenVideo pairing</title>
-<style>
-body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 3rem auto;
-       max-width: 28rem; padding: 0 1rem; }
-input, button { font-size: 1.1rem; padding: .6rem; width: 100%; margin: .4rem 0; }
-#pin { letter-spacing: .4rem; text-align: center; }
-#status { margin-top: 1rem; }
-</style>
-</head>
-<body>
-<h1>OpenVideo pairing</h1>
-<p>Request a PIN, then enter it on your device.</p>
-<button id="request">Request pairing PIN</button>
-<p id="pin"></p>
-<div id="status"></div>
-<script>
-document.getElementById('request').addEventListener('click', async () => {
-  const status = document.getElementById('status');
-  status.textContent = 'Requesting PIN...';
-  const response = await fetch('/api/v1/auth/pin', { method: 'POST' });
-  if (!response.ok) { status.textContent = 'Could not request a PIN.'; return; }
-  const body = await response.json();
-  document.getElementById('pin').textContent = body.pin;
-  status.textContent = 'PIN valid for ' + body.expires_in_seconds + ' seconds.';
-});
-</script>
-</body>
-</html>
-"""
