@@ -12,7 +12,7 @@ DOWNLOAD_PENDING_STATUSES = ("queued", "converting")
 _DOWNLOAD_JOB_COLUMNS = """
     id, device_id, dedup_key, media_id, source_path, source_fingerprint,
     profile, extension, status, progress, error_code, error_message,
-    output_path, bytes, created_at, updated_at, ready_at, acked_at, expires_at
+    output_path, size_bytes, created_at, updated_at, ready_at, acked_at, expires_at
 """
 
 
@@ -550,7 +550,7 @@ async def mark_download_job_ready(
         """
         UPDATE download_jobs
         SET status = 'ready', progress = 1.0, output_path = ?, extension = ?,
-            bytes = ?, ready_at = ?, expires_at = ?, updated_at = ?,
+            size_bytes = ?, ready_at = ?, expires_at = ?, updated_at = ?,
             error_code = NULL, error_message = NULL
         WHERE id = ?
         """,
@@ -572,7 +572,7 @@ async def mark_download_job_failed(
         """
         UPDATE download_jobs
         SET status = 'failed', progress = NULL, error_code = ?,
-            error_message = ?, output_path = NULL, bytes = NULL, updated_at = ?
+            error_message = ?, output_path = NULL, size_bytes = NULL, updated_at = ?
         WHERE id = ?
         """,
         (error_code, error_message, now, job_id),
@@ -590,7 +590,7 @@ async def mark_download_job_canceled(
         """
         UPDATE download_jobs
         SET status = 'canceled', progress = NULL, output_path = NULL,
-            bytes = NULL, updated_at = ?
+            size_bytes = NULL, updated_at = ?
         WHERE id = ?
         """,
         (now, job_id),
@@ -685,7 +685,7 @@ async def recover_interrupted_download_jobs(
         UPDATE download_jobs
         SET status = 'failed', progress = NULL, error_code = 'SERVER_RESTART',
             error_message = 'Server restarted during conversion',
-            output_path = NULL, bytes = NULL, updated_at = ?
+            output_path = NULL, size_bytes = NULL, updated_at = ?
         WHERE id IN ({placeholders})
         """,
         (now, *(job.id for job in jobs)),

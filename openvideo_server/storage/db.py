@@ -37,11 +37,25 @@ async def connect_database(
         yield database
 
 
+async def _migrate_download_jobs_size_bytes(
+    database: aiosqlite.Connection,
+) -> None:
+    """Rename the legacy download_jobs.bytes column in place."""
+    async with database.execute("PRAGMA table_info(download_jobs)") as cursor:
+        columns = {str(row[1]) for row in await cursor.fetchall()}
+    if "bytes" in columns and "size_bytes" not in columns:
+        await database.execute(
+            "ALTER TABLE download_jobs RENAME COLUMN bytes TO size_bytes"
+        )
+        logger.info("Renamed download_jobs.bytes to download_jobs.size_bytes")
+
+
 async def initialize_database(database_path: str | Path) -> None:
     """Create the database schema and enable SQLite's persistent WAL mode."""
     async with connect_database(database_path) as database:
         async with database.execute("PRAGMA journal_mode = WAL"):
             pass
         await database.executescript(INITIAL_SCHEMA)
+        await _migrate_download_jobs_size_bytes(database)
         await database.commit()
     logger.info("Database schema ready at %s", database_path)

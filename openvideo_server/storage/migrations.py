@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS download_jobs (
     error_code TEXT,
     error_message TEXT,
     output_path TEXT,
-    bytes INTEGER,
+    size_bytes INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     ready_at INTEGER,
