@@ -117,6 +117,20 @@ def test_history_item_availability_matches_contract(tmp_path: Path) -> None:
     assert _allows_null(documented["properties"]["name"])
 
 
+def test_browse_listing_limit_matches_contract(tmp_path: Path) -> None:
+    spec = _app(tmp_path).openapi()
+    contract = yaml.safe_load(_CONTRACT_PATH.read_text())
+
+    generated = spec["components"]["schemas"]["BrowseListing"]["properties"]["limit"]
+    documented = contract["components"]["schemas"]["BrowseListing"]["properties"][
+        "limit"
+    ]
+
+    assert generated["type"] == documented["type"] == "integer"
+    assert not _allows_null(generated)
+    assert not _allows_null(documented)
+
+
 def test_download_creation_success_statuses_match_contract(tmp_path: Path) -> None:
     spec = _app(tmp_path).openapi()
     contract = yaml.safe_load(_CONTRACT_PATH.read_text())

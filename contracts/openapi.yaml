@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.0.1
+  version: 11.0.2
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1258,7 +1258,7 @@ components:
           type: integer
           default: 0
         limit:
-          type: [integer, "null"]
+          type: integer
           default: 200
         has_more:
           type: boolean

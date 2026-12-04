@@ -6,6 +6,19 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 11.0.2 - 2026-12-04
+
+PATCH: tightened `BrowseListing.limit` to match the HTTP wire behavior.
+
+- Changed `BrowseListing.limit` from nullable to a non-null integer with `default: 200`, matching `HistoryListing` and `DownloadListing`.
+- Tightened the server `BrowseListing` model to `int = 200` and made each browse handler pass its validated `limit` explicitly.
+- Mirrored the non-null type in `contracts/types.ts`.
+- No breaking wire change: every browse HTTP handler already required `limit` as an integer query parameter and returned it.
+
+### Decisions
+
+- D2 (`BrowseListing.limit` nullable only in the spec): SPEC BUG. The internal browser can hold `None`, but no HTTP path exposes that state.
+
 ## 11.0.1 - 2026-12-04
 
 PATCH: documentation clarifications and the download client contract.

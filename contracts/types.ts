@@ -49,7 +49,7 @@ export interface BrowseListing {
   items: BrowseItem[];
   total: number;
   offset: number;
-  limit: number | null;
+  limit: number;
   has_more: boolean;
 }
 

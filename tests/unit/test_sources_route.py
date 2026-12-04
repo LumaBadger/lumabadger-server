@@ -235,6 +235,7 @@ async def test_browse_path_lists_source_contents_and_supports_navigation(
 
     assert source_response.status_code == 200
     source_body = source_response.json()
+    assert source_body["limit"] == 200
     assert source_body["path"] == "/films"
     assert source_body["parent_path"] == "/"
     assert source_body["source_id"] == "films"
@@ -249,6 +250,7 @@ async def test_browse_path_lists_source_contents_and_supports_navigation(
 
     assert nested_response.status_code == 200
     nested_body = nested_response.json()
+    assert nested_body["limit"] == 200
     assert nested_body["path"] == "/films/collection"
     assert nested_body["parent_path"] == "/films"
     assert nested_body["source_id"] == "films"

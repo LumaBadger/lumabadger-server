@@ -37,7 +37,7 @@ class BrowseListing(BaseModel):
     items: list[BrowseItem]
     total: int = 0
     offset: int = 0
-    limit: int | None = None
+    limit: int = 200
     has_more: bool = False
 
 
@@ -71,7 +71,11 @@ def create_sources_router(
                 status_code=403,
                 detail="Could not read configured source",
             ) from exc
-        return _browse_listing_from_directory(listing, path=f"/{source_id}")
+        return _browse_listing_from_directory(
+            listing,
+            path=f"/{source_id}",
+            limit=limit,
+        )
 
     @router.get("/api/v1/browse", response_model=BrowseListing)
     def browse_path(
@@ -112,7 +116,7 @@ def create_sources_router(
                 status_code=403,
                 detail="Could not read configured directory",
             ) from exc
-        return _browse_listing_from_directory(listing, path=path)
+        return _browse_listing_from_directory(listing, path=path, limit=limit)
 
     return router
 
@@ -157,13 +161,14 @@ def _browse_path(
         limit=limit,
         offset=offset,
     )
-    return _browse_listing_from_directory(listing, path=normalized)
+    return _browse_listing_from_directory(listing, path=normalized, limit=limit)
 
 
 def _browse_listing_from_directory(
     listing: DirectoryListing,
     *,
     path: str,
+    limit: int,
 ) -> BrowseListing:
     return BrowseListing(
         path=path,
@@ -183,7 +188,7 @@ def _browse_listing_from_directory(
         ],
         total=listing.total_entries,
         offset=listing.offset,
-        limit=listing.limit,
+        limit=limit,
         has_more=listing.has_more,
     )
 
