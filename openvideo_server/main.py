@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from pathlib import Path
@@ -90,7 +90,7 @@ def _error_response(
     message: str,
     *,
     details: object | None = None,
-    headers: dict[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         {
@@ -107,8 +107,10 @@ def _error_response(
 
 async def _http_exception_handler(
     _request: Request,
-    exc: StarletteHTTPException,
+    exc: Exception,
 ) -> JSONResponse:
+    if not isinstance(exc, StarletteHTTPException):
+        return await _unhandled_exception_handler(_request, exc)
     code = _status_error_code(exc.status_code)
     message = _status_message(exc.status_code)
     details: object | None = None
@@ -136,8 +138,10 @@ async def _http_exception_handler(
 
 async def _validation_exception_handler(
     _request: Request,
-    exc: RequestValidationError,
+    exc: Exception,
 ) -> JSONResponse:
+    if not isinstance(exc, RequestValidationError):
+        return await _unhandled_exception_handler(_request, exc)
     return _error_response(
         422,
         "validation_error",
