@@ -82,7 +82,7 @@ def create_history_router(
     async def update_progress(
         media_id: str,
         update: PlaybackProgressUpdate,
-        device: Annotated[AuthContext | None, Depends(auth_dependency)],
+        device: Annotated[AuthContext, Depends(auth_dependency)],
     ) -> PlaybackProgressResponse:
         try:
             await asyncio.to_thread(browser.get_media_path, media_id)
@@ -104,7 +104,7 @@ def create_history_router(
                 update.duration_seconds,
                 completed,
                 updated_at,
-                device_id=device.device_id if device is not None else None,
+                device_id=device.device_id,
             )
         return PlaybackProgressResponse(
             media_id=media_id,
@@ -116,15 +116,12 @@ def create_history_router(
 
     @router.get("/api/v1/history", response_model=HistoryListing)
     async def list_history(
-        device: Annotated[AuthContext | None, Depends(auth_dependency)],
+        device: Annotated[AuthContext, Depends(auth_dependency)],
         limit: int = Query(default=200, ge=1, le=1000),
         offset: int = Query(default=0, ge=0),
     ) -> HistoryListing:
         async with connect_database(database_path) as database:
-            if device is None:
-                rows = await list_playback_history(database, global_only=True)
-            else:
-                rows = await list_playback_history(database, device_id=device.device_id)
+            rows = await list_playback_history(database, device_id=device.device_id)
 
         items: list[HistoryItem] = []
         for row in rows:
@@ -169,13 +166,13 @@ def create_history_router(
     )
     async def delete_history_item(
         media_id: str,
-        device: Annotated[AuthContext | None, Depends(auth_dependency)],
+        device: Annotated[AuthContext, Depends(auth_dependency)],
     ) -> Response:
         async with connect_database(database_path) as database:
             deleted = await delete_playback_progress(
                 database,
                 media_id,
-                device_id=device.device_id if device is not None else None,
+                device_id=device.device_id,
             )
         if not deleted:
             raise HTTPException(
@@ -190,13 +187,10 @@ def create_history_router(
         response_class=Response,
     )
     async def clear_history(
-        device: Annotated[AuthContext | None, Depends(auth_dependency)],
+        device: Annotated[AuthContext, Depends(auth_dependency)],
     ) -> Response:
         async with connect_database(database_path) as database:
-            if device is None:
-                await clear_playback_history(database, global_only=True)
-            else:
-                await clear_playback_history(database, device_id=device.device_id)
+            await clear_playback_history(database, device_id=device.device_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router

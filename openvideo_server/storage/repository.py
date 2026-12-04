@@ -133,29 +133,17 @@ async def upsert_playback_progress(
 
 async def list_playback_history(
     database: aiosqlite.Connection,
-    device_id: str | None = None,
-    *,
-    global_only: bool = False,
+    device_id: str,
 ) -> list[PlaybackHistoryEntry]:
-    """List playback progress records, most recently updated first.
-
-    With no filters every device's records are returned. Passing device_id
-    restricts the listing to that device; global_only restricts it to records
-    written without an authenticated device.
-    """
+    """List one device's playback progress records, most recently updated first."""
     query = """
         SELECT media_id, position_seconds, duration_seconds, completed, updated_at
         FROM playback_history
+        WHERE device_id = ?
+        ORDER BY updated_at DESC, media_id ASC
     """
-    parameters: tuple[object, ...] = ()
-    if global_only:
-        query += " WHERE device_id IS NULL"
-    elif device_id is not None:
-        query += " WHERE device_id = ?"
-        parameters = (device_id,)
-    query += " ORDER BY updated_at DESC, media_id ASC"
 
-    async with database.execute(query, parameters) as cursor:
+    async with database.execute(query, (device_id,)) as cursor:
         rows = await cursor.fetchall()
     return [
         PlaybackHistoryEntry(
@@ -223,21 +211,13 @@ async def delete_playback_progress(
 
 async def clear_playback_history(
     database: aiosqlite.Connection,
-    device_id: str | None = None,
-    *,
-    global_only: bool = False,
+    device_id: str,
 ) -> int:
-    """Delete playback progress records in a device or global scope."""
-    if global_only:
-        query = "DELETE FROM playback_history WHERE device_id IS NULL"
-        parameters: tuple[object, ...] = ()
-    elif device_id is not None:
-        query = "DELETE FROM playback_history WHERE device_id = ?"
-        parameters = (device_id,)
-    else:
-        query = "DELETE FROM playback_history"
-        parameters = ()
-    async with database.execute(query, parameters) as cursor:
+    """Delete one device's playback progress records."""
+    async with database.execute(
+        "DELETE FROM playback_history WHERE device_id = ?",
+        (device_id,),
+    ) as cursor:
         await database.commit()
         return cursor.rowcount
 
