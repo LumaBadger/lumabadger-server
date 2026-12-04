@@ -27,7 +27,7 @@ Contract version `10.0.1` documents current behavior as of server `0.0.1.dev114+
 
 ### Generated baseline leaves binary 200 responses untyped
 
-- Where: `openvideo_server/api/routes_media.py:177`, `openvideo_server/api/routes_downloads.py:189`, `openvideo_server/api/routes_playback.py:285`, `openvideo_server/api/routes_subtitles.py:37`.
+- Where: `openvideo_server/api/routes_media.py:139,177,185`, `openvideo_server/api/routes_downloads.py:235`, `openvideo_server/api/routes_playback.py:285,292,299`, `openvideo_server/api/routes_subtitles.py:37`.
 - What: The baseline gives these `200` responses an empty schema and no media type; the canonical spec supplies the actual media types and range headers.
 - Evidence: The baseline response objects for stream, download, HLS, subtitle, and thumbnail operations contain no `content` schema.
 - Impact: Generated clients cannot infer that these endpoints return bytes rather than JSON.
