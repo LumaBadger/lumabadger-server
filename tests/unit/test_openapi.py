@@ -116,6 +116,17 @@ def test_history_item_availability_matches_contract(tmp_path: Path) -> None:
     assert _allows_null(documented["properties"]["name"])
 
 
+def test_download_creation_success_statuses_match_contract(tmp_path: Path) -> None:
+    spec = _app(tmp_path).openapi()
+    contract = yaml.safe_load(_CONTRACT_PATH.read_text())
+
+    generated = spec["paths"]["/api/v1/downloads"]["post"]["responses"]
+    documented = contract["paths"]["/api/v1/downloads"]["post"]["responses"]
+
+    for status in ("200", "202"):
+        assert generated[status] == documented[status]
+
+
 def test_download_status_enum_matches_contract(tmp_path: Path) -> None:
     spec = _app(tmp_path).openapi()
     contract = yaml.safe_load(_CONTRACT_PATH.read_text())

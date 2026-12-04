@@ -1,6 +1,6 @@
 # Open Questions
 
-Contract version `10.0.0` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `10.0.1` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
@@ -14,14 +14,15 @@ Contract version `10.0.0` documents current behavior as of server `0.0.1.dev114+
 - Recommendation: (a) now; schedule (b) once legacy clients are gone.
 - Severity: should-fix
 
-### Generated baseline documents only 202 for download creation
+### Generated baseline documents only 202 for download creation (RESOLVED)
 
-- Where: `openvideo_server/api/routes_downloads.py:155` (`POST /api/v1/downloads`).
+- Where: `openvideo_server/api/routes_downloads.py:122,202` (`POST /api/v1/downloads`).
 - What: The route declares `status_code=202` but returns `200` when an active deduplicated job already exists; the generated spec lists only `202`.
 - Evidence: The handler returns `202 if result.created else 200` and always sets `Location`.
 - Impact: Generated clients may treat `200` as an undocumented success or fail to decode it.
 - Options: (a) Document both `200` and `202`; (b) always return `202` and put reuse in the body.
 - Recommendation: (a), because changing the status would break existing clients.
+- Resolution: RESOLVED — decision A, contract v10.0.1. Added `responses` metadata to the route so generated OpenAPI advertises both 200 and 202 with `DownloadJobResponse` and the `Location` header; no wire change.
 - Severity: should-fix
 
 ### Generated baseline leaves binary 200 responses untyped
@@ -80,14 +81,15 @@ Contract version `10.0.0` documents current behavior as of server `0.0.1.dev114+
 
 ## Endpoint Behavior and Gaps
 
-### Download creation returns 200 for reuse and 202 for a new job
+### Download creation returns 200 for reuse and 202 for a new job (RESOLVED)
 
-- Where: `openvideo_server/api/routes_downloads.py:155` (`POST /api/v1/downloads`).
+- Where: `openvideo_server/api/routes_downloads.py:122,202` (`POST /api/v1/downloads`).
 - What: The endpoint has two success statuses with the same body shape, and only the `Location` header is common.
 - Evidence: The handler returns `202 if result.created else 200` and sets `Location` in both cases.
 - Impact: A client that checks only for `202` will treat a reused job as a failure.
 - Options: (a) Document both; (b) collapse to one status.
 - Recommendation: (a), because the distinction is useful and already shipped.
+- Resolution: RESOLVED — same fix as the baseline entry above; contract v10.0.1.
 - Severity: should-fix
 
 ### Download job status is an untyped string (RESOLVED)

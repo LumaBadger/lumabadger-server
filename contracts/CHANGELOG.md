@@ -6,6 +6,18 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 10.0.1 - 2026-12-03
+
+PATCH: generated OpenAPI now documents both `POST /api/v1/downloads` success statuses.
+
+- The canonical contract already listed 200 (reused active job) and 202 (new job), but FastAPI's generated document listed only 202.
+- Added response metadata so generated OpenAPI includes both statuses with `DownloadJobResponse` and the `Location` header.
+- No wire behavior, request/response schema, or `capability_version` change.
+
+### Decisions
+
+- Kept the shipped 200/202 distinction instead of collapsing to 202, because clients already rely on it and it exposes reuse without an extra field.
+
 ## 10.0.0 - 2026-12-03
 
 BREAKING: `GET /api/v1/history` now includes rows whose media is unavailable.

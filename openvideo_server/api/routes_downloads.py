@@ -119,7 +119,23 @@ def create_downloads_router(
             raise HTTPException(status_code=410, detail="Download has expired")
         return job
 
-    @router.post("", status_code=202, response_model=DownloadJobResponse)
+    @router.post(
+        "",
+        status_code=202,
+        response_model=DownloadJobResponse,
+        responses={
+            200: {
+                "model": DownloadJobResponse,
+                "description": "Existing active job reused",
+                "headers": {"Location": {"schema": {"type": "string"}}},
+            },
+            202: {
+                "model": DownloadJobResponse,
+                "description": "New conversion job queued",
+                "headers": {"Location": {"schema": {"type": "string"}}},
+            },
+        },
+    )
     async def create_download(
         payload: DownloadCreateRequest,
         context: Annotated[AuthContext | None, Depends(auth_dependency)],
