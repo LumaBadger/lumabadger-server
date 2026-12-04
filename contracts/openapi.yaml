@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 10.0.1
+  version: 10.0.2
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -333,8 +333,13 @@ paths:
     get:
       tags: [media]
       summary: Direct-play media with byte ranges
+      description: |
+        The response `Content-Type` is inferred from the file extension. Common
+        values include `video/mp4`, `audio/mp4` for M4A, and `image/jpeg`; the
+        contract documents `application/octet-stream` as the conservative
+        fallback. Range requests return `206` with `Content-Range`.
       operationId: stream_media_api_v1_media__media_id__stream_get
-      x-source: openvideo_server/api/routes_media.py:185
+      x-source: openvideo_server/api/routes_media.py:211
       parameters:
         - $ref: "#/components/parameters/MediaId"
         - $ref: "#/components/parameters/Range"
@@ -382,8 +387,13 @@ paths:
     get:
       tags: [media]
       summary: Download the original media file
+      description: |
+        The response `Content-Type` is inferred from the file extension. Common
+        values are `video/mp4`, `audio/mp4` for M4A, and `image/jpeg`; the
+        contract documents `application/octet-stream` as the conservative
+        fallback.
       operationId: download_media_api_v1_media__media_id__download_get
-      x-source: openvideo_server/api/routes_media.py:177
+      x-source: openvideo_server/api/routes_media.py:190
       parameters:
         - $ref: "#/components/parameters/MediaId"
       responses:
@@ -405,7 +415,7 @@ paths:
       tags: [media]
       summary: Legacy download alias
       operationId: download_media_legacy_api_v1_download__media_id__get
-      x-source: openvideo_server/api/routes_media.py:181
+      x-source: openvideo_server/api/routes_media.py:207
       x-hidden: true
       deprecated: true
       parameters:
@@ -462,7 +472,7 @@ paths:
       summary: Legacy thumbnail alias
       description: The `size` query parameter is accepted but ignored.
       operationId: get_thumbnail_legacy_api_v1_thumbnails__media_id__get
-      x-source: openvideo_server/api/routes_media.py:144
+      x-source: openvideo_server/api/routes_media.py:157
       x-hidden: true
       deprecated: true
       parameters:
@@ -608,7 +618,7 @@ paths:
       tags: [playback]
       summary: Get the HLS media playlist
       operationId: get_media_playlist_api_v1_playback__session_id__stream_m3u8_get
-      x-source: openvideo_server/api/routes_playback.py:292
+      x-source: openvideo_server/api/routes_playback.py:303
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
@@ -642,8 +652,13 @@ paths:
     get:
       tags: [playback]
       summary: Get an HLS segment
+      description: |
+        Segment `Content-Type` is `video/mp4` for `.m4s` and `.mp4` segments;
+        other extensions are guessed from the file name and otherwise default
+        to `video/mp2t`. The contract documents `application/octet-stream` as
+        the conservative fallback.
       operationId: get_segment_api_v1_playback__session_id___segment_name__get
-      x-source: openvideo_server/api/routes_playback.py:299
+      x-source: openvideo_server/api/routes_playback.py:321
       parameters:
         - $ref: "#/components/parameters/SessionId"
         - name: segment_name
@@ -711,7 +726,7 @@ paths:
       tags: [subtitles]
       summary: Get an embedded subtitle as WebVTT
       operationId: get_subtitle_api_v1_subtitles__media_id___track_id__vtt_get
-      x-source: openvideo_server/api/routes_subtitles.py:77
+      x-source: openvideo_server/api/routes_subtitles.py:86
       parameters:
         - $ref: "#/components/parameters/MediaId"
         - name: track_id
@@ -949,8 +964,13 @@ paths:
     get:
       tags: [downloads]
       summary: Download a ready conversion artifact
+      description: |
+        The artifact is served as H.264/AAC MP4 (`video/mp4`) or, for audio-only
+        sources, M4A (`audio/mp4`). The contract documents
+        `application/octet-stream` as the conservative fallback. Range requests
+        return `206` with `Content-Range`.
       operationId: get_download_file_api_v1_downloads__job_id__file_get
-      x-source: openvideo_server/api/routes_downloads.py:215
+      x-source: openvideo_server/api/routes_downloads.py:235
       parameters:
         - $ref: "#/components/parameters/JobId"
         - $ref: "#/components/parameters/Range"

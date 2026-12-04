@@ -112,6 +112,14 @@ its first segment, so playback starts while the rest of the file is still being
 transcoded. A playlist request waits at most 15 seconds for that first segment
 and returns `503` with `Retry-After` if the encoder has not produced one yet.
 
+Binary media responses set `Content-Type` from the file extension. M4A is served
+as `audio/mp4`; other files use the platform MIME guess and fall back to
+`application/octet-stream`. The canonical OpenAPI documents
+`application/octet-stream` for these routes as the conservative type. Media
+stream and download-artifact routes advertise `Accept-Ranges: bytes` and return
+`206` with `Content-Range` for range requests. HLS segments use `video/mp4` for
+`.m4s` and `.mp4`, otherwise the guessed type or `video/mp2t`.
+
 `/api/v1/server/info` reports `capability_version: 5`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the
 `audio_playback`, `audio_direct_play`, `audio_artwork`, and `download_jobs`

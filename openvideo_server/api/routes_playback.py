@@ -285,6 +285,15 @@ def create_playback_router(
     @router.get(
         "/api/v1/playback/{session_id}/master.m3u8",
         response_class=Response,
+        responses={
+            200: {
+                "description": "HLS master playlist",
+                "headers": {"Cache-Control": {"schema": {"type": "string"}}},
+                "content": {
+                    "application/vnd.apple.mpegurl": {"schema": {"type": "string"}}
+                },
+            }
+        },
     )
     async def get_playlist(session_id: str) -> Response:
         return await _playlist_response(session_id, media_playlist=False)
@@ -292,6 +301,15 @@ def create_playback_router(
     @router.get(
         "/api/v1/playback/{session_id}/stream.m3u8",
         response_class=Response,
+        responses={
+            200: {
+                "description": "HLS media playlist",
+                "headers": {"Cache-Control": {"schema": {"type": "string"}}},
+                "content": {
+                    "application/vnd.apple.mpegurl": {"schema": {"type": "string"}}
+                },
+            }
+        },
     )
     async def get_media_playlist(session_id: str) -> Response:
         return await _playlist_response(session_id, media_playlist=True)
@@ -299,6 +317,16 @@ def create_playback_router(
     @router.get(
         "/api/v1/playback/{session_id}/{segment_name}",
         response_class=FileResponse,
+        responses={
+            200: {
+                "description": "HLS segment",
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            }
+        },
     )
     def get_segment(session_id: str, segment_name: str) -> FileResponse:
         try:

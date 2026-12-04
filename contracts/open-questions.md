@@ -1,12 +1,12 @@
 # Open Questions
 
-Contract version `10.0.1` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
+Contract version `10.0.2` documents current behavior as of server `0.0.1.dev114+gb4237f1aa`. The canonical spec is `contracts/openapi.yaml`; this file records conflicts, gaps, and review decisions. Nothing here has been silently fixed.
 
 ## Baseline Differences
 
 ### Generated baseline omits hidden routes and the legacy thumbnail query
 
-- Where: `openvideo_server/api/routes_auth.py:83`, `openvideo_server/api/routes_media.py:144`, `openvideo_server/api/routes_media.py:181`.
+- Where: `openvideo_server/api/routes_auth.py:83`, `openvideo_server/api/routes_media.py:157`, `openvideo_server/api/routes_media.py:207`.
 - What: `GET /pair`, `GET /api/v1/thumbnails/{media_id}`, and `GET /api/v1/download/{media_id}` are callable but have `include_in_schema=False`; the legacy thumbnail route also accepts a `size` query that it ignores.
 - Evidence: The three decorators set `include_in_schema=False`; `get_thumbnail_legacy` accepts `size: int | None` and immediately discards it.
 - Impact: Clients relying on generated documentation cannot discover these routes, and older clients may send `size` with no documented effect.
@@ -25,14 +25,15 @@ Contract version `10.0.1` documents current behavior as of server `0.0.1.dev114+
 - Resolution: RESOLVED — decision A, contract v10.0.1. Added `responses` metadata to the route so generated OpenAPI advertises both 200 and 202 with `DownloadJobResponse` and the `Location` header; no wire change.
 - Severity: should-fix
 
-### Generated baseline leaves binary 200 responses untyped
+### Generated baseline leaves binary 200 responses untyped (RESOLVED)
 
-- Where: `openvideo_server/api/routes_media.py:139,177,185`, `openvideo_server/api/routes_downloads.py:235`, `openvideo_server/api/routes_playback.py:285,292,299`, `openvideo_server/api/routes_subtitles.py:37`.
+- Where: `openvideo_server/api/routes_media.py:140,190,211`, `openvideo_server/api/routes_downloads.py:235`, `openvideo_server/api/routes_playback.py:285,303,321`, `openvideo_server/api/routes_subtitles.py:37,86`.
 - What: The baseline gives these `200` responses an empty schema and no media type; the canonical spec supplies the actual media types and range headers.
 - Evidence: The baseline response objects for stream, download, HLS, subtitle, and thumbnail operations contain no `content` schema.
 - Impact: Generated clients cannot infer that these endpoints return bytes rather than JSON.
 - Options: (a) Document each binary response explicitly in the canonical spec; (b) rely on a hand-written client for media routes.
 - Recommendation: (a), and add matching OpenAPI metadata to the server.
+- Resolution: RESOLVED — decision A, contract v10.0.2. Added explicit `responses` metadata to the binary routes so generated OpenAPI now carries the canonical media types and range headers; no wire change.
 - Severity: should-fix
 
 ### Generated baseline overstates 422 on routes with no validated input
@@ -178,14 +179,15 @@ Contract version `10.0.1` documents current behavior as of server `0.0.1.dev114+
 - Recommendation: (c) for compatibility, with an explicit note that empty capabilities mean HLS.
 - Severity: should-fix
 
-### Binary endpoints have dynamic Content-Type
+### Binary endpoints have dynamic Content-Type (RESOLVED)
 
-- Where: `openvideo_server/api/routes_media.py:41` (`_media_type_for`), `openvideo_server/api/routes_downloads.py:257` (artifact response), and `openvideo_server/api/routes_playback.py:320` (HLS segment response).
+- Where: `openvideo_server/api/routes_media.py:41` (`_media_type_for`), `openvideo_server/api/routes_downloads.py:333` (artifact response), and `openvideo_server/api/routes_playback.py:352-357` (HLS segment response).
 - What: The actual `Content-Type` is guessed from the file extension (or fixed per segment), while the canonical spec uses `application/octet-stream` for direct media and download artifacts.
 - Evidence: `_media_type_for()` calls `mimetypes.guess_type()` with an `audio/mp4` override; HLS segments are returned as `video/mp4`; the spec cannot enumerate every possible file extension.
 - Impact: A generated client may not know the response is playable media; a Swift client using `AVPlayer` generally ignores this, but a generic downloader may not.
 - Options: (a) Document `application/octet-stream` as the conservative type; (b) list the common media types per endpoint; (c) add a response header such as `X-Content-Type`.
 - Recommendation: (a) for the contract, with (b) in endpoint descriptions.
+- Resolution: RESOLVED — decision A with (b) in descriptions, contract v10.0.2. The contract keeps `application/octet-stream` as the conservative type and documents common concrete types in the media, download-artifact, and HLS segment descriptions; the served wire `Content-Type` is unchanged.
 - Severity: should-fix
 
 ### Client capability normalization is not expressible in OpenAPI

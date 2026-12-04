@@ -137,7 +137,18 @@ def create_media_router(
             ) from exc
         return FileResponse(thumbnail_path, media_type="image/jpeg")
 
-    @router.get("/api/v1/thumbnails/{media_id}.jpg")
+    @router.get(
+        "/api/v1/thumbnails/{media_id}.jpg",
+        response_class=FileResponse,
+        responses={
+            200: {
+                "description": "JPEG thumbnail",
+                "content": {
+                    "image/jpeg": {"schema": {"type": "string", "format": "binary"}}
+                },
+            }
+        },
+    )
     async def get_thumbnail(media_id: str) -> FileResponse:
         return await _thumbnail_for(media_id)
 
@@ -174,7 +185,20 @@ def create_media_router(
             filename=media_path.name,
         )
 
-    @router.get("/api/v1/media/{media_id}/download")
+    @router.get(
+        "/api/v1/media/{media_id}/download",
+        response_class=FileResponse,
+        responses={
+            200: {
+                "description": "Original media file",
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            }
+        },
+    )
     async def download_media(media_id: str) -> FileResponse:
         return await _download_for(media_id)
 
@@ -182,7 +206,33 @@ def create_media_router(
     async def download_media_legacy(media_id: str) -> FileResponse:
         return await _download_for(media_id)
 
-    @router.get("/api/v1/media/{media_id}/stream")
+    @router.get(
+        "/api/v1/media/{media_id}/stream",
+        response_class=StreamingResponse,
+        responses={
+            200: {
+                "description": "Full media body",
+                "headers": {"Accept-Ranges": {"schema": {"type": "string"}}},
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            },
+            206: {
+                "description": "Partial media body",
+                "headers": {
+                    "Accept-Ranges": {"schema": {"type": "string"}},
+                    "Content-Range": {"schema": {"type": "string"}},
+                },
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            },
+        },
+    )
     def stream_media(media_id: str, request: Request) -> StreamingResponse:
         try:
             media_path = browser.get_media_path(media_id)

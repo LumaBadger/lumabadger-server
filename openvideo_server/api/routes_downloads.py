@@ -232,7 +232,37 @@ def create_downloads_router(
     ) -> DownloadJobResponse:
         return _serialize(await _require_job(_device_id(context), job_id))
 
-    @router.get("/{job_id}/file")
+    @router.get(
+        "/{job_id}/file",
+        response_class=StreamingResponse,
+        responses={
+            200: {
+                "description": "Full artifact body",
+                "headers": {
+                    "Accept-Ranges": {"schema": {"type": "string"}},
+                    "Content-Disposition": {"schema": {"type": "string"}},
+                },
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            },
+            206: {
+                "description": "Partial artifact body",
+                "headers": {
+                    "Accept-Ranges": {"schema": {"type": "string"}},
+                    "Content-Disposition": {"schema": {"type": "string"}},
+                    "Content-Range": {"schema": {"type": "string"}},
+                },
+                "content": {
+                    "application/octet-stream": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
+            },
+        },
+    )
     async def get_download_file(
         job_id: str,
         request: Request,

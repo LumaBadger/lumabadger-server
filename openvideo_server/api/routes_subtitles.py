@@ -34,7 +34,16 @@ def create_subtitle_router(
     """Create routes that return embedded subtitle tracks as WebVTT."""
     router = APIRouter(dependencies=[Depends(auth_dependency)])
 
-    @router.get("/api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt")
+    @router.get(
+        "/api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt",
+        response_class=FileResponse,
+        responses={
+            200: {
+                "description": "WebVTT subtitle",
+                "content": {"text/vtt": {"schema": {"type": "string"}}},
+            }
+        },
+    )
     async def get_sidecar_subtitle(
         media_id: str,
         track_index: int = PathParameter(ge=0),
@@ -74,7 +83,16 @@ def create_subtitle_router(
             ) from exc
         return FileResponse(subtitle_path, media_type="text/vtt")
 
-    @router.get("/api/v1/subtitles/{media_id}/{track_id}.vtt")
+    @router.get(
+        "/api/v1/subtitles/{media_id}/{track_id}.vtt",
+        response_class=FileResponse,
+        responses={
+            200: {
+                "description": "WebVTT subtitle",
+                "content": {"text/vtt": {"schema": {"type": "string"}}},
+            }
+        },
+    )
     async def get_subtitle(
         media_id: str,
         track_id: int = PathParameter(ge=0),

@@ -6,6 +6,19 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 10.0.2 - 2026-12-03
+
+PATCH: generated OpenAPI now documents explicit binary media types and range headers.
+
+- The canonical contract already declared binary media types and range headers, but FastAPI's generated document emitted `application/json` with an empty schema for `FileResponse`/`StreamingResponse` routes and no content for HLS playlist and segment routes.
+- Added response metadata to thumbnail, media download/stream, download artifact, HLS playlist/segment, and subtitle routes. Generated OpenAPI now matches the canonical 200/206 responses.
+- Documented that media, download-artifact, and HLS segment responses infer a concrete `Content-Type` from the file extension; the contract keeps `application/octet-stream` as the conservative type.
+- No wire behavior, request/response schema, or `capability_version` change.
+
+### Decisions
+
+- Kept `application/octet-stream` as the documented contract type because the served type varies by extension, and listed the common concrete types in endpoint descriptions.
+
 ## 10.0.1 - 2026-12-03
 
 PATCH: generated OpenAPI now documents both `POST /api/v1/downloads` success statuses.

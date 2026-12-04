@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
@@ -124,6 +125,34 @@ def test_download_creation_success_statuses_match_contract(tmp_path: Path) -> No
     documented = contract["paths"]["/api/v1/downloads"]["post"]["responses"]
 
     for status in ("200", "202"):
+        assert generated[status] == documented[status]
+
+
+_BINARY_SUCCESS_PATHS = (
+    "/api/v1/thumbnails/{media_id}.jpg",
+    "/api/v1/media/{media_id}/download",
+    "/api/v1/media/{media_id}/stream",
+    "/api/v1/downloads/{job_id}/file",
+    "/api/v1/playback/{session_id}/master.m3u8",
+    "/api/v1/playback/{session_id}/stream.m3u8",
+    "/api/v1/playback/{session_id}/{segment_name}",
+    "/api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt",
+    "/api/v1/subtitles/{media_id}/{track_id}.vtt",
+)
+
+
+@pytest.mark.parametrize("path", _BINARY_SUCCESS_PATHS)
+def test_binary_success_responses_match_contract(tmp_path: Path, path: str) -> None:
+    spec = _app(tmp_path).openapi()
+    contract = yaml.safe_load(_CONTRACT_PATH.read_text())
+
+    generated = spec["paths"][path]["get"]["responses"]
+    documented = contract["paths"][path]["get"]["responses"]
+
+    expected_statuses = {status for status in documented if status.startswith("2")}
+    actual_statuses = {status for status in generated if status.startswith("2")}
+    assert actual_statuses == expected_statuses
+    for status in expected_statuses:
         assert generated[status] == documented[status]
 
 
