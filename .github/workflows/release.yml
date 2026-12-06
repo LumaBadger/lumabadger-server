@@ -32,9 +32,7 @@ jobs:
       - run: uv sync --locked --python 3.12
       - run: uv run --python 3.12 pytest tests/unit -q
       - run: uv build
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
-        with:
-          packages-dir: dist/
+      - run: uv publish --trusted-publishing always
       - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
