@@ -5,7 +5,7 @@ import mimetypes
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -256,6 +256,8 @@ def create_playback_router(
         )
 
     async def _playlist_response(session_id: str, media_playlist: bool) -> Response:
+        kind = "media" if media_playlist else "master"
+        logger.debug("HLS %s playlist requested (session=%s)", kind, session_id)
         try:
             if media_playlist:
                 await session_manager.wait_for_playlist_start(session_id)
@@ -263,19 +265,32 @@ def create_playback_router(
             else:
                 playlist = session_manager.get_playlist(session_id)
         except SessionNotReadyError as exc:
+            logger.debug("HLS %s playlist not ready (session=%s)", kind, session_id)
             raise HTTPException(
                 status_code=503,
                 detail="HLS playlist is not ready",
                 headers={"Retry-After": "1"},
             ) from exc
         except SessionNotFoundError as exc:
+            logger.debug(
+                "HLS %s playlist session not found (session=%s)", kind, session_id
+            )
             raise HTTPException(
                 status_code=404, detail="Playback session not found"
             ) from exc
         except TranscodeError as exc:
+            logger.debug(
+                "HLS %s playlist transcode failure (session=%s)", kind, session_id
+            )
             raise HTTPException(
                 status_code=502, detail="HLS transcoding failed"
             ) from exc
+        logger.debug(
+            "HLS %s playlist served (session=%s, bytes=%d)",
+            kind,
+            session_id,
+            len(playlist.encode("utf-8")),
+        )
         return Response(
             content=playlist,
             media_type="application/vnd.apple.mpegurl",
@@ -328,20 +343,44 @@ def create_playback_router(
             }
         },
     )
-    def get_segment(session_id: str, segment_name: str) -> FileResponse:
+    def get_segment(
+        session_id: str, segment_name: str, request: Request
+    ) -> FileResponse:
+        requested_range = request.headers.get("range")
+        logger.debug(
+            "HLS segment requested (session=%s, segment=%s, range=%s)",
+            session_id,
+            segment_name,
+            requested_range or "none",
+        )
         try:
             segment_path = session_manager.get_segment_path(session_id, segment_name)
         except SessionNotReadyError as exc:
+            logger.debug(
+                "HLS segment not ready (session=%s, segment=%s)",
+                session_id,
+                segment_name,
+            )
             raise HTTPException(
                 status_code=503,
                 detail="HLS segment is not ready",
                 headers={"Retry-After": "1"},
             ) from exc
         except SessionNotFoundError as exc:
+            logger.debug(
+                "HLS segment not found (session=%s, segment=%s)",
+                session_id,
+                segment_name,
+            )
             raise HTTPException(
                 status_code=404, detail="HLS segment not found"
             ) from exc
         except TranscodeError as exc:
+            logger.debug(
+                "HLS segment transcode failure (session=%s, segment=%s)",
+                session_id,
+                segment_name,
+            )
             raise HTTPException(
                 status_code=502, detail="HLS transcoding failed"
             ) from exc
@@ -350,6 +389,18 @@ def create_playback_router(
             "video/mp4"
             if suffix in {".m4s", ".mp4"}
             else mimetypes.guess_type(segment_path.name)[0] or "video/mp2t"
+        )
+        try:
+            segment_size = segment_path.stat().st_size
+        except OSError:
+            segment_size = None
+        logger.debug(
+            "HLS segment served (session=%s, segment=%s, bytes=%s, type=%s, range=%s)",
+            session_id,
+            segment_name,
+            "unknown" if segment_size is None else segment_size,
+            media_type,
+            requested_range or "none",
         )
         return FileResponse(segment_path, media_type=media_type)
 

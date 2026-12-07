@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -86,7 +87,9 @@ _AUDIO_ONLY_PROBE_OUTPUT = b"""
 @pytest.mark.asyncio
 async def test_playback_routes_start_serve_and_delete_hls_session(
     tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="openvideo_server.api.routes_playback")
     source_path = tmp_path / "media"
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"media")
@@ -138,6 +141,10 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
             segment = await client.get(
                 f"/api/v1/playback/{session['session_id']}/segment_00000.ts"
             )
+            ranged_segment = await client.get(
+                f"/api/v1/playback/{session['session_id']}/segment_00000.ts",
+                headers={"Range": "bytes=0-3"},
+            )
             deleted = await client.delete(f"/api/v1/playback/{session['session_id']}")
 
     assert playlist.status_code == 200
@@ -147,8 +154,21 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
     assert "segment_00000.ts" in media_playlist.text
     assert segment.status_code == 200
     assert segment.content == b"segment-data"
+    assert ranged_segment.status_code == 206
+    assert ranged_segment.content == b"segm"
     assert deleted.status_code == 204
     assert not (tmp_path / "transcode" / session["session_id"]).exists()
+
+    assert "HLS master playlist requested" in caplog.text
+    assert "HLS master playlist served" in caplog.text
+    assert "HLS media playlist requested" in caplog.text
+    assert "HLS media playlist served" in caplog.text
+    assert "HLS segment requested" in caplog.text
+    assert "segment=segment_00000.ts" in caplog.text
+    assert "range=none" in caplog.text
+    assert "range=bytes=0-3" in caplog.text
+    assert "HLS segment served" in caplog.text
+    assert "bytes=12" in caplog.text
 
 
 @pytest.mark.asyncio
