@@ -8,6 +8,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from openvideo_server import runtime
 from openvideo_server.config import PlaybackConfig
@@ -132,6 +133,20 @@ class HlsSession:
     def playlist_path(self) -> Path:
         """Backward-compatible alias for the media playlist path."""
         return self.media_playlist_path
+
+
+@dataclass(frozen=True)
+class HlsSessionStatus:
+    """A point-in-time view of an HLS session and its produced output."""
+
+    session_id: str
+    state: Literal["starting", "transcoding", "completed", "failed"]
+    start_seconds: float
+    produced_seconds: float
+    target_duration: int | None
+    endlist: bool
+    expires_in_seconds: float
+    error: str | None = None
 
 
 def default_transcode_root() -> Path:
@@ -550,6 +565,44 @@ class HlsSessionManager:
         except OSError as exc:
             raise TranscodeError("Could not read HLS playlist") from exc
         return _start_at_first_segment(playlist)
+
+    def get_session_status(self, session_id: str) -> HlsSessionStatus:
+        """Read session progress and refresh its idle-keepalive timestamp."""
+        session = self._get_session(session_id)
+        now = time.monotonic()
+        idle_timeout = float(self._playback_config.session_idle_timeout_seconds)
+        expires_in_seconds = max(0.0, idle_timeout - (now - session.last_accessed))
+        session.last_accessed = now
+        try:
+            playlist = session.media_playlist_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            playlist = ""
+        except OSError as exc:
+            raise TranscodeError("Could not read HLS playlist") from exc
+        produced_seconds, target_duration, endlist = _playlist_summary(playlist)
+        error = session.error
+        if error is not None:
+            state = "failed"
+        elif session.finished:
+            if endlist:
+                state = "completed"
+            else:
+                state = "failed"
+                error = "HLS playlist is incomplete"
+        elif produced_seconds > 0:
+            state = "transcoding"
+        else:
+            state = "starting"
+        return HlsSessionStatus(
+            session_id=session.id,
+            state=state,
+            start_seconds=session.start_seconds,
+            produced_seconds=produced_seconds,
+            target_duration=target_duration,
+            endlist=endlist,
+            expires_in_seconds=expires_in_seconds,
+            error=error,
+        )
 
     def get_segment_path(self, session_id: str, segment_name: str) -> Path:
         """Resolve a generated segment by its restricted filename."""
@@ -1058,13 +1111,29 @@ def _playlist_has_positive_segment(playlist_path: Path) -> bool:
         playlist = playlist_path.read_text(encoding="utf-8")
     except (FileNotFoundError, OSError):
         return False
+    return _playlist_summary(playlist)[0] > 0
+
+
+def _playlist_summary(playlist: str) -> tuple[float, int | None, bool]:
+    """Return produced seconds, target duration, and ENDLIST presence."""
+    produced_seconds = 0.0
+    target_duration: int | None = None
+    endlist = False
     for line in playlist.splitlines():
-        if not line.startswith("#EXTINF:"):
-            continue
-        value = line[len("#EXTINF:") :].split(",", 1)[0].strip()
-        try:
-            if float(value) > 0:
-                return True
-        except ValueError:
-            continue
-    return False
+        if line.startswith("#EXTINF:"):
+            value = line[len("#EXTINF:") :].split(",", 1)[0].strip()
+            try:
+                duration = float(value)
+            except ValueError:
+                continue
+            if duration > 0:
+                produced_seconds += duration
+        elif line.startswith("#EXT-X-TARGETDURATION:"):
+            value = line.split(":", 1)[1].strip()
+            try:
+                target_duration = int(float(value))
+            except ValueError:
+                target_duration = None
+        elif line.strip() == "#EXT-X-ENDLIST":
+            endlist = True
+    return produced_seconds, target_duration, endlist

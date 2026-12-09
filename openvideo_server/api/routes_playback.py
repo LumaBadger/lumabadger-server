@@ -114,6 +114,17 @@ PlaybackSessionResponse = Annotated[
 ]
 
 
+class PlaybackSessionStatus(BaseModel):
+    session_id: str
+    state: Literal["starting", "transcoding", "completed", "failed"]
+    start_seconds: float
+    produced_seconds: float
+    target_duration: int | None = None
+    endlist: bool
+    expires_in_seconds: float
+    error: str | None = None
+
+
 def create_playback_router(
     browser: Browser,
     session_manager: HlsSessionManager,
@@ -328,6 +339,32 @@ def create_playback_router(
     )
     async def get_media_playlist(session_id: str) -> Response:
         return await _playlist_response(session_id, media_playlist=True)
+
+    @router.get(
+        "/api/v1/playback/{session_id}",
+        response_model=PlaybackSessionStatus,
+    )
+    def get_session_status(session_id: str) -> PlaybackSessionStatus:
+        try:
+            status = session_manager.get_session_status(session_id)
+        except SessionNotFoundError as exc:
+            raise HTTPException(
+                status_code=404, detail="Playback session not found"
+            ) from exc
+        except TranscodeError as exc:
+            raise HTTPException(
+                status_code=502, detail="HLS transcoding failed"
+            ) from exc
+        return PlaybackSessionStatus(
+            session_id=status.session_id,
+            state=status.state,
+            start_seconds=status.start_seconds,
+            produced_seconds=status.produced_seconds,
+            target_duration=status.target_duration,
+            endlist=status.endlist,
+            expires_in_seconds=status.expires_in_seconds,
+            error=status.error,
+        )
 
     @router.get(
         "/api/v1/playback/{session_id}/{segment_name}",

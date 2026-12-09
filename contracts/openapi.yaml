@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.0.2
+  version: 11.1.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -537,11 +537,45 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/playback/{session_id}:
+    get:
+      tags: [playback]
+      summary: Get playback session status
+      description: |
+        Reports transcode progress and refreshes the session's idle timeout.
+        Polling this route is a keepalive, as are media requests for the HLS
+        manifests and segments. Stop polling once `state` is `completed` or
+        `failed`; a response that still reports `starting` or `transcoding`
+        means the session remains active.
+      operationId: get_session_status_api_v1_playback__session_id__get
+      x-source: openvideo_server/api/routes_playback.py:347
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Playback session status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaybackSessionStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Playback session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: HLS transcoding failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       tags: [playback]
       summary: Stop a playback session
       operationId: delete_session_api_v1_playback__session_id__delete
-      x-source: openvideo_server/api/routes_playback.py:328
+      x-source: openvideo_server/api/routes_playback.py:449
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
@@ -560,7 +594,7 @@ paths:
       tags: [playback]
       summary: Get the HLS master playlist
       operationId: get_playlist_api_v1_playback__session_id__master_m3u8_get
-      x-source: openvideo_server/api/routes_playback.py:285
+      x-source: openvideo_server/api/routes_playback.py:324
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
@@ -595,7 +629,7 @@ paths:
       tags: [playback]
       summary: Get the HLS media playlist
       operationId: get_media_playlist_api_v1_playback__session_id__stream_m3u8_get
-      x-source: openvideo_server/api/routes_playback.py:303
+      x-source: openvideo_server/api/routes_playback.py:340
       parameters:
         - $ref: "#/components/parameters/SessionId"
       responses:
@@ -635,7 +669,7 @@ paths:
         to `video/mp2t`. The contract documents `application/octet-stream` as
         the conservative fallback.
       operationId: get_segment_api_v1_playback__session_id___segment_name__get
-      x-source: openvideo_server/api/routes_playback.py:321
+      x-source: openvideo_server/api/routes_playback.py:383
       parameters:
         - $ref: "#/components/parameters/SessionId"
         - name: segment_name
@@ -1619,6 +1653,41 @@ components:
           type: number
           minimum: 0
           default: 0
+    PlaybackSessionStatus:
+      type: object
+      required: [session_id, state, start_seconds, produced_seconds, target_duration, endlist, expires_in_seconds, error]
+      properties:
+        session_id:
+          type: string
+        state:
+          type: string
+          enum: [starting, transcoding, completed, failed]
+          description: |
+            `starting` has no playable segment yet, `transcoding` has produced
+            at least one segment, `completed` ended with `#EXT-X-ENDLIST`, and
+            `failed` ended with an encoder error or an incomplete playlist.
+        start_seconds:
+          type: number
+          description: Requested source offset when the session was created.
+        produced_seconds:
+          type: number
+          description: |
+            Sum of produced segment durations, relative to `start_seconds`, not
+            the full media duration.
+        target_duration:
+          type: [integer, "null"]
+          description: HLS target segment duration, or null before a playlist exists.
+        endlist:
+          type: boolean
+          description: True when the media playlist contains `#EXT-X-ENDLIST`.
+        expires_in_seconds:
+          type: number
+          description: |
+            Idle timeout remaining before this request; the request refreshes
+            the timeout, so active polling keeps the session alive.
+        error:
+          type: [string, "null"]
+          description: Encoder failure detail when `state` is `failed`.
     PlaybackSubtitleTrack:
       type: object
       required: [id, kind, language, label, codec, url]

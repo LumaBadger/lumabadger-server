@@ -270,6 +270,11 @@ _OPERATION_ERRORS: dict[tuple[str, str], dict[str, str]] = {
         "401": "401_error",
         "404": "404_playback_session_not_found",
     },
+    ("get", "/api/v1/playback/{session_id}"): {
+        "401": "401_error",
+        "404": "404_playback_session_not_found",
+        "502": "502_hls_transcoding_failed",
+    },
     ("get", "/api/v1/playback/{session_id}/master.m3u8"): {
         "401": "401_error",
         "404": "404_playback_session_not_found",

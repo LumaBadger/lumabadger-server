@@ -6,6 +6,32 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 11.1.0 - 2026-12-09
+
+MINOR: added `GET /api/v1/playback/{session_id}` for HLS session status.
+
+- Added `PlaybackSessionStatus` with `session_id`, `state` (`starting`,
+  `transcoding`, `completed`, or `failed`), `start_seconds`,
+  `produced_seconds`, `target_duration`, `endlist`, `expires_in_seconds`, and
+  `error`.
+- Status polling refreshes the session idle timeout, just like HLS master,
+  media-playlist, and segment requests. Clients must stop polling once
+  playback ends (`completed` or `failed`).
+- `produced_seconds` is the sum of produced segment durations relative to
+  `start_seconds`; it is not the full media duration. `expires_in_seconds`
+  reflects the idle timeout remaining before this request refreshed it.
+- Added route tests for completed and transcoding states, keepalive refresh,
+  progress fields, and unknown-session `404`.
+- No `capability_version` change.
+
+### Decisions
+
+- Made status polling itself the keepalive rather than adding a separate
+  `?keepalive` flag, so existing GET activity and status polling share one
+  idle-timeout path.
+- Kept the response basic and relative to the requested `start_seconds`
+  instead of probing the source again or reporting full media duration.
+
 ## 11.0.2 - 2026-12-04
 
 PATCH: tightened `BrowseListing.limit` to match the HTTP wire behavior.

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -702,6 +703,139 @@ async def test_playback_session_uses_shared_quality_enum(tmp_path: Path) -> None
     assert accepted.status_code == 201
     assert accepted.json()["mode"] == "direct"
     assert [response.status_code for response in rejected] == [422, 422, 422, 422]
+
+
+@pytest.mark.asyncio
+async def test_playback_session_status_reports_completion_and_keepalive(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if Path(args[0]).name == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:EVENT\n"
+            "#EXTINF:4.0,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
+            encoding="utf-8",
+        )
+        (session_directory / "segment_00000.ts").write_bytes(b"segment-data")
+        return _FakeProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            created = await client.post(
+                "/api/v1/playback/session",
+                json={"media_id": media_id, "start_seconds": 2.5},
+            )
+            assert created.status_code == 201
+            session_id = created.json()["session_id"]
+
+            status_response = await client.get(f"/api/v1/playback/{session_id}")
+            for _ in range(100):
+                if status_response.json()["state"] == "completed":
+                    break
+                await asyncio.sleep(0.01)
+                status_response = await client.get(f"/api/v1/playback/{session_id}")
+
+            session = app.state.session_manager._sessions[session_id]
+            old_access = time.monotonic() - 10
+            session.last_accessed = old_access
+            keepalive = await client.get(f"/api/v1/playback/{session_id}")
+            missing = await client.get("/api/v1/playback/unknown")
+
+            assert session.last_accessed > old_access
+            await client.delete(f"/api/v1/playback/{session_id}")
+
+    assert status_response.status_code == 200
+    status = status_response.json()
+    assert status["session_id"] == session_id
+    assert status["state"] == "completed"
+    assert status["start_seconds"] == 2.5
+    assert status["produced_seconds"] == 4.0
+    assert status["target_duration"] == 4
+    assert status["endlist"] is True
+    assert status["expires_in_seconds"] >= 0
+    assert status["error"] is None
+    assert keepalive.status_code == 200
+    assert keepalive.json()["expires_in_seconds"] == pytest.approx(290.0, abs=1.0)
+    assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_playback_session_status_reports_transcoding(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _RunningProcess | _FakeProcess:
+        if Path(args[0]).name == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:EVENT\n"
+            "#EXTINF:4.0,\nsegment_00000.ts\n",
+            encoding="utf-8",
+        )
+        return _RunningProcess()
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            created = await client.post(
+                "/api/v1/playback/session",
+                json={"media_id": media_id},
+            )
+            assert created.status_code == 201
+            session_id = created.json()["session_id"]
+            response = await client.get(f"/api/v1/playback/{session_id}")
+            await client.delete(f"/api/v1/playback/{session_id}")
+
+    assert response.status_code == 200
+    status = response.json()
+    assert status["state"] == "transcoding"
+    assert status["produced_seconds"] == 4.0
+    assert status["target_duration"] == 4
+    assert status["endlist"] is False
+    assert status["expires_in_seconds"] > 0
 
 
 @asynccontextmanager

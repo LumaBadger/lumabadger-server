@@ -198,6 +198,17 @@ export interface PlaybackSessionRequest {
   start_seconds?: number;
 }
 
+export interface PlaybackSessionStatus {
+  session_id: string;
+  state: "starting" | "transcoding" | "completed" | "failed";
+  start_seconds: number;
+  produced_seconds: number;
+  target_duration: number | null;
+  endlist: boolean;
+  expires_in_seconds: number;
+  error: string | null;
+}
+
 export interface PlaybackSubtitleTrack {
   id: string;
   kind: "embedded" | "sidecar";

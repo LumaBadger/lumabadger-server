@@ -37,6 +37,7 @@ document wins.
 | `GET` | `/api/v1/playback/{session_id}/master.m3u8` | HLS master playlist for the selected transcode rendition |
 | `GET` | `/api/v1/playback/{session_id}/stream.m3u8` | HLS media playlist, available after the first segment is written |
 | `GET` | `/api/v1/playback/{session_id}/{segment_name}` | HLS transport-stream segment |
+| `GET` | `/api/v1/playback/{session_id}` | Playback status and progress; polling refreshes the session idle timeout |
 | `DELETE` | `/api/v1/playback/{session_id}` | Stop a playback session and remove its transcode files |
 | `GET` | `/api/v1/subtitles/{media_id}/{track_id}.vtt` | Extract and return a cached WebVTT subtitle track (track ID is the ffprobe stream index) |
 | `GET` | `/api/v1/subtitles/{media_id}/sidecar/{track_index}.vtt` | Extract and return a cached WebVTT sidecar subtitle track |
@@ -130,6 +131,16 @@ HLS sessions use an EVENT media playlist that is served as soon as FFmpeg writes
 its first segment, so playback starts while the rest of the file is still being
 transcoded. A playlist request waits at most 15 seconds for that first segment
 and returns `503` with `Retry-After` if the encoder has not produced one yet.
+
+`GET /api/v1/playback/{session_id}` reports `state` (`starting`, `transcoding`,
+`completed`, or `failed`), `produced_seconds` relative to the requested
+`start_seconds`, `target_duration`, `endlist`, and the idle timeout remaining in
+`expires_in_seconds`. Requesting this status refreshes the idle timeout, so
+status polling is itself a keepalive. Normal GET requests for the HLS master or
+media playlist and for individual segments also count as session activity. A
+client should poll while playback is active and stop polling once the response
+reports `completed` or `failed`, and the client should call `DELETE` when it
+stops early.
 
 Binary media responses set `Content-Type` from the file extension. M4A is served
 as `audio/mp4`; other files use the platform MIME guess and fall back to
