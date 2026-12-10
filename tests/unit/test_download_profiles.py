@@ -14,12 +14,23 @@ from openvideo_server.media.downloads import (
 from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
 
 
-def _probe(*codecs: tuple[str, str]) -> MediaProbeResult:
+def _probe(
+    *codecs: tuple[str, str],
+    width: int | None = None,
+    height: int | None = None,
+    format_name: str | None = None,
+) -> MediaProbeResult:
     streams = [
-        MediaStreamInfo(index=index, codec_type=codec_type, codec_name=codec_name)
+        MediaStreamInfo(
+            index=index,
+            codec_type=codec_type,
+            codec_name=codec_name,
+            width=width if codec_type == "video" else None,
+            height=height if codec_type == "video" else None,
+        )
         for index, (codec_type, codec_name) in enumerate(codecs)
     ]
-    return MediaProbeResult(streams=streams)
+    return MediaProbeResult(format_name=format_name, streams=streams)
 
 
 def test_h264_aac_without_capabilities_remuxes() -> None:
@@ -31,7 +42,7 @@ def test_h264_aac_without_capabilities_remuxes() -> None:
     assert profile.video_codec == "h264"
     assert profile.audio_codec == "aac"
     assert profile.video_bitrate is None
-    assert profile.key == "mp4:h264:aac:copy:copy"
+    assert profile.key == "mp4:h264:aac:copy:copy:original:none"
 
 
 def test_hevc_without_capabilities_transcodes_to_h264() -> None:
@@ -83,7 +94,7 @@ def test_audio_only_source_produces_m4a() -> None:
     assert profile.extension == "m4a"
     assert profile.video_codec is None
     assert profile.audio_codec == "aac"
-    assert profile.key == "m4a:none:aac:encode:copy"
+    assert profile.key == "m4a:none:aac:encode:copy:original:none"
 
 
 def test_audio_only_mp3_source_transcodes_to_aac() -> None:
@@ -109,19 +120,232 @@ def test_client_that_rejects_mp4_forces_transcode_profile() -> None:
     assert profile.video_codec == "h264"
 
 
-def test_quality_selects_transcode_bitrate_and_remux_ignores_it() -> None:
-    low = resolve_download_profile(_probe(("video", "hevc")), quality="low")
-    high = resolve_download_profile(_probe(("video", "hevc")), quality="high")
-    assert low.video_bitrate == "2M"
-    assert high.video_bitrate == "8M"
-    assert low.key != high.key
+def test_explicit_rendition_selects_bitrate_and_keeps_copy_when_within_cap() -> None:
+    video_480 = resolve_download_profile(
+        _probe(("video", "hevc"), width=1920, height=1080),
+        quality="480p",
+    )
+    video_1080 = resolve_download_profile(
+        _probe(("video", "hevc"), width=1920, height=1080),
+        quality="1080p",
+    )
+    assert video_480.video_bitrate == "2M"
+    assert video_1080.video_bitrate == "8M"
+    assert video_480.key != video_1080.key
 
     remuxed = resolve_download_profile(
-        _probe(("video", "h264"), ("audio", "aac")),
-        quality="high",
+        _probe(("video", "h264"), ("audio", "aac"), width=1920, height=1080),
+        quality="1080p",
     )
     assert remuxed.video_bitrate is None
-    assert remuxed.key == "mp4:h264:aac:copy:copy"
+    assert remuxed.remux
+    assert remuxed.key.endswith(":1080p:1080")
+
+
+def test_copy_plan_when_source_is_already_client_compatible_mp4() -> None:
+    profile = resolve_download_profile(
+        _probe(
+            ("video", "h264"),
+            ("audio", "aac"),
+            width=1920,
+            height=1080,
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+        )
+    )
+
+    assert profile.mode == "copy"
+    assert profile.rendition == "original"
+    assert profile.target_max_height is None
+    assert profile.output_height == 1080
+    assert profile.remux
+
+
+def test_remux_plan_when_compatible_streams_need_a_container_change() -> None:
+    profile = resolve_download_profile(
+        _probe(
+            ("video", "h264"),
+            ("audio", "aac"),
+            width=1920,
+            height=1080,
+            format_name="matroska,webm",
+        )
+    )
+
+    assert profile.mode == "remux"
+    assert profile.copy_video
+    assert profile.copy_audio
+
+
+def test_downscale_plan_encodes_even_when_source_codecs_are_compatible() -> None:
+    profile = resolve_download_profile(
+        _probe(("video", "h264"), ("audio", "aac"), width=1920, height=1080),
+        quality="720p",
+    )
+
+    assert profile.mode == "encode"
+    assert not profile.copy_video
+    assert profile.copy_audio
+    assert profile.rendition == "720p"
+    assert profile.target_max_height == 720
+    assert profile.output_height == 720
+    assert profile.video_bitrate == "5M"
+
+
+def test_equal_height_plan_copies_without_reencoding() -> None:
+    profile = resolve_download_profile(
+        _probe(
+            ("video", "h264"),
+            ("audio", "aac"),
+            width=1280,
+            height=720,
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+        ),
+        quality="720p",
+    )
+
+    assert profile.mode == "copy"
+    assert profile.rendition == "720p"
+    assert profile.target_max_height == 720
+    assert profile.output_height == 720
+    assert profile.video_bitrate is None
+
+
+def test_below_height_encode_uses_source_resolution_without_upscaling() -> None:
+    profile = resolve_download_profile(
+        _probe(("video", "hevc"), ("audio", "aac"), width=640, height=360),
+        quality="720p",
+    )
+
+    assert profile.mode == "encode"
+    assert profile.rendition == "720p"
+    assert profile.target_max_height == 720
+    assert profile.output_height == 360
+    assert profile.video_bitrate == "5M"
+
+
+def test_below_height_compatible_copy_keeps_source_resolution() -> None:
+    profile = resolve_download_profile(
+        _probe(
+            ("video", "h264"),
+            ("audio", "aac"),
+            width=640,
+            height=360,
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+        ),
+        quality="480p",
+    )
+
+    assert profile.mode == "copy"
+    assert profile.target_max_height == 480
+    assert profile.output_height == 360
+
+
+def test_audio_copy_while_video_is_encoded_for_rendition() -> None:
+    profile = resolve_download_profile(
+        _probe(("video", "flv1"), ("audio", "aac"), width=1280, height=720),
+        quality="480p",
+    )
+
+    assert profile.mode == "encode"
+    assert profile.copy_audio
+    assert profile.audio_codec == "aac"
+    assert profile.video_codec == "h264"
+    assert profile.output_height == 480
+
+
+def test_audio_incompatible_with_client_is_encoded_while_video_copies() -> None:
+    profile = resolve_download_profile(
+        _probe(("video", "h264"), ("audio", "ac3"), width=640, height=360),
+        audio_codecs={"aac"},
+        quality="480p",
+    )
+
+    assert profile.copy_video
+    assert not profile.copy_audio
+    assert profile.audio_codec == "aac"
+    assert profile.mode == "encode"
+
+    arguments = build_conversion_arguments(
+        profile,
+        source_path="/tmp/in.mkv",
+        output_path="/tmp/out.mp4",
+        video_encoder="libx264",
+    )
+    codec_index = arguments.index("-c:v")
+    assert arguments[codec_index + 1] == "copy"
+    assert "-c:a" in arguments
+    assert arguments[arguments.index("-c:a") + 1] == "aac"
+
+
+def test_audio_only_media_ignores_explicit_quality() -> None:
+    original = resolve_download_profile(_probe(("audio", "aac")))
+    explicit = resolve_download_profile(_probe(("audio", "aac")), quality="1080p")
+
+    assert explicit.audio_only
+    assert explicit.rendition == "original"
+    assert explicit.target_max_height is None
+    assert explicit.output_height is None
+    assert explicit.key == original.key
+
+
+def test_no_quality_preserves_original_behavior() -> None:
+    profile = resolve_download_profile(
+        _probe(
+            ("video", "h264"),
+            ("audio", "aac"),
+            width=1920,
+            height=1080,
+            format_name="mov,mp4,m4a,3gp,3g2,mj2",
+        ),
+        quality=None,
+    )
+
+    assert profile.mode == "copy"
+    assert profile.rendition == "original"
+    assert profile.target_max_height is None
+    assert profile.output_height == 1080
+    assert profile.key == "mp4:h264:aac:copy:copy:original:1080"
+
+
+def test_old_quality_values_are_rejected() -> None:
+    for quality in ("low", "medium", "high"):
+        with pytest.raises(DownloadError):
+            resolve_download_profile(_probe(("video", "h264")), quality=quality)
+
+
+def test_profile_identity_cannot_collide_across_renditions() -> None:
+    probe = _probe(
+        ("video", "h264"),
+        ("audio", "aac"),
+        width=640,
+        height=360,
+        format_name="mov,mp4,m4a,3gp,3g2,mj2",
+    )
+    profiles = [
+        resolve_download_profile(probe),
+        resolve_download_profile(probe, quality="480p"),
+        resolve_download_profile(probe, quality="720p"),
+        resolve_download_profile(probe, quality="1080p"),
+    ]
+
+    assert [profile.output_height for profile in profiles] == [360, 360, 360, 360]
+    assert len({profile.key for profile in profiles}) == 4
+
+
+def test_scale_filter_caps_height_and_preserves_aspect_ratio() -> None:
+    profile = resolve_download_profile(
+        _probe(("video", "h264"), ("audio", "aac"), width=1920, height=1080),
+        quality="720p",
+    )
+    arguments = build_conversion_arguments(
+        profile,
+        source_path="/tmp/in.mkv",
+        output_path="/tmp/out.mp4",
+        video_encoder="libx264",
+    )
+    video_filter = arguments[arguments.index("-vf") + 1]
+
+    assert video_filter == "scale=-2:min(ih\\,720),crop=trunc(iw/2)*2:trunc(ih/2)*2"
 
 
 def test_build_arguments_for_remux() -> None:
