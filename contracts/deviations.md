@@ -31,3 +31,14 @@ D2 (`BrowseListing.limit` nullable) was resolved by contract v11.0.2 and removed
 - `download_quality_renditions` advertises the new download behavior under
   `capability_version: 6`. No endpoint, status code, job state, or lifecycle
   behavior changed.
+- Client behavior: explicit streaming quality requires v6 plus
+  `quality_selection`; explicit download renditions require v6,
+  `download_jobs`, and `download_quality_renditions`. Older servers show
+  Original-only controls. Non-Original video downloads use
+  `POST /api/v1/downloads` even when the file is locally playable, and the
+  client never silently falls back to the Original direct download for an
+  explicit quality. Audio and images ignore download quality, and existing
+  completed downloads are left untouched.
+- Persisted `high|medium|low` conversion qualities and download-job
+  `requested_quality` values are migrated to internal `p1080|p720|p480`; only
+  the request payload uses `1080p|720p|480p`.
