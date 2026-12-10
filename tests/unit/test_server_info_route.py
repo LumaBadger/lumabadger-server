@@ -66,6 +66,7 @@ async def test_server_info_reports_version_pairing_and_capabilities(
             "resume",
             "download",
             "download_jobs",
+            "download_quality_renditions",
         ],
         "audio_capabilities": {
             "containers": NATIVE_AUDIO_CONTAINERS,

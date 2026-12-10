@@ -75,7 +75,7 @@ async def test_download_route_lifecycle(
     media_id = app.state.browser.browse_source("films").entries[0].id
     payload = {
         "media_id": media_id,
-        "quality": "medium",
+        "quality": "1080p",
         "client_capabilities": {
             "video_codecs": ["h264"],
             "audio_codecs": ["aac"],
@@ -253,7 +253,7 @@ async def test_download_listing_paginates_jobs(tmp_path: Path) -> None:
                     media_id="media-1",
                     source_path=str(source_path / "clip.mkv"),
                     source_fingerprint=f"fingerprint-{job_id}",
-                    profile="medium",
+                    profile="mp4:h264:aac:copy:copy:original:none",
                     extension="mp4",
                     status="ready",
                     progress=1.0,
@@ -309,7 +309,7 @@ async def test_download_listing_serializes_closed_status_enum(tmp_path: Path) ->
                         media_id="media-1",
                         source_path=str(source_path / "clip.mkv"),
                         source_fingerprint=f"fingerprint-{status}",
-                        profile="medium",
+                        profile="mp4:h264:aac:copy:copy:original:none",
                         extension="mp4",
                         status=status,
                         progress=None,
@@ -342,6 +342,56 @@ async def test_download_routes_require_pairing(tmp_path: Path) -> None:
     async with _unauth_client_for(app) as client:
         response = await client.post("/api/v1/downloads", json={"media_id": media_id})
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_download_route_accepts_only_explicit_renditions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mkv").write_bytes(b"source-bytes")
+    app = _app(
+        tmp_path,
+        source_path,
+        download=DownloadConfig(max_active_jobs_per_device=10),
+    )
+    monkeypatch.setattr(
+        "openvideo_server.api.routes_downloads.probe_media", _fake_probe
+    )
+    monkeypatch.setattr(
+        "openvideo_server.core.download_manager._executable_available",
+        lambda _: True,
+    )
+    monkeypatch.setattr(
+        "openvideo_server.core.download_manager.disk_space_available",
+        lambda *_: True,
+    )
+    app.state.download_manager._runner = _fake_runner
+    media_id = app.state.browser.browse_source("films").entries[0].id
+    payload = {
+        "media_id": media_id,
+        "client_capabilities": {
+            "video_codecs": ["h264"],
+            "audio_codecs": ["aac"],
+            "containers": ["mp4"],
+        },
+    }
+
+    async with _client_for(app) as client:
+        for quality in ("480p", "720p", "1080p", None):
+            response = await client.post(
+                "/api/v1/downloads",
+                json={**payload, "quality": quality},
+            )
+            assert response.status_code == 202, quality
+        for quality in ("low", "medium", "high", "auto"):
+            response = await client.post(
+                "/api/v1/downloads",
+                json={**payload, "quality": quality},
+            )
+            assert response.status_code == 422, quality
 
 
 def _app(

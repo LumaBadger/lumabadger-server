@@ -17,7 +17,7 @@ from openvideo_server.discovery.bonjour import (
     server_id_for,
 )
 
-CAPABILITY_VERSION = 5
+CAPABILITY_VERSION = 6
 
 NATIVE_AUDIO_CONTAINERS = [
     "aac",
@@ -112,6 +112,7 @@ def create_server_router(
                 "resume",
                 "download",
                 "download_jobs",
+                "download_quality_renditions",
             ],
             audio_capabilities=AudioCapabilities(
                 containers=NATIVE_AUDIO_CONTAINERS,

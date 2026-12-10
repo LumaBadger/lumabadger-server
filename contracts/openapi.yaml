@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.1.0
+  version: 11.2.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1327,8 +1327,13 @@ components:
             type: string
     Quality:
       type: string
-      enum: [low, medium, high]
-      description: Shared playback and download quality hint.
+      enum: [480p, 720p, 1080p]
+      description: |
+        Explicit video rendition ceiling. For playback, selects a bounded HLS
+        rendition; `null` selects automatic/default rendition selection. For
+        downloads, treats the value as a maximum output height and never
+        upscales; `null` means the Original file with compatibility remuxing
+        only when needed.
     DeviceInfo:
       type: object
       required: [id, device_name, paired_at, last_seen_at]
@@ -1373,6 +1378,11 @@ components:
             - $ref: "#/components/schemas/Quality"
             - type: "null"
           default: null
+          description: |
+            Optional maximum output height for video (`480p`, `720p`, or
+            `1080p`). Never upscales. `null` requests the Original file, which
+            is remuxed only when needed for client compatibility. Audio-only
+            media ignores this field.
         client_capabilities:
           $ref: "#/components/schemas/ClientCapabilities"
     DownloadJobResponse:
@@ -1649,6 +1659,9 @@ components:
             - $ref: "#/components/schemas/Quality"
             - type: "null"
           default: null
+          description: |
+            Optional HLS rendition ceiling (`480p`, `720p`, or `1080p`).
+            `null` selects automatic/default rendition selection.
         start_seconds:
           type: number
           minimum: 0

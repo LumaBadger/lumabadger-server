@@ -1,6 +1,6 @@
 export type RFC3339DateTime = string;
 export type UnixEpochSeconds = number;
-export type Quality = "low" | "medium" | "high";
+export type Quality = "480p" | "720p" | "1080p";
 export type DownloadStatus =
   | "queued"
   | "converting"

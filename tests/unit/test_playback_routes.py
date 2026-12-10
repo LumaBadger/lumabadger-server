@@ -680,29 +680,32 @@ async def test_playback_session_uses_shared_quality_enum(tmp_path: Path) -> None
 
     with patch("asyncio.create_subprocess_exec", create_process):
         async with _client_for(app) as client:
-            accepted = await client.post(
-                "/api/v1/playback/session",
-                json={
-                    "media_id": media_id,
-                    "quality": "high",
-                    "client_capabilities": {
-                        "video_codecs": ["h264"],
-                        "audio_codecs": ["aac"],
-                        "containers": ["mp4"],
+            accepted = [
+                await client.post(
+                    "/api/v1/playback/session",
+                    json={
+                        "media_id": media_id,
+                        "quality": quality,
+                        "client_capabilities": {
+                            "video_codecs": ["h264"],
+                            "audio_codecs": ["aac"],
+                            "containers": ["mp4"],
+                        },
                     },
-                },
-            )
+                )
+                for quality in ("480p", "720p", "1080p")
+            ]
             rejected = [
                 await client.post(
                     "/api/v1/playback/session",
                     json={"media_id": media_id, "quality": quality},
                 )
-                for quality in ("auto", "720p", "4k", "bogus")
+                for quality in ("low", "medium", "high", "auto", "4k", "bogus")
             ]
 
-    assert accepted.status_code == 201
-    assert accepted.json()["mode"] == "direct"
-    assert [response.status_code for response in rejected] == [422, 422, 422, 422]
+    assert [response.status_code for response in accepted] == [201] * 3
+    assert [response.json()["mode"] for response in accepted] == ["direct"] * 3
+    assert [response.status_code for response in rejected] == [422] * 6
 
 
 @pytest.mark.asyncio

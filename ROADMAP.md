@@ -37,7 +37,8 @@ in the previous roadmap, which was stale:
   notes, prerelease marking, and the post-publish install check.
 - **Runtime and features (done).** Sandboxed browser, ffprobe cache, thumbnails,
   Direct Play/remux/HLS, subtitles as WebVTT, pairing, advertised endpoints,
-  Bonjour, and per-device convert-and-download jobs (`capability_version = 5`).
+  Bonjour, and per-device convert-and-download jobs with explicit video
+  renditions (`capability_version = 6`).
 - **HLS today is single-rendition.** `core/session_manager.py` selects one
   `HlsRendition` per session (`auto`/`360p`/`480p`/`720p`/`1080p`) and serves a
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the

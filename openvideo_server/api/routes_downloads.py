@@ -54,7 +54,7 @@ class DownloadCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     media_id: str
-    quality: Literal["low", "medium", "high"] | None = None
+    quality: Literal["480p", "720p", "1080p"] | None = None
     client_capabilities: ClientCapabilities = Field(default_factory=ClientCapabilities)
 
 

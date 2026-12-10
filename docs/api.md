@@ -117,6 +117,11 @@ Playback session requests may include `client_capabilities` with `video_codecs`,
 matching: surrounding whitespace is stripped, values are casefolded, leading
 dots are removed, and duplicates are collapsed. Send lowercase values without a
 leading dot. A value that is empty after trimming is rejected with `422`.
+
+An optional `quality` of `480p`, `720p`, or `1080p` selects the bounded HLS
+rendition; `null` keeps automatic/default rendition selection. The old `low`,
+`medium`, and `high` values are rejected and are not aliases.
+
 Direct Play is selected only when the container and every audio/video codec are
 supported. An omitted or empty
 `client_capabilities` object means the client declared no capabilities, so
@@ -150,25 +155,35 @@ stream and download-artifact routes advertise `Accept-Ranges: bytes` and return
 `206` with `Content-Range` for range requests. HLS segments use `video/mp4` for
 `.m4s` and `.mp4`, otherwise the guessed type or `video/mp2t`.
 
-`/api/v1/server/info` reports `capability_version: 5`, an `audio_capabilities`
+`/api/v1/server/info` reports `capability_version: 6`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the
-`audio_playback`, `audio_direct_play`, `audio_artwork`, and `download_jobs`
-capabilities, plus `server_endpoints` for the authenticated URL list. Audio
+`audio_playback`, `audio_direct_play`, `audio_artwork`, `download_jobs`, and
+`download_quality_renditions` capabilities, plus `server_endpoints` for the
+authenticated URL list. Audio
 thumbnails use embedded cover art when present and otherwise return a generated
 neutral placeholder image. M4A audio is served with `Content-Type: audio/mp4`
 for AVPlayer compatibility.
 
 ## Offline downloads
 
-`POST /api/v1/downloads` accepts a `media_id`, an optional `quality` (`low`,
-`medium`, or `high`), and the client's `client_capabilities`. Capability values
-use the same normalization as playback sessions. The server probes
-the source and prefers a remux into the requested container; a re-encode is used
-only when the client cannot play the source tracks. Converted video is always
-H.264/AAC in MP4, and audio-only sources produce M4A. Conversion runs in its own
-pool so it never starves live playback. Jobs are per-device and are deduplicated
-on device, media, source fingerprint, and resolved profile while an active job
-exists.
+`POST /api/v1/downloads` accepts a `media_id`, an optional `quality` (`480p`,
+`720p`, or `1080p`), and the client's `client_capabilities`. Capability values
+use the same normalization as playback sessions. `null` means the Original file
+and keeps the existing behavior, including remuxing only when needed for client
+compatibility. For video, an explicit quality is a maximum output height and
+never upscales: a source above it is downscaled and re-encoded, while a source at
+or below it may be copied or remuxed when its streams and container are
+compatible. An incompatible source below the ceiling is encoded at its source
+resolution capped by the request. Audio-only media ignores `quality` and keeps
+its existing M4A behavior. Compatible audio is copied; incompatible audio is
+encoded to AAC. Converted video is H.264/AAC in MP4. Conversion runs in its own
+pool so it never starves live playback. Jobs are per-device and deduplicated on
+device, media, source fingerprint, and the resolved profile, including the
+requested rendition and output height, while an active job exists.
+
+`GET /api/v1/media/{media_id}/download` remains the unmodified Original-file
+fast path and does not honor a resolution ceiling. Use the download job endpoint
+for non-Original video and for any source that needs remux or encode.
 
 The `status` field is a closed enum of `queued`, `converting`, `ready`, `failed`,
 `canceled`, and `expired`.

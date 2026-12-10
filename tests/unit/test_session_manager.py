@@ -285,7 +285,7 @@ async def test_hls_master_playlist_reports_scaled_resolution(
     ):
         session = await manager.start_session(
             tmp_path / "movie.mp4",
-            quality="medium",
+            quality="720p",
             width=1920,
             height=1080,
         )

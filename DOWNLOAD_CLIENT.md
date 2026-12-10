@@ -16,7 +16,7 @@ owned by the authenticated device and are never shared between devices.
 ```json
 {
   "media_id": "opaque-media-id",
-  "quality": "medium",
+  "quality": "720p",
   "client_capabilities": {
     "video_codecs": ["h264"],
     "audio_codecs": ["aac"],
@@ -25,8 +25,11 @@ owned by the authenticated device and are never shared between devices.
 }
 ```
 
-`media_id` is required. `quality` is optional and is one of `low`, `medium`, or
-`high`. `client_capabilities` is optional; omitted arrays mean the client
+`media_id` is required. `quality` is optional and is one of `480p`, `720p`, or
+`1080p`; `null` requests the Original file. The old `low`, `medium`, and `high`
+values are rejected with `422` and are not aliases. The value is a maximum output
+height for video and the server never upscales; audio-only media ignores it.
+`client_capabilities` is optional; omitted arrays mean the client
 declared no support for that category. Capability values are normalized the
 same way as playback sessions: surrounding whitespace is stripped, values are
 casefolded, leading dots are removed, and duplicates are collapsed. Send
@@ -44,12 +47,20 @@ pointing at the job resource, for example
 `Location: /api/v1/downloads/6f1c...`. Clients should treat the response body as
 authoritative and use the returned `id`.
 
-The server probes the source and prefers a remux when the declared client
-capabilities match the source container and tracks. It re-encodes only
-incompatible tracks. Video artifacts are H.264/AAC MP4; audio-only artifacts
-are M4A. A job is deduplicated only while it is non-terminal. After a job is
-acknowledged, canceled, failed, or expired, a later request starts a new
-conversion.
+The server probes the source and resolves a copy, remux, or encode plan. A
+compatible source at or below an explicit ceiling may be copied or remuxed; an
+above-ceiling source is scaled down and re-encoded. An incompatible source below
+the ceiling is encoded at its source resolution without upscaling. The server
+copies compatible audio and encodes incompatible audio to AAC. Video artifacts
+are H.264/AAC MP4; audio-only artifacts are M4A. A job is deduplicated only while
+it is non-terminal, and its identity includes the requested rendition and
+resolved output height. After a job is acknowledged, canceled, failed, or
+expired, a later request starts a new conversion.
+
+The direct Original download route (`GET /api/v1/media/{media_id}/download`
+or the legacy alias) is a separate fast path and does not honor `quality`. Use
+the download job endpoint for `480p`, `720p`, `1080p`, and for any source that
+needs remux or encode.
 
 `status` is a closed enum:
 

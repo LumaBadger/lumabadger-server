@@ -12,6 +12,11 @@ from typing import Literal
 
 from openvideo_server import runtime
 from openvideo_server.config import PlaybackConfig
+from openvideo_server.media.scaling import (
+    EVEN_CROP_FILTER,
+    output_dimensions,
+    scale_filter,
+)
 from openvideo_server.redaction import redact_path
 from openvideo_server.storage.disk import disk_space_available
 
@@ -94,14 +99,14 @@ _RENDITIONS: dict[str, HlsRendition] = {
 }
 
 _QUALITY_RENDITIONS = {
-    "low": "480p",
-    "medium": "720p",
-    "high": "1080p",
+    "480p": "480p",
+    "720p": "720p",
+    "1080p": "1080p",
 }
 
 
 def resolve_quality(quality: str | None) -> HlsRendition:
-    """Map a shared quality value to a bounded HLS rendition."""
+    """Map an explicit quality value to a bounded HLS rendition."""
     if quality is None:
         return _RENDITIONS["auto"]
     try:
@@ -354,7 +359,7 @@ class HlsSessionManager:
         output_width, output_height = (
             (None, None)
             if audio_only
-            else _output_dimensions(
+            else output_dimensions(
                 width,
                 height,
                 None if remux else rendition.max_height,
@@ -901,26 +906,6 @@ def _start_at_first_segment(playlist: str) -> str:
     return f"{header}\n{PLAYLIST_START_OFFSET_TAG}\n{remainder}"
 
 
-def _output_dimensions(
-    width: int | None,
-    height: int | None,
-    max_height: int | None,
-) -> tuple[int | None, int | None]:
-    """Return the even dimensions FFmpeg writes after scaling and cropping."""
-    if width is None or height is None or width <= 0 or height <= 0:
-        return (None, None)
-    target_width = width
-    target_height = height
-    if max_height is not None and height > max_height:
-        target_height = max_height
-        scaled_width = width * target_height / height
-        target_width = max(2, int(round(scaled_width / 2)) * 2)
-    return (
-        max(2, target_width - target_width % 2),
-        max(2, target_height - target_height % 2),
-    )
-
-
 def _directory_size(directory: Path) -> int:
     """Return the total size of regular files below a directory."""
     if not directory.exists():
@@ -1061,8 +1046,8 @@ def _transcode_arguments(
         if not audio_only:
             filters: list[str] = []
             if rendition.max_height is not None:
-                filters.append(f"scale=-2:min(ih\\,{rendition.max_height})")
-            filters.append("crop=trunc(iw/2)*2:trunc(ih/2)*2")
+                filters.append(scale_filter(rendition.max_height))
+            filters.append(EVEN_CROP_FILTER)
             arguments.extend(["-vf", ",".join(filters)])
             arguments.extend(_video_arguments(video_encoder, rendition))
             arguments.extend(["-pix_fmt", "yuv420p"])

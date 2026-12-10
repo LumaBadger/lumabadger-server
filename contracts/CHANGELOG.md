@@ -6,6 +6,52 @@ and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
 
+## 11.2.0 - 2026-12-10
+
+MINOR (breaking enum): replaced the shared `low|medium|high` quality values
+with explicit `480p|720p|1080p`, added rendition-aware offline downloads, and
+bumped `capability_version` from 5 to 6.
+
+- `Quality` is now `480p`, `720p`, or `1080p` for both
+  `POST /api/v1/playback/session` and `POST /api/v1/downloads`. The old
+  `low`, `medium`, and `high` values are rejected with `422`; no aliases are
+  accepted. `null` still selects automatic/default rendition selection for
+  playback and the Original file for downloads.
+- For downloads, an explicit quality is a maximum output height, not an exact
+  height. The server never upscales. A source at or below the requested height
+  may be copied or remuxed when its streams and container are client-compatible;
+  a source above it is scaled down and re-encoded. If an incompatible source is
+  below the ceiling, it is encoded at its source resolution capped by the
+  request.
+- Audio-only media ignores download quality and keeps the existing M4A behavior.
+  Compatible audio is copied; incompatible audio is encoded to AAC. Container
+  selection, faststart, tagging, encoder selection, and the existing bitrate
+  presets are retained, with the former low/medium/high presets now mapped to
+  480p/720p/1080p.
+- Added `download_quality_renditions` to the advertised capability list to let
+  clients gate explicit download renditions. `GET /api/v1/server/info` now
+  reports `capability_version: 6`.
+- The direct `GET /api/v1/media/{id}/download` route remains an Original-only
+  fast path. Non-Original video and any source needing remux or encode must use
+  `POST /api/v1/downloads`.
+- Download job identity now includes the requested rendition and resolved output
+  height, so Original, 480p, 720p, and 1080p artifacts cannot collide even when a
+  below-target source produces the same output dimensions.
+- Added route tests for accepted renditions and old-value rejection, resolver
+  tests for copy/remux/downscale/equal-height/no-upscale/audio-only/Original
+  behavior, profile-identity collision tests, and FFmpeg argument tests for the
+  aspect-preserving height cap and even-dimension crop.
+
+### Decisions
+
+- Kept the shared `Quality` type instead of separate playback and download
+  enums because both domains now use the same explicit rendition names.
+- Used a maximum-height ceiling rather than forced scaling, so below-target
+  compatible sources avoid needless encoding while explicit requests remain
+  deterministic per rendition.
+- Left the direct media-download route unchanged as an Original-only path rather
+  than making it silently ignore a resolution ceiling.
+
 ## 11.1.0 - 2026-12-09
 
 MINOR: added `GET /api/v1/playback/{session_id}` for HLS session status.

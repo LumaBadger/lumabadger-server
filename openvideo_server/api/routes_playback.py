@@ -68,7 +68,7 @@ class PlaybackSessionRequest(BaseModel):
 
     media_id: str
     client_capabilities: ClientCapabilities = Field(default_factory=ClientCapabilities)
-    quality: Literal["low", "medium", "high"] | None = None
+    quality: Literal["480p", "720p", "1080p"] | None = None
     start_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
 
 

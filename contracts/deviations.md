@@ -1,4 +1,4 @@
-# Contract Deviations and Ambiguities — API v11.1.0
+# Contract Deviations and Ambiguities — API v11.2.0
 
 ## D1 — Playback response is a discriminated `oneOf` union
 
@@ -18,3 +18,16 @@ D2 (`BrowseListing.limit` nullable) was resolved by contract v11.0.2 and removed
 - `produced_seconds` is the produced segment duration relative to the session's `start_seconds`, not the full media duration. Resume polling and stall progress compare `start_seconds + produced_seconds` against the target or previous progress.
 - Status polling is itself session activity, so it refreshes the idle timeout without a separate keepalive flag. Polling stops on `completed` or `failed`, when playback starts or ends, and when the player is closed or the session is replaced. While paused, the client polls at half of `expires_in_seconds`, clamped 1...30 seconds.
 - `expires_in_seconds` describes the remaining idle timeout before the status request refreshed it. The client uses it only to schedule paused-session keepalive, not as a resume deadline.
+
+## V11.2.0 rendition behavior
+
+- `Quality` is now `480p|720p|1080p|null`, and the old `low|medium|high` values
+  fail validation without aliases. Clients must switch on the new values.
+- Download quality is a maximum height. Sources above it are downscaled; sources
+  at or below it may copy or remux and are never upscaled. Audio-only downloads
+  ignore quality.
+- `POST /api/v1/downloads` is the only route that honors an explicit rendition;
+  `GET /api/v1/media/{id}/download` remains the Original-only fast path.
+- `download_quality_renditions` advertises the new download behavior under
+  `capability_version: 6`. No endpoint, status code, job state, or lifecycle
+  behavior changed.
