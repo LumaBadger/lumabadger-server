@@ -16,6 +16,11 @@ _DOWNLOAD_JOB_COLUMNS = """
 """
 
 
+def _status_placeholders(statuses: Sequence[str]) -> str:
+    """Build the placeholder list for a SQL IN clause."""
+    return ", ".join("?" for _ in statuses)
+
+
 @dataclass(frozen=True)
 class PairedDevice:
     """A device authorized to access this server."""
@@ -446,11 +451,12 @@ async def find_active_download_job(
         f"""
         SELECT {_DOWNLOAD_JOB_COLUMNS}
         FROM download_jobs
-        WHERE dedup_key = ? AND status IN ('queued', 'converting', 'ready')
+        WHERE dedup_key = ?
+          AND status IN ({_status_placeholders(DOWNLOAD_ACTIVE_STATUSES)})
         ORDER BY created_at DESC, id DESC
         LIMIT 1
         """,
-        (dedup_key,),
+        (dedup_key, *DOWNLOAD_ACTIVE_STATUSES),
     ) as cursor:
         row = await cursor.fetchone()
     if row is None:
@@ -464,12 +470,13 @@ async def count_pending_download_jobs(
 ) -> int:
     """Count one device's queued or converting jobs."""
     async with database.execute(
-        """
+        f"""
         SELECT COUNT(*)
         FROM download_jobs
-        WHERE device_id = ? AND status IN ('queued', 'converting')
+        WHERE device_id = ?
+          AND status IN ({_status_placeholders(DOWNLOAD_PENDING_STATUSES)})
         """,
-        (device_id,),
+        (device_id, *DOWNLOAD_PENDING_STATUSES),
     ) as cursor:
         row = await cursor.fetchone()
     return int(row[0]) if row is not None else 0
@@ -652,8 +659,9 @@ async def recover_interrupted_download_jobs(
         f"""
         SELECT {_DOWNLOAD_JOB_COLUMNS}
         FROM download_jobs
-        WHERE status IN ('queued', 'converting')
-        """
+        WHERE status IN ({_status_placeholders(DOWNLOAD_PENDING_STATUSES)})
+        """,
+        tuple(DOWNLOAD_PENDING_STATUSES),
     ) as cursor:
         rows = await cursor.fetchall()
     jobs = [_download_job_from_row(row) for row in rows]
