@@ -9,6 +9,8 @@ from pydantic import BaseModel
 
 from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.core.browser import (
+    DEFAULT_BROWSE_LIMIT,
+    MAXIMUM_BROWSE_LIMIT,
     Browser,
     DirectoryListing,
     DirectoryReadError,
@@ -37,7 +39,7 @@ class BrowseListing(BaseModel):
     items: list[BrowseItem]
     total: int = 0
     offset: int = 0
-    limit: int = 200
+    limit: int = DEFAULT_BROWSE_LIMIT
     has_more: bool = False
 
 
@@ -59,7 +61,7 @@ def create_sources_router(
     )
     def browse_source(
         source_id: str,
-        limit: int = Query(default=200, ge=1, le=1000),
+        limit: int = Query(default=DEFAULT_BROWSE_LIMIT, ge=1, le=MAXIMUM_BROWSE_LIMIT),
         offset: int = Query(default=0, ge=0),
     ) -> BrowseListing:
         try:
@@ -80,7 +82,7 @@ def create_sources_router(
     @router.get("/api/v1/browse", response_model=BrowseListing)
     def browse_path(
         path: str = Query(default="/"),
-        limit: int = Query(default=200, ge=1, le=1000),
+        limit: int = Query(default=DEFAULT_BROWSE_LIMIT, ge=1, le=MAXIMUM_BROWSE_LIMIT),
         offset: int = Query(default=0, ge=0),
     ) -> BrowseListing:
         try:
@@ -101,7 +103,7 @@ def create_sources_router(
     @router.get("/api/v1/browse/{directory_id}", response_model=BrowseListing)
     def browse_directory(
         directory_id: str,
-        limit: int = Query(default=200, ge=1, le=1000),
+        limit: int = Query(default=DEFAULT_BROWSE_LIMIT, ge=1, le=MAXIMUM_BROWSE_LIMIT),
         offset: int = Query(default=0, ge=0),
     ) -> BrowseListing:
         try:
@@ -125,7 +127,7 @@ def _browse_path(
     browser: Browser,
     path: str,
     *,
-    limit: int = 200,
+    limit: int = DEFAULT_BROWSE_LIMIT,
     offset: int = 0,
 ) -> BrowseListing:
     normalized = _normalize_path(path)

@@ -11,6 +11,8 @@ import pytest
 import openvideo_server.core.browser as browser_module
 from openvideo_server.config import SourceConfig
 from openvideo_server.core.browser import (
+    DEFAULT_BROWSE_LIMIT,
+    MAXIMUM_BROWSE_LIMIT,
     Browser,
     EntryKind,
     InvalidIdentifierError,
@@ -94,6 +96,23 @@ def test_pagination_builds_only_the_requested_page(
     assert last_page.total_entries == 5
     assert last_page.has_more is False
     assert resolved_paths == [".", "bravo.txt", "charlie.mp3", ".", "echo.mp4"]
+
+
+def test_browse_limit_defaults_and_maximum_are_enforced(tmp_path: Path) -> None:
+    source_root = tmp_path / "media"
+    source_root.mkdir()
+    (source_root / "movie.mp4").write_bytes(b"video")
+
+    browser = Browser([_source(source_root)])
+
+    default_listing = browser.browse_source("films")
+    assert default_listing.limit == DEFAULT_BROWSE_LIMIT
+
+    unbounded_listing = browser.browse_source("films", limit=None)
+    assert unbounded_listing.limit == DEFAULT_BROWSE_LIMIT
+
+    clamped_listing = browser.browse_source("films", limit=MAXIMUM_BROWSE_LIMIT + 1)
+    assert clamped_listing.limit == MAXIMUM_BROWSE_LIMIT
 
 
 def test_browse_nested_directory_and_ids_are_deterministic(tmp_path: Path) -> None:

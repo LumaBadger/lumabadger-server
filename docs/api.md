@@ -54,6 +54,11 @@ document wins.
 | `POST` | `/api/v1/downloads/{job_id}/acknowledge` | Record a completed download so the artifact can be removed after the grace period |
 | `DELETE` | `/api/v1/downloads/{job_id}` | Cancel a job and remove its artifact |
 
+All three browse endpoints accept `limit` (default `200`, maximum `1000`) and
+`offset` (default `0`). A request with a larger `limit` is clamped to the
+maximum, and the response reports the effective `limit` and `offset` alongside
+`total` and `has_more`.
+
 `GET /api/v1/history` returns every stored row for the caller. If a media file
 is currently unavailable, its row is still returned with `available: false`,
 `name: null`, and `kind: "other"`; `total` and `offset` include those rows.

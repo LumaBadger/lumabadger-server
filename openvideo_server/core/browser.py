@@ -111,7 +111,7 @@ class DirectoryListing(BaseModel):
     entries: list[DirectoryEntry]
     total_entries: int = 0
     offset: int = 0
-    limit: int | None = None
+    limit: int = DEFAULT_BROWSE_LIMIT
     has_more: bool = False
 
 
@@ -202,7 +202,7 @@ class Browser:
         self,
         source_id: str,
         *,
-        limit: int | None = None,
+        limit: int | None = DEFAULT_BROWSE_LIMIT,
         offset: int = 0,
     ) -> DirectoryListing:
         """List the root of an enabled configured source."""
@@ -217,7 +217,7 @@ class Browser:
         source_id: str,
         relative_path: str,
         *,
-        limit: int | None = None,
+        limit: int | None = DEFAULT_BROWSE_LIMIT,
         offset: int = 0,
     ) -> DirectoryListing:
         """List a source-relative directory addressed by a logical client path."""
@@ -247,14 +247,17 @@ class Browser:
         self,
         directory_id: str,
         *,
-        limit: int | None = None,
+        limit: int | None = DEFAULT_BROWSE_LIMIT,
         offset: int = 0,
     ) -> DirectoryListing:
         """List one previously returned directory identifier."""
         if offset < 0:
             raise ValueError("offset cannot be negative")
-        if limit is not None and limit < 1:
+        if limit is None:
+            limit = DEFAULT_BROWSE_LIMIT
+        if limit < 1:
             raise ValueError("limit must be positive")
+        limit = min(limit, MAXIMUM_BROWSE_LIMIT)
 
         source_id, relative_path, is_directory = self._resolve_identifier(directory_id)
         if not is_directory:
@@ -267,11 +270,7 @@ class Browser:
                 raise SourceUnavailableError("Directory is unavailable")
             candidates = self._scan_entry_candidates(directory_path)
             total_entries = len(candidates)
-            selected = (
-                candidates[offset:]
-                if limit is None
-                else candidates[offset : offset + limit]
-            )
+            selected = candidates[offset : offset + limit]
             page = [
                 self._build_entry(source, relative_path, candidate, directory_path)
                 for candidate in selected
