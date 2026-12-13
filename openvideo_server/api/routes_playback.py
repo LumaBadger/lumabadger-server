@@ -81,12 +81,6 @@ class PlaybackSubtitleTrack(BaseModel):
     url: str
 
 
-class PlaybackUsage(BaseModel):
-    duration_seconds: float | None = None
-    resume_position_seconds: float = 0
-    subtitle_tracks: list[PlaybackSubtitleTrack] = Field(default_factory=list)
-
-
 class DirectPlaybackResponse(BaseModel):
     mode: Literal["direct"]
     stream_url: str
