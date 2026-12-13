@@ -50,7 +50,6 @@ _SEGMENT_NAME_PATTERN = re.compile(r"(?:segment_\d{5,}\.ts|seg_\d{5,}\.m4s|init\
 _DIRECT_COPY_VIDEO_CODECS = frozenset({"h264", "hevc"})
 _DIRECT_COPY_AUDIO_CODECS = frozenset({"aac", "mp3", "ac3", "eac3", "alac"})
 _HEVC_VIDEO_CODECS = frozenset({"hevc", "h265"})
-_H264_VIDEO_CODECS = frozenset({"h264", "avc1"})
 _CODEC_STRINGS = {
     "hevc": "hvc1",
     "h265": "hvc1",
@@ -479,38 +478,6 @@ class HlsSessionManager:
             if loop.time() >= deadline:
                 return False
             await asyncio.sleep(0.05)
-
-    async def wait_for_playlist(
-        self,
-        session_id: str,
-        timeout_seconds: float | None = None,
-    ) -> None:
-        """Wait until the transcode is complete and published as VOD."""
-        session = self._get_session(session_id)
-        loop = asyncio.get_running_loop()
-        deadline = None if timeout_seconds is None else loop.time() + timeout_seconds
-        while True:
-            session.last_accessed = time.monotonic()
-            if session.error is not None:
-                raise TranscodeError("HLS transcoding failed")
-            if session.finished:
-                try:
-                    playlist = session.media_playlist_path.read_text(encoding="utf-8")
-                except FileNotFoundError as exc:
-                    raise SessionNotFoundError("HLS playlist is unavailable") from exc
-                except OSError as exc:
-                    raise TranscodeError("Could not read HLS playlist") from exc
-                if "#EXT-X-ENDLIST" not in playlist:
-                    raise TranscodeError("HLS playlist is incomplete")
-                return
-
-            if deadline is None:
-                await asyncio.sleep(0.05)
-                continue
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                raise SessionNotReadyError("HLS playlist is not ready")
-            await asyncio.sleep(min(0.05, remaining))
 
     async def wait_for_playlist_start(
         self,
