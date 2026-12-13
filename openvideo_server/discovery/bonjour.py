@@ -166,10 +166,6 @@ class BonjourAdvertiser:
     def server_id(self) -> str:
         return self._server_id
 
-    @property
-    def is_running(self) -> bool:
-        return self._zeroconf is not None
-
     def service_name(self) -> str:
         return f"{self._name}.{SERVICE_TYPE}"
 

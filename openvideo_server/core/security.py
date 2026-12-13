@@ -109,14 +109,6 @@ class PairingManager:
             self._source_attempts.pop(source, None)
             return True
 
-    async def lockout_remaining_seconds(self, *, source: str = "default") -> int:
-        """Return whole seconds until pairing attempts are allowed again."""
-        async with self._lock:
-            attempts = self._source_attempts.get(source)
-            if attempts is None:
-                return 0
-            return max(0, math.ceil(attempts.locked_until - self._clock()))
-
     def _attempts_for(self, source: str) -> _SourceAttempts:
         self._prune_source_attempts()
         attempts = self._source_attempts.get(source)

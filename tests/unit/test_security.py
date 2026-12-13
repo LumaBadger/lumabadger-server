@@ -74,11 +74,10 @@ async def test_lockout_is_scoped_to_the_failed_source() -> None:
     wrong_pin = f"{(int(active.pin) + 1) % 1_000_000:06d}"
 
     assert await manager.verify_and_consume_pin(wrong_pin, source="attacker") is False
-    with pytest.raises(PairingLockedOutError):
+    with pytest.raises(PairingLockedOutError) as lockout:
         await manager.verify_and_consume_pin(wrong_pin, source="attacker")
 
-    assert await manager.lockout_remaining_seconds(source="attacker") == 300
-    assert await manager.lockout_remaining_seconds(source="other") == 0
+    assert lockout.value.retry_after_seconds == 300
     assert await manager.verify_and_consume_pin(active.pin, source="other") is True
 
 

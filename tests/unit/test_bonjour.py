@@ -100,7 +100,6 @@ def test_advertiser_exposes_service_name_and_txt_records() -> None:
         "version": "9.9.9",
         "requires_auth": "false",
     }
-    assert advertiser.is_running is False
 
 
 @pytest.mark.asyncio
@@ -214,9 +213,7 @@ async def test_start_is_a_noop_when_zeroconf_is_unavailable() -> None:
     with patch("importlib.import_module", side_effect=ImportError("missing")):
         await advertiser.start()
 
-    assert advertiser.is_running is False
     await advertiser.stop()
-    assert advertiser.is_running is False
 
 
 @pytest.mark.asyncio
@@ -248,7 +245,6 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
         await advertiser.start()
 
     importer.assert_called_once_with("zeroconf.asyncio")
-    assert advertiser.is_running is True
     responder = FakeZeroconf.instances[0]
     assert len(responder.registered) == 1
     service_info = responder.registered[0]
@@ -265,7 +261,6 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
 
     await advertiser.stop()
 
-    assert advertiser.is_running is False
     assert responder.unregistered == [service_info]
     assert responder.closed is True
 
