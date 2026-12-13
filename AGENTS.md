@@ -52,9 +52,6 @@ uv run ty check
 # Run unit tests (with FFmpeg mocked)
 uv run pytest tests/unit -v
 
-# Run integration tests (requires local ffmpeg / ffprobe)
-uv run pytest tests/integration -v
-
 # Run the local development server
 uv run openvideo-server --config config.yaml
 
@@ -107,6 +104,7 @@ openvideo-server/
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
 │   ├── cli.py                   # click commands: server (--background, stop, restart), pair, status, setup, ffmpeg, agent, admin
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
+│   ├── redaction.py             # Path redaction helpers for logs and error messages
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)
 │   │   ├── server.py            # Uvicorn server bound to the 0600 Unix socket
@@ -133,9 +131,10 @@ openvideo-server/
 │   │   └── session_manager.py   # Active HLS transcoding processes & cleanup
 │   ├── media/                   # Media inspection & manipulation
 │   │   ├── binaries.py          # Pinned ffmpeg/ffprobe manifest, resolver, installer
+│   │   ├── cache.py             # Expiry pruning for on-disk caches
 │   │   ├── downloads.py         # Download profile resolution and conversion arguments
 │   │   ├── probe.py             # ffprobe wrapper (JSON output, aspect ratio, duration)
-│   │   ├── transcoder.py        # FFmpeg subprocess management (VideoToolbox / HLS)
+│   │   ├── scaling.py           # Shared video scaling and dimension helpers
 │   │   ├── thumbnails.py        # Async frame extraction & JPEG caching
 │   │   └── subtitles.py         # Subtitle extraction & WebVTT conversion
 │   ├── storage/                 # Database & filesystem storage
@@ -147,7 +146,7 @@ openvideo-server/
 └── tests/
     ├── conftest.py              # Shared fixtures (temp dirs, in-memory DB, mock FFmpeg)
     ├── unit/                    # Unit tests (Mocked subprocesses, pure functions)
-    └── integration/             # Integration tests (Real filesystem, real FFmpeg/ffprobe)
+    └── packaging/               # Opt-in wheel packaging test
 
 4. Coding Standards & Conventions
 
@@ -253,21 +252,16 @@ async with db.execute(
   - Test directory containment rigorously: supply paths like ../../etc/passwd or /System and assert that the browser raises a security exception.
   - Test database queries using an in-memory SQLite database (:memory:).
 
-2. Integration Tests (tests/integration/):
-  - Marked with @pytest.mark.integration.
-  - Only run when real ffmpeg is available on the machine.
-  - Use small synthetic media fixtures (e.g., 2-second generated test MP4 clips).
-
-3. Coverage Expectations:
+2. Coverage Expectations:
   - Any new endpoint or service method added by an agent must be accompanied by corresponding unit tests.
   - Both successful operations and failure edge cases (invalid tokens, file not found, unreadable media) must be verified.
 
-4. Administration and UI Tests:
+3. Administration and UI Tests:
   - Use `fastapi.testclient.TestClient` against `create_admin_app` for admin routes; assert on-disk YAML, the `.bak` copy, and `restart_required`.
   - Exercise `AdminClient` with an injected `connection_factory` instead of a real socket; restricted sandboxes may deny `AF_UNIX` bind.
   - Do not require `pywebview` in tests; monkeypatch `importlib.import_module` to assert the friendly missing-dependency error.
 
-5. CLI Tests:
+4. CLI Tests:
    - Drive commands with `click.testing.CliRunner` and pass `--config` explicitly.
    - Stub the HTTP probe (`urllib.request.urlopen`) instead of starting a server, and seed SQLite fixtures through `connect_database` rather than hand-written inserts.
    - `status` must exit zero when the server is stopped or the configuration is missing; only an unreadable configuration file exits non-zero.

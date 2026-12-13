@@ -9,6 +9,9 @@ build/
 site/
 .cache/
 
+# macOS finder metadata
+.DS_Store
+
 # Keep config out of the repo
 config.yaml
 

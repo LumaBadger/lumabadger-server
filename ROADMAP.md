@@ -285,7 +285,7 @@ All client-side requiremetns have been handed off at this time.
 - [ ] `master` is green and pushed; `git status` clean.
 - [ ] CHANGELOG has the new section; breaking changes called out.
 - [ ] Version bump is implied by the tag only — nothing to edit by hand.
-- [ ] Manual integration run on a Mac with real ffmpeg (`workflow_dispatch`).
+- [ ] Manual smoke run on a Mac with real ffmpeg: pair a device and play one file end to end.
 - [ ] Green release rehearsal (TestPyPI) for the same commit.
 - [ ] Create a signed tag `vX.Y.Z` (or `-rc.N`) on `master` and push it.
 - [ ] Watch the release workflow: guards, gate, smoke, Release, PyPI,

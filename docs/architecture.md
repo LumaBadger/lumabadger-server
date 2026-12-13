@@ -145,10 +145,10 @@ openvideo-server/
 │   ├── macos/                   # LaunchAgent plist generation and launchctl calls
 │   ├── api/                     # REST routers and shared range/capability helpers
 │   ├── core/                    # Browser sandbox, security, downloads, sessions
-│   ├── media/                   # Binaries, probe, transcoder, thumbnails, subtitles
+│   ├── media/                   # FFmpeg binaries, probe, scaling, thumbnails, subtitles
 │   ├── storage/                 # aiosqlite connection, migrations, repository
 │   └── discovery/               # Zeroconf advertisement
 └── tests/
     ├── unit/                    # Mocked subprocesses, pure functions
-    └── integration/             # Real filesystem and FFmpeg
+    └── packaging/               # Opt-in wheel packaging test
 ```
