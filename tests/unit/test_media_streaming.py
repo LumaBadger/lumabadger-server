@@ -130,7 +130,7 @@ async def test_stream_rejects_unsatisfiable_range_and_requires_pairing(
     assert invalid_range.headers["content-range"] == "bytes */5"
 
     protected_app = create_app(
-        _config(source_path, require_pairing=True),
+        _config(source_path),
         database_path=tmp_path / "protected.db",
     )
     protected_media_id = (
@@ -203,7 +203,7 @@ async def test_download_route_rejects_unknown_media_and_requires_pairing(
     assert unknown.status_code == 404
 
     protected_app = create_app(
-        _config(source_path, require_pairing=True),
+        _config(source_path),
         database_path=tmp_path / "protected.db",
     )
     protected_media_id = (
@@ -232,8 +232,8 @@ async def _unauth_client_for(
             yield client
 
 
-def _config(source_path: Path, *, require_pairing: bool = True) -> AppConfig:
+def _config(source_path: Path) -> AppConfig:
     return AppConfig(
-        network=NetworkConfig(require_pairing=require_pairing),
+        network=NetworkConfig(),
         sources=[SourceConfig(id="films", name="Films", path=source_path)],
     )

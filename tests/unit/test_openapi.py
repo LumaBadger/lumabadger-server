@@ -18,7 +18,7 @@ def _app(tmp_path: Path):
     source_path.mkdir()
     return create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",

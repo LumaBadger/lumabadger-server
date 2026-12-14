@@ -6,9 +6,17 @@ from typing import Literal, Self
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
-_CURRENT_CONFIG_VERSION = 1
+_CURRENT_CONFIG_VERSION = 2
+_BOOLEAN_ADAPTER = TypeAdapter(bool)
 
 
 class ConfigError(ValueError):
@@ -64,18 +72,8 @@ class ServerConfig(StrictModel):
 class NetworkConfig(StrictModel):
     local_discovery: bool = True
     remote_access_enabled: bool = True
-    require_pairing: bool = True
     trusted_proxies: list[str] = Field(default_factory=list)
     advertised_urls: list[str] = Field(default_factory=list)
-
-    @field_validator("require_pairing")
-    @classmethod
-    def pairing_is_required(cls, value: bool) -> bool:
-        if not value:
-            raise ValueError(
-                "pairing is required; trusted-LAN anonymous mode was removed"
-            )
-        return value
 
     @field_validator("trusted_proxies")
     @classmethod
@@ -124,7 +122,6 @@ class SourceConfig(StrictModel):
     name: str
     path: Path
     enabled: bool = True
-    read_only: bool = True
 
     @field_validator("path", mode="before")
     @classmethod
@@ -172,7 +169,7 @@ class BinaryConfig(StrictModel):
 
 
 class AppConfig(StrictModel):
-    config_version: Literal[1] = 1
+    config_version: Literal[2] = 2
     server: ServerConfig = Field(default_factory=ServerConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
@@ -188,6 +185,41 @@ class AppConfig(StrictModel):
         if len(source_ids) != len(set(source_ids)):
             raise ValueError("source ids must be unique")
         return self
+
+
+def _migrate_config_v1_to_v2(data: dict[str, object]) -> dict[str, object]:
+    """Remove settings that no longer describe supported server behavior."""
+    migrated = dict(data)
+    network_value = migrated.get("network")
+    if isinstance(network_value, dict):
+        network = dict(network_value)
+        if "require_pairing" in network:
+            require_pairing = _BOOLEAN_ADAPTER.validate_python(
+                network["require_pairing"]
+            )
+            if not require_pairing:
+                raise ConfigError(
+                    "Pairing is mandatory; remove the invalid "
+                    "network.require_pairing: false setting"
+                )
+            network.pop("require_pairing")
+        migrated["network"] = network
+
+    sources_value = migrated.get("sources")
+    if isinstance(sources_value, list):
+        sources: list[object] = []
+        for source_value in sources_value:
+            if isinstance(source_value, dict):
+                source = dict(source_value)
+                if "read_only" in source:
+                    _BOOLEAN_ADAPTER.validate_python(source["read_only"])
+                    source.pop("read_only")
+                sources.append(source)
+            else:
+                sources.append(source_value)
+        migrated["sources"] = sources
+    migrated["config_version"] = 2
+    return migrated
 
 
 def _migrate_config(data: dict[str, object]) -> dict[str, object]:
@@ -207,6 +239,8 @@ def _migrate_config(data: dict[str, object]) -> dict[str, object]:
     while version < _CURRENT_CONFIG_VERSION:
         if version == 0:
             migrated["config_version"] = 1
+        elif version == 1:
+            migrated = _migrate_config_v1_to_v2(migrated)
         else:
             raise ConfigError(f"No migration is available from version {version}")
         version += 1

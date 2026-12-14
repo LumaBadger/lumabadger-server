@@ -29,7 +29,6 @@ async def test_auth_dependency_caches_device_lookups(
     now = [1_000.0]
     dependency = dependencies.create_auth_dependency(
         "unused.db",
-        require_pairing=True,
         clock=lambda: now[0],
     )
 
@@ -59,7 +58,6 @@ async def test_auth_dependency_rejects_unknown_tokens(
     monkeypatch.setattr(dependencies, "connect_database", _fake_connect)
     dependency = dependencies.create_auth_dependency(
         "unused.db",
-        require_pairing=True,
     )
 
     with pytest.raises(HTTPException):

@@ -209,7 +209,6 @@ def create_app(
     auth_cache = DeviceAuthCache()
     auth_dependency = create_auth_dependency(
         resolved_database_path,
-        require_pairing=config.network.require_pairing,
         cache=auth_cache,
     )
 
@@ -237,7 +236,7 @@ def create_app(
             advertiser = BonjourAdvertiser(
                 name=config.server.name,
                 port=config.server.port,
-                requires_auth=config.network.require_pairing,
+                requires_auth=True,
                 version=__version__,
                 state_path=_discovery_state_path(resolved_database_path),
             )

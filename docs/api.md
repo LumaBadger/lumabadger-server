@@ -4,8 +4,8 @@ All path parameters refer to opaque IDs to prevent path leakage.
 
 Media, browsing, thumbnail, streaming, subtitle, playback, download, and history
 routes require `Authorization: Bearer <token>`. Pairing is mandatory, so
-`require_pairing: false` is rejected at startup rather than allowing anonymous
-access. Device-management routes always require a bearer token. See
+there is no configuration switch for anonymous access. Device-management
+routes always require a bearer token. See
 [Access & Security](access.md) for the pairing flow.
 
 The canonical machine-readable contract is
@@ -25,7 +25,7 @@ document wins.
 | `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token |
 | `GET` | `/api/v1/auth/devices` | List paired devices (requires bearer token) |
 | `DELETE` | `/api/v1/auth/devices/{device_id}` | Revoke a paired device (requires bearer token) |
-| `GET` | `/api/v1/sources` | List all enabled source directories (`id`, `name`, `read_only`) |
+| `GET` | `/api/v1/sources` | List enabled source directories (`id`, `name`, `read_only`, always `true`) |
 | `GET` | `/api/v1/sources/{source_id}/browse` | Browse root of a source folder |
 | `GET` | `/api/v1/browse?path={path}` | Browse a logical client path (`/` lists configured sources) |
 | `GET` | `/api/v1/browse/{directory_id}` | Paginated directory contents (`folder`, `video`, `audio`, `image`, and `other` entries) |

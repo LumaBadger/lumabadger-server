@@ -22,9 +22,9 @@ tokens receive `401 Unauthorized`. Paired devices can be listed and revoked via
 Successful device lookups are cached briefly in memory, and revocation clears the
 affected entries immediately.
 
-Pairing cannot be disabled: `network.require_pairing` must remain `true`, and
-`false` is rejected at startup. `/api/v1/server/info` remains public and reports
-pairing availability. Request a PIN on the server host with
+Pairing is mandatory and cannot be disabled by configuration.
+`/api/v1/server/info` remains public and reports that pairing is required and
+whether a PIN is available. Request a PIN on the server host with
 `POST /api/v1/auth/pin` or `openvideo-server pair`.
 
 ## Discovery

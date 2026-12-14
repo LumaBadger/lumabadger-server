@@ -150,7 +150,7 @@ def create_admin_app(
             database_path=str(state.database_path),
             bind_address=state.running_config.server.bind_address,
             port=state.running_config.server.port,
-            require_pairing=state.running_config.network.require_pairing,
+            require_pairing=True,
             restart_required=snapshot.restart_required,
             paired_devices=await _count_devices(state.database_path),
             ffmpeg=state.binaries.ffmpeg,

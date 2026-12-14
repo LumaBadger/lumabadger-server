@@ -402,7 +402,7 @@ def _app(
 ) -> FastAPI:
     return create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
             download=download or DownloadConfig(),
         ),

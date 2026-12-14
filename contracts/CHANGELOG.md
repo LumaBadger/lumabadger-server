@@ -5,6 +5,10 @@ While the major is 0, MINOR bumps may contain breaking changes to request
 and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
+## 11.2.1 - 2026-12-14
+
+PATCH (documentation): clarify that pairing is mandatory without a configuration
+switch and that sources are always reported as read-only.
 
 ## 11.2.0 - 2026-12-10
 

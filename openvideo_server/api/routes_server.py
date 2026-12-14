@@ -85,7 +85,7 @@ def create_server_router(
             name=config.server.name,
             server_id=server_id_for(config.server.name),
             version=__version__,
-            pairing_required=config.network.require_pairing,
+            pairing_required=True,
             pairing_available=await pairing_manager.has_active_pin(),
             capability_version=CAPABILITY_VERSION,
             capabilities=[

@@ -246,13 +246,13 @@ async def test_media_playlist_is_served_before_transcode_completes(
 
 
 @pytest.mark.asyncio
-async def test_playback_routes_require_pairing_when_configured(tmp_path: Path) -> None:
+async def test_playback_routes_require_pairing(tmp_path: Path) -> None:
     source_path = tmp_path / "media"
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",

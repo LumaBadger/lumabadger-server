@@ -120,7 +120,7 @@ async def test_progress_update_obeys_pairing_gate(tmp_path: Path) -> None:
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -337,7 +337,7 @@ async def test_history_listing_obeys_pairing_gate(tmp_path: Path) -> None:
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -432,7 +432,7 @@ async def test_history_deletion_obeys_pairing_gate(tmp_path: Path) -> None:
     (source_path / "clip.mp4").write_bytes(b"video")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",

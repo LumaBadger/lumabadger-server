@@ -106,7 +106,7 @@ async def test_subtitle_route_respects_pairing_requirement(tmp_path: Path) -> No
     (source_path / "clip.mp4").write_bytes(b"media")
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",

@@ -26,7 +26,7 @@ async def test_server_info_reports_version_pairing_and_capabilities(
     app = create_app(
         AppConfig(
             server=ServerConfig(name="Test Media Server"),
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
         ),
         database_path=tmp_path / "database.db",
     )

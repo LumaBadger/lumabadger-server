@@ -126,7 +126,6 @@ class _Source:
     id: str
     name: str
     root: Path
-    read_only: bool
 
 
 @dataclass(frozen=True)
@@ -164,7 +163,6 @@ class Browser:
                 source.id,
                 source.name,
                 source.path.resolve(),
-                source.read_only,
             )
             self._sources[source.id] = configured_source
             self._register_identifier(
@@ -187,7 +185,7 @@ class Browser:
             SourceSummary(
                 id=source.id,
                 name=source.name,
-                read_only=source.read_only,
+                read_only=True,
             )
             for source in self._sources.values()
         ]

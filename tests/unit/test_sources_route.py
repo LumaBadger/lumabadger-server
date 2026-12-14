@@ -54,7 +54,7 @@ async def test_list_sources_requires_pairing_when_configured(tmp_path: Path) -> 
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",
@@ -294,7 +294,7 @@ async def test_browse_path_requires_pairing_when_configured(tmp_path: Path) -> N
     source_path.mkdir()
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=True),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=tmp_path / "database.db",

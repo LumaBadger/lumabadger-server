@@ -63,7 +63,7 @@ def test_write_default_config_includes_config_version(tmp_path: Path) -> None:
     cli._write_default_config(config_path)
 
     assert (
-        yaml.safe_load(config_path.read_text(encoding="utf-8"))["config_version"] == 1
+        yaml.safe_load(config_path.read_text(encoding="utf-8"))["config_version"] == 2
     )
 
 

@@ -586,8 +586,7 @@ def status(ctx: click.Context) -> None:
             requirement = "required" if probe.pairing_required else "optional"
             click.echo(f"Pairing: {requirement}, {pin}")
         else:
-            requirement = "required" if config.network.require_pairing else "optional"
-            click.echo(f"Pairing: {requirement}")
+            click.echo("Pairing: required")
         enabled = sum(1 for source in config.sources if source.enabled)
         click.echo(f"Sources: {len(config.sources)} ({enabled} enabled)")
 

@@ -7,7 +7,7 @@
 # below. Unknown keys are rejected (the config models forbid extra fields).
 # Source paths must be absolute; a leading `~` is expanded.
 
-config_version: 1
+config_version: 2
 
 server:
   # Friendly name shown in the local Bonjour advert and returned by
@@ -30,13 +30,6 @@ network:
   # firewall or router. Expose the port yourself via a reverse proxy, VPN, or
   # port forward, then leave this true to accept those remote clients.
   remote_access_enabled: true
-  # Require a paired-device bearer token
-  # (Authorization: Bearer <token>) on media, browsing, thumbnail, streaming,
-  # subtitle, playback, history, and download routes. Pairing is mandatory:
-  # setting this to false is rejected at load time because Convert and Download
-  # artifacts are owned by the requesting device. Device-management routes always
-  # require a token.
-  require_pairing: true
   # CIDR ranges of reverse proxies you control (e.g. Caddy, nginx, Tailscale
   # funnel). When the direct TCP peer matches one of these, the server reads
   # the first X-Forwarded-For entry (or X-Real-IP) to determine the real
@@ -103,12 +96,10 @@ sources:
     name: "Movies" # Display name shown to clients.
     path: "/Volumes/Media/Movies" # Absolute path (or ~/...) to the media root.
     enabled: true # When false, the source is hidden from clients.
-    read_only: true # When true, the source is advertised as read-only.
   - id: "src-home-videos"
     name: "Family & iPhone Clips"
     path: "/Users/jesse/Movies/Family"
     enabled: true
-    read_only: true
 
 cache:
   # Maximum width/height in pixels for generated thumbnails (>= 1).

@@ -28,7 +28,7 @@ class AuthContext:
     device_name: str
 
 
-AuthDependency = Callable[..., Awaitable[AuthContext | None]]
+AuthDependency = Callable[..., Awaitable[AuthContext]]
 LAST_SEEN_UPDATE_INTERVAL_SECONDS = 60
 AUTH_CACHE_TTL_SECONDS = 30
 AUTH_CACHE_LIMIT = 512
@@ -99,7 +99,6 @@ class DeviceAuthCache:
 def create_auth_dependency(
     database_path: str | Path,
     *,
-    require_pairing: bool,
     clock: Callable[[], float] = time.time,
     cache: DeviceAuthCache | None = None,
 ) -> AuthDependency:
@@ -108,9 +107,7 @@ def create_auth_dependency(
 
     async def get_current_device(
         authorization: Annotated[str | None, Header()] = None,
-    ) -> AuthContext | None:
-        if not require_pairing:
-            return None
+    ) -> AuthContext:
         if authorization is None:
             logger.debug("Rejected request with no Authorization header")
             raise _unauthorized()

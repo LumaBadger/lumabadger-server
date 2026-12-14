@@ -20,14 +20,14 @@ LOOPBACK_CLIENT = ("127.0.0.1", 40000)
 REMOTE_CLIENT = ("203.0.113.5", 40000)
 
 
-def _make_app(tmp_path: Path, *, require_pairing: bool) -> tuple[FastAPI, Path]:
+def _make_app(tmp_path: Path) -> tuple[FastAPI, Path]:
     source_path = tmp_path / "media"
     source_path.mkdir(exist_ok=True)
     (source_path / "clip.mp4").write_bytes(b"video")
     database_path = tmp_path / "database.db"
     app = create_app(
         AppConfig(
-            network=NetworkConfig(require_pairing=require_pairing),
+            network=NetworkConfig(),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
         ),
         database_path=database_path,
@@ -67,7 +67,7 @@ async def _pair(
 
 @pytest.mark.asyncio
 async def test_pin_endpoint_rejects_non_loopback_clients(tmp_path: Path) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app, client_address=REMOTE_CLIENT) as client:
         response = await client.post("/api/v1/auth/pin")
@@ -79,7 +79,7 @@ async def test_pin_endpoint_rejects_non_loopback_clients(tmp_path: Path) -> None
 
 @pytest.mark.asyncio
 async def test_pin_endpoint_accepts_ipv6_loopback(tmp_path: Path) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app, client_address=("::1", 40000)) as client:
         response = await client.post("/api/v1/auth/pin")
@@ -89,7 +89,7 @@ async def test_pin_endpoint_accepts_ipv6_loopback(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_pairing_page_route_is_removed(tmp_path: Path) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         response = await client.get("/pair")
@@ -101,7 +101,7 @@ async def test_pairing_page_route_is_removed(tmp_path: Path) -> None:
 async def test_issue_pin_returns_six_digit_pin_and_reports_availability(
     tmp_path: Path,
 ) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         response = await client.post("/api/v1/auth/pin")
@@ -121,7 +121,7 @@ async def test_issuing_pin_is_logged_without_the_pin(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     with caplog.at_level(logging.INFO, logger="openvideo_server.api.routes_auth"):
         async with _client_for(app) as client:
@@ -137,7 +137,7 @@ async def test_issuing_pin_is_logged_without_the_pin(
 async def test_failed_pairing_lockout_is_scoped_to_the_requesting_client(
     tmp_path: Path,
 ) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
@@ -179,7 +179,7 @@ async def test_failed_pairing_lockout_is_scoped_to_the_requesting_client(
 
 @pytest.mark.asyncio
 async def test_pairing_requires_correct_single_use_pin(tmp_path: Path) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         no_pin = await client.post(
@@ -230,7 +230,7 @@ async def test_pairing_requires_correct_single_use_pin(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_pair_request_validates_device_name_and_pin(tmp_path: Path) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         for payload in (
@@ -254,7 +254,6 @@ async def test_remote_access_denied_uses_error_envelope(tmp_path: Path) -> None:
     app = create_app(
         AppConfig(
             network=NetworkConfig(
-                require_pairing=True,
                 remote_access_enabled=False,
             ),
             sources=[SourceConfig(id="films", name="Films", path=source_path)],
@@ -277,7 +276,7 @@ async def test_remote_access_denied_uses_error_envelope(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_bearer_token_protects_media_routes(tmp_path: Path) -> None:
-    app, _ = _make_app(tmp_path, require_pairing=True)
+    app, _ = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         missing = await client.get("/api/v1/sources")
@@ -318,7 +317,7 @@ async def test_bearer_token_protects_media_routes(tmp_path: Path) -> None:
 async def test_paired_token_digest_is_stored_instead_of_raw_token(
     tmp_path: Path,
 ) -> None:
-    app, database_path = _make_app(tmp_path, require_pairing=True)
+    app, database_path = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         paired = await _pair(client)
@@ -340,7 +339,7 @@ async def test_paired_token_digest_is_stored_instead_of_raw_token(
 async def test_devices_endpoint_lists_and_revokes_paired_devices(
     tmp_path: Path,
 ) -> None:
-    app, database_path = _make_app(tmp_path, require_pairing=True)
+    app, database_path = _make_app(tmp_path)
 
     async with _client_for(app) as client:
         unauthorized = await client.get("/api/v1/auth/devices")
@@ -411,7 +410,7 @@ async def test_devices_endpoint_lists_and_revokes_paired_devices(
 async def test_progress_updates_record_the_authenticated_device(
     tmp_path: Path,
 ) -> None:
-    app, database_path = _make_app(tmp_path, require_pairing=True)
+    app, database_path = _make_app(tmp_path)
     media_id = app.state.browser.browse_source("films").entries[0].id
 
     async with _client_for(app) as client:

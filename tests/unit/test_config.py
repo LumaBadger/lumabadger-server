@@ -12,6 +12,7 @@ from openvideo_server.config import (
     LoggingConfig,
     NetworkConfig,
     PlaybackConfig,
+    SourceConfig,
     load_config,
 )
 
@@ -34,9 +35,21 @@ def test_logging_config_rejects_unknown_levels(value: str) -> None:
         LoggingConfig(level=value)
 
 
-def test_network_config_rejects_anonymous_mode() -> None:
-    with pytest.raises(ValidationError, match="pairing is required"):
-        NetworkConfig(require_pairing=False)
+def test_network_config_rejects_removed_pairing_setting() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        NetworkConfig.model_validate({"require_pairing": True})
+
+
+def test_source_config_rejects_removed_read_only_setting() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        SourceConfig.model_validate(
+            {
+                "id": "films",
+                "name": "Films",
+                "path": "/media/films",
+                "read_only": True,
+            }
+        )
 
 
 def test_download_config_defaults() -> None:
@@ -93,31 +106,59 @@ def test_load_config_with_defaults_and_source_path_expansion(
     monkeypatch.setenv("HOME", str(tmp_path))
     config_file = tmp_path / "config.yaml"
     config_file.write_text(
-        "server:\n  name: Test Server\nsources:\n"
-        "  - id: films\n    name: Films\n    path: ~/Movies\n",
+        "server:\n  name: Test Server\n"
+        "network:\n  require_pairing: true\n"
+        "sources:\n  - id: films\n    name: Films\n"
+        "    path: ~/Movies\n    read_only: false\n",
         encoding="utf-8",
     )
 
     config = load_config(config_file)
 
-    assert config.config_version == 1
+    assert config.config_version == 2
     assert config.server.name == "Test Server"
     assert config.server.port == 8080
     assert config.sources[0].path == tmp_path / "Movies"
+    values = config.model_dump(mode="json")
+    assert "require_pairing" not in values["network"]
+    assert "read_only" not in values["sources"][0]
     assert "config_version" not in config_file.read_text(encoding="utf-8")
 
 
-def test_load_config_accepts_current_config_version(tmp_path: Path) -> None:
+def test_load_config_migrates_v1_configuration(tmp_path: Path) -> None:
     config_file = tmp_path / "config.yaml"
-    config_file.write_text("config_version: 1\n", encoding="utf-8")
+    config_file.write_text(
+        "config_version: 1\n"
+        "network:\n  require_pairing: true\n"
+        "sources:\n  - id: films\n    name: Films\n"
+        "    path: /media/films\n    read_only: false\n",
+        encoding="utf-8",
+    )
 
-    assert load_config(config_file).config_version == 1
+    config = load_config(config_file)
+
+    assert config.config_version == 2
+    assert "require_pairing" not in config.model_dump(mode="json")["network"]
+    assert "read_only" not in config.model_dump(mode="json")["sources"][0]
+
+
+def test_load_config_rejects_false_pairing_during_migration(
+    tmp_path: Path,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "config_version: 1\nnetwork:\n  require_pairing: false\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError, match="Pairing is mandatory"):
+        load_config(config_file)
 
 
 @pytest.mark.parametrize(
     ("version", "message"),
     [
-        (2, "newer than the supported version"),
+        (3, "newer than the supported version"),
         (-1, "Unsupported configuration version"),
         ("one", "must be an integer"),
         (True, "must be an integer"),

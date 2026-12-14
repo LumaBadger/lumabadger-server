@@ -74,7 +74,6 @@ def create_auth_router(
     device_auth_cache = auth_cache or DeviceAuthCache()
     device_auth = create_auth_dependency(
         database_path,
-        require_pairing=True,
         cache=device_auth_cache,
     )
     proxy_networks = _trusted_proxy_networks(trusted_proxies or [])

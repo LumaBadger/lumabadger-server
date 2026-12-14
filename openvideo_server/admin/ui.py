@@ -231,7 +231,6 @@ const FIELDS = [
   { path: "server.bind_address", label: "Bind address", type: "text", hint: "0.0.0.0 listens everywhere; 127.0.0.1 only on this Mac." },
   { path: "network.local_discovery", label: "Advertise on the local network", type: "checkbox", hint: "Advertise the server over Bonjour so local clients can find it." },
   { path: "network.remote_access_enabled", label: "Allow remote access", type: "checkbox", hint: "Off answers every non-loopback request with 403." },
-  { path: "network.require_pairing", label: "Require pairing (always on)", type: "checkbox", locked: true, hint: "Pairing is required; trusted-LAN anonymous mode was removed." },
   { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list", hint: "Proxy IPs or CIDRs whose forwarded client address is trusted." },
   { path: "network.advertised_urls", label: "Advertised URLs (comma separated)", type: "list", hint: "Client-facing http/https base URLs for a proxy, VPN, or DDNS; HTTPS recommended." },
   { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1, hint: "Concurrent HLS sessions; extra requests get 429." },

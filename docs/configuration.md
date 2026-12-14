@@ -8,9 +8,9 @@ relocates the Application Support root, and `--config <path>` on any command
 points at a different file.
 
 The managed `config_version` field identifies the configuration schema. The
-current version is `1`; unversioned files are treated as legacy version `0` and
-migrated in memory. Loading does not rewrite the file. A config with a version
-newer than the server supports is rejected.
+current version is `2`; unversioned files are treated as legacy version `0`,
+and version `1` files are migrated in memory. Loading does not rewrite the
+file. A config with a version newer than the server supports is rejected.
 
 Settings are read once at startup. After editing the file by hand or saving from
 the admin window, restart the server (`openvideo-server agent restart` for the
@@ -21,7 +21,7 @@ configuration.
 ## Sample file
 
 ```yaml
-config_version: 1
+config_version: 2
 
 server:
   name: "Jesse's Mac Studio"
@@ -31,7 +31,6 @@ server:
 network:
   local_discovery: true
   remote_access_enabled: true
-  require_pairing: true
   trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
   advertised_urls: [] # e.g. ["https://media.example.com:8443"]
 
@@ -50,12 +49,10 @@ sources:
     name: "Movies"
     path: "/Volumes/Media/Movies"
     enabled: true
-    read_only: true
   - id: "src-home-videos"
     name: "Family & iPhone Clips"
     path: "/Users/jesse/Movies/Family"
     enabled: true
-    read_only: true
 
 cache:
   thumbnail_max_dimension: 480
@@ -83,7 +80,6 @@ logging:
 |---|---|---|---|
 | `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
 | `remote_access_enabled` | boolean | `true` | When `false`, every request whose peer is not loopback is answered with `403`, including the browser pairing page. Use it for a single-Mac setup. |
-| `require_pairing` | boolean | `true` | Require `Authorization: Bearer <token>` on browsing, media, thumbnails, streaming, subtitles, playback, download, and history routes. Pairing is mandatory; `false` is rejected at startup. Device-management routes always require a token. |
 | `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
 | `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. Use it to advertise a virtual or VPN interface address that automatic LAN discovery intentionally skips. |
 
@@ -122,9 +118,11 @@ each entry requires `id`, `name`, and `path`:
 | `name` | string | required | Display name returned by `/api/v1/sources`. |
 | `path` | absolute path | required | Root of the source. `~` is expanded; relative paths are rejected. Every browse and stream request is contained under this root. |
 | `enabled` | boolean | `true` | Disabled sources are not listed or browsable. |
-| `read_only` | boolean | `true` | Reported to clients as read-only. The server never writes inside a source. |
 
 Duplicate `id` values are rejected.
+Sources are always read-only: the server does not expose operations that write
+inside a configured source. The `/api/v1/sources` response reports
+`read_only: true`.
 
 ## `cache`
 

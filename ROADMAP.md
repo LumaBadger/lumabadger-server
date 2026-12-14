@@ -69,11 +69,11 @@ in the previous roadmap, which was stale:
 
 ### 2.1 Configuration safety
 
-- [x] **Add `config_version: 1`** to `AppConfig` and generated configs while
-      there are no users to migrate. `StrictModel` uses `extra="forbid"`, so
-      removed or renamed settings can make older configs unreadable. Add a
-      migration hook keyed on `config_version` and document the versioning
-      behavior. Do this before any other schema edit.
+- [x] **Add versioned configuration migrations** to `AppConfig` and generated
+      configs while there are no users to migrate. `StrictModel` uses
+      `extra="forbid"`, so removed or renamed settings can make older configs
+      unreadable. Migration hooks keyed on `config_version` preserve valid older
+      configs and document the versioning behavior.
 
 ### 2.2 Finish the release pipeline (`release.yml`)
 

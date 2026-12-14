@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.2.0
+  version: 11.2.1
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -9,8 +9,8 @@ info:
     application is hosted on a private Unix domain socket and is intentionally
     not part of this contract.
 
-    Authentication is bearer-token authentication. Pairing is mandatory in the
-    current server; `network.require_pairing: false` is rejected at startup.
+    Authentication is bearer-token authentication. Pairing is mandatory; there
+    is no configuration switch for anonymous access.
     When `network.remote_access_enabled` is false, any non-loopback HTTP request
     receives `403` with the error envelope below before routing.
 
@@ -1751,6 +1751,7 @@ components:
           type: string
         pairing_required:
           type: boolean
+          description: Always true; protected API routes require a paired-device token.
         pairing_available:
           type: boolean
         capability_version:
@@ -1772,3 +1773,4 @@ components:
         read_only:
           type: boolean
           default: true
+          description: Always true; the server does not expose source-write operations.
