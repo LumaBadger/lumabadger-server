@@ -10,7 +10,7 @@ from fastapi import FastAPI
 
 from openvideo_server.api import routes_server
 from openvideo_server.config import AppConfig, NetworkConfig, ServerConfig
-from openvideo_server.discovery.bonjour import server_id_for
+from openvideo_server.discovery.bonjour import BonjourAdvertiser, server_id_for
 from openvideo_server.main import create_app
 
 LOOPBACK_CLIENT = ("127.0.0.1", 40000)
@@ -59,6 +59,48 @@ async def test_endpoints_require_bearer_token(tmp_path: Path) -> None:
     assert missing.status_code == 401
     assert missing.headers["www-authenticate"] == "Bearer"
     assert invalid.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_pairing_responses_match_server_identity(
+    tmp_path: Path,
+) -> None:
+    server_name = "Living Room"
+    app = _make_app(
+        tmp_path,
+        config=AppConfig(server=ServerConfig(name=server_name)),
+    )
+
+    async with _client_for(app) as client:
+        info_response = await client.get("/api/v1/server/info")
+        pin_response = await client.post("/api/v1/auth/pin")
+        pair_response = await client.post(
+            "/api/v1/auth/pair",
+            json={"device_name": "Test iPad", "pin": pin_response.json()["pin"]},
+        )
+        endpoints_response = await client.get(
+            "/api/v1/server/endpoints",
+            headers={"Authorization": f"Bearer {pair_response.json()['client_token']}"},
+        )
+
+    expected_server_id = server_id_for(server_name)
+    advertiser = BonjourAdvertiser(
+        name=server_name,
+        port=8080,
+        requires_auth=True,
+        version="test",
+    )
+    assert info_response.status_code == 200
+    assert pin_response.status_code == 200
+    assert pair_response.status_code == 201
+    assert endpoints_response.status_code == 200
+    assert {
+        info_response.json()["server_id"],
+        pin_response.json()["server_id"],
+        pair_response.json()["server_id"],
+        endpoints_response.json()["server_id"],
+        advertiser.txt_records()["server_id"],
+    } == {expected_server_id}
 
 
 @pytest.mark.asyncio

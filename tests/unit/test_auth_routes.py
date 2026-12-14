@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
 from openvideo_server.core.security import hash_client_token
+from openvideo_server.discovery.bonjour import server_id_for
 from openvideo_server.main import create_app
 from openvideo_server.storage.db import connect_database
 
@@ -109,7 +110,14 @@ async def test_issue_pin_returns_six_digit_pin_and_reports_availability(
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"pin", "expires_at", "expires_in_seconds"}
+    assert set(body) == {
+        "server_id",
+        "pin",
+        "expires_at",
+        "expires_in_seconds",
+    }
+    assert body["server_id"] == info.json()["server_id"]
+    assert body["server_id"] == server_id_for("OpenVideo Server")
     assert len(body["pin"]) == 6
     assert body["pin"].isdigit()
     assert 0 < body["expires_in_seconds"] <= 300
@@ -207,13 +215,16 @@ async def test_pairing_requires_correct_single_use_pin(tmp_path: Path) -> None:
             "/api/v1/auth/pair",
             json={"device_name": "  Living Room iPad  ", "pin": pin},
         )
+        info = await client.get("/api/v1/server/info")
         assert paired.status_code == 201
         assert set(paired.json()) == {
+            "server_id",
             "id",
             "device_name",
             "client_token",
             "paired_at",
         }
+        assert paired.json()["server_id"] == info.json()["server_id"]
         assert paired.json()["device_name"] == "Living Room iPad"
         assert paired.json()["client_token"]
 

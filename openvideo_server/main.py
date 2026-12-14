@@ -35,7 +35,7 @@ from openvideo_server.core.session_manager import (
     HlsSessionManager,
     default_transcode_root,
 )
-from openvideo_server.discovery.bonjour import BonjourAdvertiser
+from openvideo_server.discovery.bonjour import BonjourAdvertiser, server_id_for
 from openvideo_server.media.binaries import BinaryPaths, resolve_binary_paths
 from openvideo_server.media.cache import purge_old_cache_files
 from openvideo_server.media.downloads import default_download_cache_path
@@ -305,6 +305,7 @@ def create_app(
     app.include_router(create_server_router(config, pairing_manager, auth_dependency))
     app.include_router(
         create_auth_router(
+            server_id=server_id_for(config.server.name),
             database_path=resolved_database_path,
             pairing_manager=pairing_manager,
             trusted_proxies=config.network.trusted_proxies,

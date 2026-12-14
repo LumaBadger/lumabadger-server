@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.2.1
+  version: 11.3.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1588,8 +1588,11 @@ components:
           maxLength: 6
     PairedDeviceResponse:
       type: object
-      required: [id, device_name, client_token, paired_at]
+      required: [server_id, id, device_name, client_token, paired_at]
       properties:
+        server_id:
+          type: string
+          description: The server identity shared with server info and endpoints.
         id:
           type: string
         device_name:
@@ -1601,8 +1604,11 @@ components:
           description: Unix epoch seconds.
     PinResponse:
       type: object
-      required: [pin, expires_at, expires_in_seconds]
+      required: [server_id, pin, expires_at, expires_in_seconds]
       properties:
+        server_id:
+          type: string
+          description: The server identity shared with server info and endpoints.
         pin:
           type: string
         expires_at:

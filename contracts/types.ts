@@ -166,6 +166,7 @@ export interface PairRequest {
 }
 
 export interface PairedDeviceResponse {
+  server_id: string;
   id: string;
   device_name: string;
   client_token: string;
@@ -173,6 +174,7 @@ export interface PairedDeviceResponse {
 }
 
 export interface PinResponse {
+  server_id: string;
   pin: string;
   expires_at: UnixEpochSeconds;
   expires_in_seconds: number;

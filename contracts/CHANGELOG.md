@@ -5,6 +5,13 @@ While the major is 0, MINOR bumps may contain breaking changes to request
 and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
+## 11.3.0 - 2026-12-14
+
+MINOR (backward-compatible response fields): add `server_id` to both pairing
+responses so clients can correlate the PIN and issued token with the same
+server identity used by `/api/v1/server/info`, `/api/v1/server/endpoints`, and
+Bonjour. No `capability_version` bump is needed.
+
 ## 11.2.1 - 2026-12-14
 
 PATCH (documentation): clarify that pairing is mandatory without a configuration

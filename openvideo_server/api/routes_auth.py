@@ -28,6 +28,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 class PinResponse(BaseModel):
+    server_id: str
     pin: str
     expires_at: int
     expires_in_seconds: int
@@ -49,6 +50,7 @@ class PairRequest(BaseModel):
 
 
 class PairedDeviceResponse(BaseModel):
+    server_id: str
     id: str
     device_name: str
     client_token: str
@@ -64,6 +66,7 @@ class DeviceInfo(BaseModel):
 
 def create_auth_router(
     *,
+    server_id: str,
     database_path: str | Path,
     pairing_manager: PairingManager,
     trusted_proxies: list[str] | None = None,
@@ -90,6 +93,7 @@ def create_auth_router(
         expires_in = max(0, int(active.expires_at) - now)
         LOGGER.info("Pairing PIN issued; valid for %d seconds", expires_in)
         return PinResponse(
+            server_id=server_id,
             pin=active.pin,
             expires_at=int(active.expires_at),
             expires_in_seconds=expires_in,
@@ -134,6 +138,7 @@ def create_auth_router(
             )
         LOGGER.info("Paired new device %s (%s)", device.device_name, device.id)
         return PairedDeviceResponse(
+            server_id=server_id,
             id=device.id,
             device_name=device.device_name,
             client_token=client_token,

@@ -10,6 +10,8 @@ playback-history routes require a bearer token. Pairing is mandatory: request a
 short-lived six-digit PIN from the server host itself via `POST /api/v1/auth/pin`,
 then exchange it once at the public `POST /api/v1/auth/pair` endpoint for a
 device bearer token.
+Both responses include the server's `server_id`, so clients can associate the
+PIN and token with the intended server.
 
 Rejected guesses count toward a lockout for the requesting client address only,
 so one client cannot lock out the rest of the network. From the server host,

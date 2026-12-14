@@ -21,8 +21,8 @@ document wins.
 |---|---|---|
 | `GET` | `/api/v1/server/info` | Server name/version, pairing requirement and availability, supported capabilities (public identity probe) |
 | `GET` | `/api/v1/server/endpoints` | Advertised external, Bonjour, and LAN base URLs (requires bearer token) |
-| `POST` | `/api/v1/auth/pin` | Issue a short-lived pairing PIN (loopback requests only) |
-| `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token |
+| `POST` | `/api/v1/auth/pin` | Issue a short-lived pairing PIN and server identity (loopback requests only) |
+| `POST` | `/api/v1/auth/pair` | Exchange a valid PIN for a device bearer token and server identity |
 | `GET` | `/api/v1/auth/devices` | List paired devices (requires bearer token) |
 | `DELETE` | `/api/v1/auth/devices/{device_id}` | Revoke a paired device (requires bearer token) |
 | `GET` | `/api/v1/sources` | List enabled source directories (`id`, `name`, `read_only`, always `true`) |
@@ -106,6 +106,9 @@ server name and the Mac's hostname, so renaming the server or the host changes
 it and invalidates saved pairings. Endpoint lists are deliberately not published
 in Bonjour TXT records, which are length-limited and unauthenticated; discovery
 is only a local hint.
+The responses from `POST /api/v1/auth/pin` and `POST /api/v1/auth/pair` include
+the same `server_id`, allowing clients to associate the PIN and issued token
+with the intended server.
 
 !!! note "Backward compatibility"
     `network.advertised_urls` defaults to an empty list, so older configuration

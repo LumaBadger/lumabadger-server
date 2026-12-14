@@ -754,6 +754,7 @@ def test_pair_requests_a_pin_from_the_running_server(
         return _FakeUrlResponse(
             json.dumps(
                 {
+                    "server_id": "server-1",
                     "pin": "123456",
                     "expires_at": 1_700_000_300,
                     "expires_in_seconds": 300,
