@@ -76,8 +76,11 @@ When a reverse proxy forwards requests, add its address or CIDR range to
 `network.trusted_proxies` so the server reads the first `X-Forwarded-For` (or
 `X-Real-IP`) entry for loopback detection; without this setting,
 `/api/v1/auth/pin` trusts the direct TCP peer. Set `network.remote_access_enabled`
-to `false` to reject every non-loopback request. Pairing remains mandatory, so
-bearer-token checks cannot be disabled for remote clients.
+to `false` to block direct requests from other devices. This setting does not
+change which network interfaces the server listens on; use `server.bind_address`
+to limit that. Requests passing through a reverse proxy on this Mac are treated
+as local by this setting. Pairing remains mandatory, so bearer-token checks
+cannot be disabled for remote clients.
 
 If you expose the server through a proxy or VPN, list the client-facing base URLs
 in `network.advertised_urls`. Paired clients fetch them from
