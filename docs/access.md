@@ -7,16 +7,17 @@ Pairing is mandatory, and the admin surface never listens on TCP.
 
 Source browsing, media metadata, thumbnails, streaming, HLS, subtitles, and
 playback-history routes require a bearer token. Pairing is mandatory: request a
-short-lived six-digit PIN from the server host itself via `POST /api/v1/auth/pin`,
-then exchange it once at the public `POST /api/v1/auth/pair` endpoint for a
-device bearer token.
-Both responses include the server's `server_id`, so clients can associate the
-PIN and token with the intended server.
+six-digit PIN from the server host itself via `POST /api/v1/auth/pin`, then
+exchange it at the public `POST /api/v1/auth/pair` endpoint for a device bearer
+token. Only one PIN is active at a time; requesting a new one immediately
+replaces the previous PIN. Each PIN is single-use and expires after five minutes.
+After five failed guesses, the requesting client address is locked out for five
+minutes; other clients are unaffected. Both responses include the server's
+`server_id`, so clients can associate the PIN and token with the intended server.
 
-Rejected guesses count toward a lockout for the requesting client address only,
-so one client cannot lock out the rest of the network. From the server host,
-`openvideo-server pair` requests the same PIN and prints it, so the admin window
-is not required. Only the token's SHA-256 digest is persisted.
+From the server host, `openvideo-server pair` requests the same PIN and prints
+it, so the admin window is not required. Only the token's SHA-256 digest is
+persisted.
 
 Clients send the token as `Authorization: Bearer <token>`; missing or invalid
 tokens receive `401 Unauthorized`. Paired devices can be listed and revoked via

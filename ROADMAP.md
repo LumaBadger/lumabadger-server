@@ -179,7 +179,7 @@ guarded workflow and add a manual rehearsal before the first real tag.
       /api/v1/downloads/{id}` (204/404), 429 queue/device limits, 503
       `FFMPEG_UNAVAILABLE`/`DISK_LOW`, 415 not convertible, and 422
       probe/profile errors. Linked from `README.md` and `docs/api.md`.
-- [ ] **Echo `server_id` from the pairing routes.** Add `server_id` to the
+- [x] **Echo `server_id` from the pairing routes.** Add `server_id` to the
       `POST /api/v1/auth/pin` and `POST /api/v1/auth/pair` responses, computed
       with the same `server_id_for(config.server.name)` used by `/info`,
       `/endpoints`, and Bonjour TXT. Add a test asserting all four agree. The
@@ -191,7 +191,7 @@ guarded workflow and add a manual rehearsal before the first real tag.
       that runtime failures still surface as `503
       FFMPEG_UNAVAILABLE`/`DISK_LOW`, and add a capabilities test for both
       states.
-- [ ] **Document PIN rotation.** One paragraph in `docs/access.md`: issuing a new
+- [x] **Document PIN rotation.** One paragraph in `docs/access.md`: issuing a new
       PIN replaces any active PIN, PINs are single-use and expire after the TTL,
       and failed attempts lock out per requesting source address.
 
