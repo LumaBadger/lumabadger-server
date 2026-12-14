@@ -33,6 +33,9 @@ def test_settings_form_covers_every_config_field() -> None:
     assert leaves - paths == {"sources"}
     for path in paths:
         section, _, key = path.partition(".")
+        if not key:
+            assert section in AppConfig.model_fields, path
+            continue
         model = AppConfig.model_fields[section].annotation
         assert isinstance(model, type) and issubclass(model, BaseModel), path
         assert key in model.model_fields, path
@@ -126,13 +129,13 @@ def test_settings_form_gives_every_field_a_tooltip() -> None:
         if 'path: "' in line and "label:" in line
     ]
 
-    leaves = {
-        f"{name}.{nested}"
-        for name, model_field in AppConfig.model_fields.items()
-        if isinstance(model_field.annotation, type)
-        and issubclass(model_field.annotation, BaseModel)
-        for nested in model_field.annotation.model_fields
-    }
+    leaves: set[str] = set()
+    for name, model_field in AppConfig.model_fields.items():
+        annotation = model_field.annotation
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            leaves.update(f"{name}.{nested}" for nested in annotation.model_fields)
+        elif name != "sources":
+            leaves.add(name)
     assert len(field_lines) == len(leaves)
     assert [line for line in field_lines if "hint:" not in line] == []
     assert "caption.title = field.hint" in ADMIN_HTML

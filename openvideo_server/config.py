@@ -2,11 +2,13 @@
 
 import ipaddress
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+_CURRENT_CONFIG_VERSION = 1
 
 
 class ConfigError(ValueError):
@@ -170,6 +172,7 @@ class BinaryConfig(StrictModel):
 
 
 class AppConfig(StrictModel):
+    config_version: Literal[1] = 1
     server: ServerConfig = Field(default_factory=ServerConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
@@ -187,6 +190,29 @@ class AppConfig(StrictModel):
         return self
 
 
+def _migrate_config(data: dict[str, object]) -> dict[str, object]:
+    """Migrate a parsed configuration mapping to the current schema version."""
+    version = data.get("config_version", 0)
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise ConfigError("Configuration version must be an integer")
+    if version < 0:
+        raise ConfigError(f"Unsupported configuration version: {version}")
+    if version > _CURRENT_CONFIG_VERSION:
+        raise ConfigError(
+            f"Configuration version {version} is newer than the supported "
+            f"version {_CURRENT_CONFIG_VERSION}"
+        )
+
+    migrated = dict(data)
+    while version < _CURRENT_CONFIG_VERSION:
+        if version == 0:
+            migrated["config_version"] = 1
+        else:
+            raise ConfigError(f"No migration is available from version {version}")
+        version += 1
+    return migrated
+
+
 def load_config(config_path: str | Path) -> AppConfig:
     """Load and validate a YAML configuration file."""
     path = Path(config_path).expanduser()
@@ -198,4 +224,4 @@ def load_config(config_path: str | Path) -> AppConfig:
 
     if not isinstance(data, dict):
         raise ConfigError("Configuration file must contain a YAML mapping")
-    return AppConfig.model_validate(data)
+    return AppConfig.model_validate(_migrate_config(data))

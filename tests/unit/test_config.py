@@ -100,9 +100,39 @@ def test_load_config_with_defaults_and_source_path_expansion(
 
     config = load_config(config_file)
 
+    assert config.config_version == 1
     assert config.server.name == "Test Server"
     assert config.server.port == 8080
     assert config.sources[0].path == tmp_path / "Movies"
+    assert "config_version" not in config_file.read_text(encoding="utf-8")
+
+
+def test_load_config_accepts_current_config_version(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("config_version: 1\n", encoding="utf-8")
+
+    assert load_config(config_file).config_version == 1
+
+
+@pytest.mark.parametrize(
+    ("version", "message"),
+    [
+        (2, "newer than the supported version"),
+        (-1, "Unsupported configuration version"),
+        ("one", "must be an integer"),
+        (True, "must be an integer"),
+    ],
+)
+def test_load_config_rejects_unsupported_versions(
+    tmp_path: Path,
+    version: object,
+    message: str,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(f"config_version: {version!r}\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match=message):
+        load_config(config_file)
 
 
 def test_load_config_rejects_non_absolute_source_path(tmp_path: Path) -> None:

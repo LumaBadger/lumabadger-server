@@ -52,6 +52,9 @@ openvideo-server pair
 `setup` creates the Application Support directories, downloads the pinned
 `ffmpeg` and `ffprobe` builds, and writes a default `config.yaml`.
 `agent install` registers the LaunchAgent so the server starts at login.
+The config file includes a managed `config_version` field. Older unversioned
+files are migrated in memory when loaded; unsupported future versions are
+rejected rather than interpreted as the current format.
 
 Check state without opening the admin window:
 

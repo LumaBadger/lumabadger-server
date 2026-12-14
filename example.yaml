@@ -7,6 +7,8 @@
 # below. Unknown keys are rejected (the config models forbid extra fields).
 # Source paths must be absolute; a leading `~` is expanded.
 
+config_version: 1
+
 server:
   # Friendly name shown in the local Bonjour advert and returned by
   # GET /api/v1/server/info. Also used to derive the stable server_id.

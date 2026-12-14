@@ -7,6 +7,11 @@ being silently ignored. `openvideo-server setup` writes a default file to
 relocates the Application Support root, and `--config <path>` on any command
 points at a different file.
 
+The managed `config_version` field identifies the configuration schema. The
+current version is `1`; unversioned files are treated as legacy version `0` and
+migrated in memory. Loading does not rewrite the file. A config with a version
+newer than the server supports is rejected.
+
 Settings are read once at startup. After editing the file by hand or saving from
 the admin window, restart the server (`openvideo-server agent restart` for the
 LaunchAgent) to apply them. The admin window writes a `.bak` copy of the previous
@@ -16,6 +21,8 @@ configuration.
 ## Sample file
 
 ```yaml
+config_version: 1
+
 server:
   name: "Jesse's Mac Studio"
   port: 8080

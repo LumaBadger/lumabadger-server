@@ -13,6 +13,7 @@ from pathlib import Path
 
 import click.testing
 import pytest
+import yaml
 from fastapi import FastAPI
 
 from openvideo_server import __version__, cli
@@ -53,6 +54,16 @@ def _binary_status(tmp_path: Path, *, installed: bool = True) -> binaries.Binary
         ffprobe_path=tmp_path / "ffprobe",
         ffmpeg_installed=installed,
         ffprobe_installed=installed,
+    )
+
+
+def test_write_default_config_includes_config_version(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.yaml"
+
+    cli._write_default_config(config_path)
+
+    assert (
+        yaml.safe_load(config_path.read_text(encoding="utf-8"))["config_version"] == 1
     )
 
 
