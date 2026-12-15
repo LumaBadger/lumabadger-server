@@ -165,9 +165,15 @@ stream and download-artifact routes advertise `Accept-Ranges: bytes` and return
 
 `/api/v1/server/info` reports `capability_version: 6`, an `audio_capabilities`
 object with the server's native `containers` and `codecs`, and the
-`audio_playback`, `audio_direct_play`, `audio_artwork`, `download_jobs`, and
-`download_quality_renditions` capabilities, plus `server_endpoints` for the
-authenticated URL list. Audio
+`audio_playback`, `audio_direct_play`, `audio_artwork`, and `download`
+capabilities, plus `server_endpoints` for the authenticated URL list. The
+`download_jobs` and `download_quality_renditions` capabilities are advertised
+only while offline conversion is operational: ffmpeg and ffprobe are available
+and the download cache has free disk space above the configured
+`download.disk_buffer_percent` buffer. The server recomputes that readiness on
+every `/info` request, so both entries disappear as soon as a conversion could
+not start. The direct `download` capability (Original-file download) is always
+advertised. Audio
 thumbnails use embedded cover art when present and otherwise return a generated
 neutral placeholder image. M4A audio is served with `Content-Type: audio/mp4`
 for AVPlayer compatibility.
@@ -192,6 +198,13 @@ requested rendition and output height, while an active job exists.
 `GET /api/v1/media/{media_id}/download` remains the unmodified Original-file
 fast path and does not honor a resolution ceiling. Use the download job endpoint
 for non-Original video and for any source that needs remux or encode.
+
+Clients should gate the download-job UI on the `download_jobs` capability from
+`/api/v1/server/info`. Readiness is recomputed on every `/info` request, so a
+capability that was present can disappear before the next create request. Treat
+`415` (not convertible), `422` (probe or profile error), `429` (queue or
+per-device limit), and `503` with `FFMPEG_UNAVAILABLE` or `DISK_LOW` as
+expected create and poll responses.
 
 The `status` field is a closed enum of `queued`, `converting`, `ready`, `failed`,
 `canceled`, and `expired`.

@@ -123,6 +123,14 @@ def is_executable_file(path: str | Path) -> bool:
     return candidate.is_file() and os.access(candidate, os.X_OK)
 
 
+def executable_available(executable: str) -> bool:
+    """Return whether a resolved executable path or bare name can be run."""
+    path = Path(executable).expanduser()
+    if path.is_absolute() or "/" in executable:
+        return path.is_file()
+    return shutil.which(executable) is not None
+
+
 def resolve_executable(
     name: str,
     *,

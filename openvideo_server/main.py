@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from pathlib import Path
@@ -29,6 +29,10 @@ from openvideo_server.api.routes_sources import create_sources_router
 from openvideo_server.api.routes_subtitles import create_subtitle_router
 from openvideo_server.config import AppConfig
 from openvideo_server.core.browser import Browser
+from openvideo_server.core.conversion_readiness import (
+    ConversionReadiness,
+    probe_conversion_readiness,
+)
 from openvideo_server.core.download_manager import DownloadManager
 from openvideo_server.core.security import PairingManager
 from openvideo_server.core.session_manager import (
@@ -174,6 +178,7 @@ def create_app(
     binaries: BinaryPaths | None = None,
     enable_local_discovery: bool = False,
     enable_admin: bool = True,
+    conversion_readiness: Callable[[], ConversionReadiness] | None = None,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
     resolved_database_path = (
@@ -206,6 +211,16 @@ def create_app(
         cache_directory=download_cache_directory_path,
         ffmpeg_executable=resolved_binaries.ffmpeg,
     )
+
+    def default_conversion_readiness() -> ConversionReadiness:
+        return probe_conversion_readiness(
+            ffmpeg_executable=resolved_binaries.ffmpeg,
+            ffprobe_executable=resolved_binaries.ffprobe,
+            cache_directory=download_cache_directory_path,
+            disk_buffer_percent=config.download.disk_buffer_percent,
+        )
+
+    conversion_readiness_provider = conversion_readiness or default_conversion_readiness
     auth_cache = DeviceAuthCache()
     auth_dependency = create_auth_dependency(
         resolved_database_path,
@@ -228,6 +243,13 @@ def create_app(
             "Binaries: ffmpeg=%s ffprobe=%s",
             resolved_binaries.ffmpeg,
             resolved_binaries.ffprobe,
+        )
+        readiness = conversion_readiness_provider()
+        LOGGER.info(
+            "Conversion readiness: ffmpeg=%s ffprobe=%s disk=%s",
+            readiness.ffmpeg_available,
+            readiness.ffprobe_available,
+            readiness.disk_available,
         )
         await initialize_database(resolved_database_path)
         await _purge_caches(config, cache_roots)
@@ -302,7 +324,14 @@ def create_app(
     app.state.binaries = resolved_binaries
     if not config.network.remote_access_enabled:
         app.add_middleware(_LoopbackOnlyMiddleware)
-    app.include_router(create_server_router(config, pairing_manager, auth_dependency))
+    app.include_router(
+        create_server_router(
+            config,
+            pairing_manager,
+            auth_dependency,
+            conversion_readiness_provider,
+        )
+    )
     app.include_router(
         create_auth_router(
             server_id=server_id_for(config.server.name),

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Protocol
 
 from openvideo_server.config import DownloadConfig
+from openvideo_server.media.binaries import executable_available
 from openvideo_server.media.downloads import (
     DownloadProfile,
     build_conversion_arguments,
@@ -638,10 +639,7 @@ def _dedup_key(
 
 
 def _executable_available(executable: str) -> bool:
-    path = Path(executable).expanduser()
-    if path.is_absolute() or "/" in executable:
-        return path.is_file()
-    return shutil.which(executable) is not None
+    return executable_available(executable)
 
 
 def _video_encoder_for(profile: DownloadProfile) -> str:

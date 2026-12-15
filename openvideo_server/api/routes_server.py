@@ -1,6 +1,7 @@
 """HTTP routes for server information and advertised endpoints."""
 
 import ipaddress
+from collections.abc import Callable
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel
 from openvideo_server import __version__
 from openvideo_server.api.dependencies import AuthDependency
 from openvideo_server.config import AppConfig
+from openvideo_server.core.conversion_readiness import ConversionReadiness
 from openvideo_server.core.security import PairingManager
 from openvideo_server.discovery.bonjour import (
     local_hostname,
@@ -75,12 +77,39 @@ def create_server_router(
     config: AppConfig,
     pairing_manager: PairingManager,
     auth_dependency: AuthDependency,
+    conversion_readiness: Callable[[], ConversionReadiness],
 ) -> APIRouter:
     """Create the server information and advertised endpoint routes."""
     router = APIRouter()
 
     @router.get("/api/v1/server/info", response_model=ServerInfo)
     async def get_server_info() -> ServerInfo:
+        capabilities = [
+            "source_browsing",
+            "pagination",
+            "media_metadata",
+            "thumbnails",
+            "image_thumbnails",
+            "images",
+            "audio_artwork",
+            "audio_playback",
+            "direct_play",
+            "audio_direct_play",
+            "hls_transcoding",
+            "hls_variants",
+            "quality_selection",
+            "audio_transcoding",
+            "remux",
+            "webvtt_subtitles",
+            "sidecar_subtitles",
+            "device_pairing",
+            "server_endpoints",
+            "history",
+            "resume",
+            "download",
+        ]
+        if conversion_readiness().ready:
+            capabilities.extend(["download_jobs", "download_quality_renditions"])
         return ServerInfo(
             name=config.server.name,
             server_id=server_id_for(config.server.name),
@@ -88,32 +117,7 @@ def create_server_router(
             pairing_required=True,
             pairing_available=await pairing_manager.has_active_pin(),
             capability_version=CAPABILITY_VERSION,
-            capabilities=[
-                "source_browsing",
-                "pagination",
-                "media_metadata",
-                "thumbnails",
-                "image_thumbnails",
-                "images",
-                "audio_artwork",
-                "audio_playback",
-                "direct_play",
-                "audio_direct_play",
-                "hls_transcoding",
-                "hls_variants",
-                "quality_selection",
-                "audio_transcoding",
-                "remux",
-                "webvtt_subtitles",
-                "sidecar_subtitles",
-                "device_pairing",
-                "server_endpoints",
-                "history",
-                "resume",
-                "download",
-                "download_jobs",
-                "download_quality_renditions",
-            ],
+            capabilities=capabilities,
             audio_capabilities=AudioCapabilities(
                 containers=NATIVE_AUDIO_CONTAINERS,
                 codecs=NATIVE_AUDIO_CODECS,

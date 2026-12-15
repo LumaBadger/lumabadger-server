@@ -5,6 +5,25 @@ While the major is 0, MINOR bumps may contain breaking changes to request
 and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
+## 11.4.0 - 2026-12-15
+
+MINOR (behavior): gate the `download_jobs` and `download_quality_renditions`
+capabilities on conversion readiness.
+
+- `GET /api/v1/server/info` now recomputes conversion readiness on every
+  request. The server advertises `download_jobs` and
+  `download_quality_renditions` only while ffmpeg and ffprobe are available and
+  the download cache has free disk space above the configured disk buffer
+  (`download.disk_buffer_percent`). When readiness fails, both entries are
+  omitted; the direct `download` capability (Original-file download) is always
+  advertised.
+- Readiness can change between a capability probe and a job request, so clients
+  must still treat `415`, `422`, `429`, and `503` with `FFMPEG_UNAVAILABLE` or
+  `DISK_LOW` as expected create and poll responses.
+- No schema, status code, header, or error code changed, and
+  `capability_version` stays at 6: clients gate the download-job UI on the
+  capability list they already read, not on a new version number.
+
 ## 11.3.1 - 2026-12-15
 
 PATCH (documentation): point every remaining download reference at the canonical

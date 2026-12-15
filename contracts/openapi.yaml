@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.3.1
+  version: 11.4.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -61,7 +61,7 @@ paths:
       tags: [server]
       summary: Get public server identity and capabilities
       operationId: get_server_info_api_v1_server_info_get
-      x-source: openvideo_server/api/routes_server.py:82
+      x-source: openvideo_server/api/routes_server.py:85
       security: []
       responses:
         "200":
@@ -75,7 +75,7 @@ paths:
       tags: [server]
       summary: List advertised server base URLs
       operationId: get_server_endpoints_api_v1_server_endpoints_get
-      x-source: openvideo_server/api/routes_server.py:122
+      x-source: openvideo_server/api/routes_server.py:129
       responses:
         "200":
           description: Advertised endpoints for this server
@@ -853,6 +853,15 @@ paths:
         This operation and the sibling download operations (job polling,
         artifact download, acknowledge, and cancel) are the canonical download
         contract. `DOWNLOAD_CLIENT.md` is a non-normative companion guide.
+
+        Clients should gate the download-job UI on the `download_jobs`
+        capability from `GET /api/v1/server/info`. That capability is
+        advertised only while offline conversion is operational, and the server
+        recomputes it per request. A client that saw the capability can still
+        receive `415` (not convertible), `422` (probe or profile error), `429`
+        (queue or per-device limit), and `503` with `FFMPEG_UNAVAILABLE` or
+        `DISK_LOW`, because readiness can change between the capability probe
+        and the request.
       operationId: create_download_api_v1_downloads_post
       x-source: openvideo_server/api/routes_downloads.py:118
       requestBody:
@@ -1771,6 +1780,16 @@ components:
           type: array
           items:
             type: string
+          description: |
+            Advertised feature names.
+
+            `download_jobs` and `download_quality_renditions` are advertised
+            only while offline conversion is operational: ffmpeg and ffprobe are
+            available and the download cache has free disk space above the
+            configured disk buffer. The server recomputes this readiness for
+            every `/api/v1/server/info` request, so both entries disappear as
+            soon as a conversion cannot start. The direct `download` capability
+            (Original-file download) is always advertised.
         audio_capabilities:
           $ref: "#/components/schemas/AudioCapabilities"
     SourceSummary:

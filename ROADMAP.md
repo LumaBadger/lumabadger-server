@@ -186,13 +186,14 @@ guarded workflow and add a manual rehearsal before the first real tag.
       with the same `server_id_for(config.server.name)` used by `/info`,
       `/endpoints`, and Bonjour TXT. Add a test asserting all four agree. The
       client may keep reading `/info`; this only removes the ambiguity.
-- [ ] **Gate the `download_jobs` capability on conversion readiness.** `/info`
-      currently advertises `download_jobs` unconditionally. Compute readiness
-      once at startup from resolved ffmpeg/ffprobe and the configured disk
-      buffer, and omit the capability when conversion cannot start. Document
-      that runtime failures still surface as `503
-      FFMPEG_UNAVAILABLE`/`DISK_LOW`, and add a capabilities test for both
-      states.
+- [x] **Gate the `download_jobs` capability on conversion readiness.** `/info`
+      recomputes readiness on every request from the resolved ffmpeg/ffprobe
+      paths and the configured disk buffer, and omits `download_jobs` and
+      `download_quality_renditions` when conversion cannot start. The direct
+      `download` capability stays unconditional. Runtime failures still surface
+      as `503 FFMPEG_UNAVAILABLE`/`DISK_LOW`, and `415`/`422`/`429` remain
+      expected create responses. Covered by a capabilities test for both states
+      and by contract 11.4.0.
 - [x] **Document PIN rotation.** One paragraph in `docs/access.md`: issuing a new
       PIN replaces any active PIN, PINs are single-use and expire after the TTL,
       and failed attempts lock out per requesting source address.

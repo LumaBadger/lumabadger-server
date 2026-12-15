@@ -63,6 +63,16 @@ or the legacy alias) is a separate fast path and does not honor `quality`. Use
 the download job endpoint for `480p`, `720p`, `1080p`, and for any source that
 needs remux or encode.
 
+Gate the download-job UI on the `download_jobs` capability from
+`GET /api/v1/server/info`. The server advertises `download_jobs` and
+`download_quality_renditions` only while offline conversion is operational:
+ffmpeg and ffprobe are available and the download cache has free disk space
+above the configured `download.disk_buffer_percent` buffer. The server
+recomputes that readiness on every `/info` request, so the capability can
+disappear between the probe and the create request. A missing capability means
+the server cannot start a conversion right now; the direct Original download
+route is still available.
+
 `status` is a closed enum:
 
 - `queued`
@@ -165,6 +175,10 @@ still needed.
 | `422` | `unprocessable_entity` | The media cannot be inspected or no compatible profile exists. |
 | `429` | `QUEUE_FULL`, `DEVICE_LIMIT` | The global queue or this device's active-job limit is reached. `Retry-After: 10` is set. |
 | `503` | `FFMPEG_UNAVAILABLE`, `DISK_LOW` | Conversion cannot start because FFmpeg is unavailable or free disk space is below the configured buffer. |
+
+All of these responses are expected outcomes even when the `download_jobs`
+capability was present: readiness can change between the capability probe and
+the create request.
 
 All non-2xx responses use the standard error envelope:
 

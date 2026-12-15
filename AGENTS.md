@@ -127,6 +127,7 @@ openvideo-server/
 │   ├── core/                    # Core business logic
 │   │   ├── browser.py           # Sandboxed directory reader & opaque ID encoder
 │   │   ├── security.py          # Device pairing token validation and path containment
+│   │   ├── conversion_readiness.py # ffmpeg/ffprobe/disk probe gating conversion capabilities
 │   │   ├── download_manager.py  # Background conversion jobs, dedup, expiry sweeps
 │   │   └── session_manager.py   # Active HLS transcoding processes & cleanup
 │   ├── media/                   # Media inspection & manipulation
@@ -193,6 +194,7 @@ async with db.execute(
 - Download artifacts are per-device, never shared. Deduplicate only against a non-terminal job with the same device, media, source fingerprint, and resolved profile. Acknowledged or expired jobs are gone: a later request starts a fresh conversion. Do not add a "delete your local copy first" rule on the server.
 - Every interested client is a polling client. Return the job JSON and let it poll; do not hold a request open for the conversion. `POST /downloads` returns `202` for a new job and `200` when it reuses an active one.
 - Conversions write to a `.part` file and atomically replace the final artifact only after the process exits successfully. Check the configured disk-buffer percentage before launching, and return `DISK_LOW`/`FFMPEG_UNAVAILABLE` as `503` instead of starting a doomed encode.
+- `/api/v1/server/info` advertises `download_jobs` and `download_quality_renditions` only when conversion can start: ffmpeg and ffprobe are available and the download cache has free disk space above the configured disk buffer. Recompute that readiness per request, omit both capabilities when it fails, and keep the direct `download` capability unconditional. Runtime failures still return `503` `FFMPEG_UNAVAILABLE`/`DISK_LOW`, so clients must handle those create responses too.
 - The sweeper is the only component that deletes expired artifacts, and it must skip artifacts with an open byte-range stream (`stream_opened`/`stream_closed`). Acknowledging shortens the expiry to `download.ack_grace_seconds`; TTL and ack grace are "whichever comes first", not additive. Admin cache clearing must expire ready jobs whose artifact vanished.
 - The canonical download contract is the download operations in `contracts/openapi.yaml`: job creation (202 for a new job, 200 for a reused active one), polling, artifact download, acknowledge, and cancel. Changing the download HTTP or job-state contract requires updating `contracts/openapi.yaml`, `contracts/types.ts`, `docs/api.md`, `DOWNLOAD_CLIENT.md` (companion guide only), and `contracts/CHANGELOG.md` together, plus `capability_version` when clients must gate the change.
 
