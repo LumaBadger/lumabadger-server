@@ -170,8 +170,10 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.7 API and client contract
 
-- [x] **Document the download client contract.** `DOWNLOAD_CLIENT.md` covers
-      `POST /api/v1/downloads` (202 for a new job, 200 for a reused active one,
+- [x] **Document the download client contract.** The canonical download contract
+      is the download operations in `contracts/openapi.yaml`, with
+      `DOWNLOAD_CLIENT.md` as a non-normative companion guide. Together they
+      cover `POST /api/v1/downloads` (202 for a new job, 200 for a reused active one,
       with the same `DownloadJobResponse` and a `Location` header), polling
       `GET /api/v1/downloads/{id}`, `GET /api/v1/downloads/{id}/file` (206 on
       range, 416 unsatisfiable, 409 `NOT_READY` with `Retry-After`, 410
@@ -222,8 +224,9 @@ Land these after P0, then cut v1.0.
       conversion mux never adds them. Extend `build_conversion_arguments()` to
       mux matching sidecars as a default subtitle track (e.g. `-i <sidecar>` +
       `mov_text` for MP4/M4V), expose selected tracks on the job response, and
-      keep audio-only profiles subtitle-free. Update `docs/api.md`,
-      `DOWNLOAD_CLIENT.md`, and `capability_version` together.
+      keep audio-only profiles subtitle-free. Update `docs/api.md`, the download
+      operations in `contracts/openapi.yaml`, `DOWNLOAD_CLIENT.md`, and
+      `capability_version` together.
 - [ ] **Request rate limiting.** Add a bounded per-source (device or client IP)
       token-bucket middleware returning `429` with `Retry-After`, configurable in
       `config.yaml`. Cover at least auth/pairing and download creation. This is
@@ -259,6 +262,12 @@ Out of scope for v1.0. Listed so they are not lost.
 ## 5. iOS client handoff
 
 All client-side requiremetns have been handed off at this time.
+
+The handoff source of truth is `contracts/openapi.yaml`. Download behavior is
+defined by its download operations: job creation (202 for a new job, 200 for a
+reused active one), polling, artifact download, acknowledge, and cancel.
+`DOWNLOAD_CLIENT.md` is a non-normative companion guide for lifecycle and retry
+guidance, not the contract.
 
 ---
 

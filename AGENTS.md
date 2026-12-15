@@ -94,7 +94,7 @@ openvideo-server/
 ├── pyproject.toml               # Dependencies, Ruff, and pytest configs
 ├── AGENTS.md                    # This instruction file
 ├── README.md                    # Product summary and documentation link
-├── DOWNLOAD_CLIENT.md           # Client contract for offline conversion jobs
+├── DOWNLOAD_CLIENT.md           # Companion guide for offline conversion jobs (canonical contract: contracts/openapi.yaml)
 ├── zensical.toml                # Zensical site configuration
 ├── contracts/                   # Canonical OpenAPI, TypeScript mirror, changelog
 ├── docs/                        # User-facing documentation site
@@ -194,7 +194,7 @@ async with db.execute(
 - Every interested client is a polling client. Return the job JSON and let it poll; do not hold a request open for the conversion. `POST /downloads` returns `202` for a new job and `200` when it reuses an active one.
 - Conversions write to a `.part` file and atomically replace the final artifact only after the process exits successfully. Check the configured disk-buffer percentage before launching, and return `DISK_LOW`/`FFMPEG_UNAVAILABLE` as `503` instead of starting a doomed encode.
 - The sweeper is the only component that deletes expired artifacts, and it must skip artifacts with an open byte-range stream (`stream_opened`/`stream_closed`). Acknowledging shortens the expiry to `download.ack_grace_seconds`; TTL and ack grace are "whichever comes first", not additive. Admin cache clearing must expire ready jobs whose artifact vanished.
-- Changing the download HTTP or job-state contract requires updating `contracts/openapi.yaml`, `contracts/types.ts`, `docs/api.md`, `DOWNLOAD_CLIENT.md`, and `contracts/CHANGELOG.md` together, plus `capability_version` when clients must gate the change.
+- The canonical download contract is the download operations in `contracts/openapi.yaml`: job creation (202 for a new job, 200 for a reused active one), polling, artifact download, acknowledge, and cancel. Changing the download HTTP or job-state contract requires updating `contracts/openapi.yaml`, `contracts/types.ts`, `docs/api.md`, `DOWNLOAD_CLIENT.md` (companion guide only), and `contracts/CHANGELOG.md` together, plus `capability_version` when clients must gate the change.
 
 4.4. Error Handling & HTTP Responses
 
@@ -236,9 +236,9 @@ async with db.execute(
 
 4.8. Public API Contract and Documentation
 
-- `contracts/openapi.yaml` is the canonical public API contract. `contracts/types.ts` mirrors its schemas, `contracts/CHANGELOG.md` records contract versions and decisions, and `contracts/open-questions.md` tracks unresolved gaps. `docs/api.md` is the human-readable reference; `DOWNLOAD_CLIENT.md` is the client-facing download contract.
+- `contracts/openapi.yaml` is the canonical public API contract. `contracts/types.ts` mirrors its schemas, `contracts/CHANGELOG.md` records contract versions and decisions, and `contracts/open-questions.md` tracks unresolved gaps. `docs/api.md` is the human-readable reference; `DOWNLOAD_CLIENT.md` is a non-normative companion guide for the download job lifecycle, and the download operations in `contracts/openapi.yaml` are canonical.
 - Every public API change ships in the same commit as its contract update. Do not merge a route, schema, status code, header, auth rule, error code, or advertised capability change while the canonical spec or `docs/api.md` still describes the old behavior.
-- Update `contracts/types.ts` whenever a request, response, or shared schema changes. Update `DOWNLOAD_CLIENT.md` whenever the download job lifecycle, status codes, retry behavior, or artifact behavior changes.
+- Update `contracts/types.ts` whenever a request, response, or shared schema changes. Change the download operations in `contracts/openapi.yaml` whenever the download job lifecycle, status codes, retry behavior, or artifact behavior changes, and update `DOWNLOAD_CLIENT.md` to match.
 - Add a `contracts/CHANGELOG.md` section for every contract revision, and keep `info.version` in `openapi.yaml` equal to the top changelog heading. Use PATCH for documentation-only clarifications.
 - Bump `capability_version` in `api/routes_server.py` only when clients must gate a feature on the new behavior. A contract change that is backward-compatible and requires no client gate does not bump it.
 - Remove resolved items from `contracts/open-questions.md`; add new unresolved questions there instead of leaving them only in chat or commit messages.

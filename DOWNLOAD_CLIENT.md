@@ -1,10 +1,11 @@
 # Download Client Contract
 
-This document defines the client-visible behavior of the offline conversion
-API. The canonical machine-readable contract is
-[`contracts/openapi.yaml`](contracts/openapi.yaml); this page explains the job
-lifecycle and the decisions a client must make. If the two disagree, the
-OpenAPI document wins.
+This document is a non-normative companion guide for the offline conversion API. The
+canonical machine-readable contract is the download operations in
+[`contracts/openapi.yaml`](contracts/openapi.yaml) — job creation (`202` for a
+new job, `200` for a reused active one), polling, artifact download,
+acknowledge, and cancel. This page explains the job lifecycle and the decisions
+a client must make. If the two disagree, the OpenAPI document wins.
 
 All download routes require `Authorization: Bearer <device-token>`. Jobs are
 owned by the authenticated device and are never shared between devices.
@@ -184,7 +185,8 @@ retry or user-facing behavior.
 ## Contract maintenance
 
 When the download HTTP contract, job-state enum, status codes, headers, or
-error codes change, update `contracts/openapi.yaml`, `contracts/types.ts`,
-`docs/api.md`, this file, and `contracts/CHANGELOG.md` together. Bump
-`capability_version` only when clients must gate the change. See
+error codes change, update the canonical download operations in
+`contracts/openapi.yaml` first, then `contracts/types.ts`, `docs/api.md`, this
+file, and `contracts/CHANGELOG.md` together. Bump `capability_version` only when
+clients must gate the change. See
 [`contracts/README.md`](contracts/README.md) for the full checklist.

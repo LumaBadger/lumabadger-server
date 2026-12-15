@@ -204,6 +204,11 @@ streaming. Acknowledging and deleting return no content. Clients should poll
 `GET /api/v1/downloads/{job_id}` and download the artifact with
 `GET /api/v1/downloads/{job_id}/file` using byte ranges.
 
-See [Configuration](configuration.md#download) for the download limits. See the
-[Download client contract](https://github.com/isaiah1112/openvideo-server/blob/master/DOWNLOAD_CLIENT.md)
-for the job lifecycle, retry rules, and client-side error handling.
+See [Configuration](configuration.md#download) for the download limits. The
+canonical download contract is the download operations in the
+[OpenAPI document](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/openapi.yaml):
+`POST /api/v1/downloads` (202 for a new job, 200 for a reused active one),
+`GET /api/v1/downloads/{job_id}` for polling, `GET /api/v1/downloads/{job_id}/file`
+for the artifact, `POST /api/v1/downloads/{job_id}/acknowledge`, and
+`DELETE /api/v1/downloads/{job_id}` for cancel. `DOWNLOAD_CLIENT.md` is a
+non-normative companion guide for lifecycle and retry guidance.

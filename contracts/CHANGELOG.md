@@ -5,6 +5,20 @@ While the major is 0, MINOR bumps may contain breaking changes to request
 and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
+## 11.3.1 - 2026-12-15
+
+PATCH (documentation): point every remaining download reference at the canonical
+download operations in this contract.
+
+- The download operations in `openapi.yaml` — job creation (`202` for a new job,
+  `200` for a reused active one), polling, artifact download, acknowledge, and
+  cancel — are the canonical download contract. `DOWNLOAD_CLIENT.md` is now
+  documented as a non-normative companion guide, and `README.md`, `docs/api.md`,
+  `contracts/README.md`, `AGENTS.md`, and `ROADMAP.md` (including the iOS client
+  handoff) point at `openapi.yaml` instead.
+- No schema, status code, header, error code, capability, or behavior changed.
+  `capability_version` stays at 6.
+
 ## 11.3.0 - 2026-12-14
 
 MINOR (backward-compatible response fields): add `server_id` to both pairing

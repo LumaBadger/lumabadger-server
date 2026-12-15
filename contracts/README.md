@@ -13,7 +13,7 @@ part of this contract.
 | `CHANGELOG.md` | Contract version history and the decisions behind each change. |
 | `open-questions.md` | Unresolved contract gaps and questions. Remove an item when it is settled. |
 | `../docs/api.md` | Human-readable API reference. It must agree with the canonical spec. |
-| `../DOWNLOAD_CLIENT.md` | Client-facing download job lifecycle and retry guidance. |
+| `../DOWNLOAD_CLIENT.md` | Non-normative companion guide for the download job lifecycle and retry guidance. The canonical download contract is the download operations in `openapi.yaml`. |
 
 The running server serves its generated document at `/openapi.json`, with
 interactive documentation at `/docs` and `/redoc`. The generated document is not
@@ -39,7 +39,9 @@ document they are reading.
 1. Update `openapi.yaml`.
 2. Update `types.ts` when a schema changed.
 3. Update `docs/api.md` when behavior or usage changed.
-4. Update `../DOWNLOAD_CLIENT.md` when the download contract changed.
+4. Update the download operations in `openapi.yaml` first; update
+   `../DOWNLOAD_CLIENT.md` only as a companion guide when the canonical download
+   contract changed.
 5. Add a `contracts/CHANGELOG.md` section with the new contract version, date,
    summary, and decisions.
 6. Remove resolved entries from `open-questions.md` and add new ones as needed.

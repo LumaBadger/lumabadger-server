@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.3.0
+  version: 11.3.1
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -847,7 +847,12 @@ paths:
     post:
       tags: [downloads]
       summary: Create or reuse an offline conversion job
-      description: Returns 202 for a newly created job and 200 for a reused active job.
+      description: |
+        Returns 202 for a newly created job and 200 for a reused active job.
+
+        This operation and the sibling download operations (job polling,
+        artifact download, acknowledge, and cancel) are the canonical download
+        contract. `DOWNLOAD_CLIENT.md` is a non-normative companion guide.
       operationId: create_download_api_v1_downloads_post
       x-source: openvideo_server/api/routes_downloads.py:118
       requestBody:
