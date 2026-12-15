@@ -1,4 +1,4 @@
-# Contract Deviations and Ambiguities — API v11.3.0
+# Contract Deviations and Ambiguities — API v11.4.0
 
 ## D1 — Playback response is a discriminated `oneOf` union
 
@@ -8,9 +8,17 @@
 - Proposed spec change: None required for correctness. If generated-client ergonomics matter to the server team, publish one response object with `mode` plus optional mode-specific fields, or keep the union and treat the envelope as an expected client responsibility.
 - Client impact: `Packages/OpenVideoKit/Sources/OpenVideoNetwork/OpenVideoAPIClient.swift:6` and `:214` handle the envelope and expose `PlaybackSession`. No server-side fix is needed for this item.
 
+## D3 — Direct-download capability name is not enumerated
+
+- Spec location: `contracts/openapi.yaml:1786` (`ServerInfo.capabilities` description): "The direct `download` capability (Original-file download) is always advertised."
+- Problem: The contract never enumerates the capability strings. The prose names the always-advertised direct-download capability `download`, while the client's typed enum uses `downloads` (`Packages/OpenVideoKit/Sources/OpenVideoNetwork/ServerDTOs.swift:50`). The two names cannot be reconciled from the spec alone, and the spec does not list the full capability vocabulary, so the client cannot verify that it recognizes every advertised string.
+- Evidence: `ServerInfo.capabilities` is `type: array` of `type: string` with no `enum` and no example; the only capability names the contract spells out are `download_jobs`, `download_quality_renditions`, `download`, `source_browsing`, `quality_selection`, and the HLS/transcoding names used in earlier versions.
+- Proposed spec change: publish the complete capability vocabulary as an `enum` (or an `example` list) on `ServerInfo.capabilities`, including the exact direct-download string.
+- Client impact: none today. The client never gates the original-file download path on a capability, so the `download`/`downloads` difference cannot change behavior; the enum case is currently unused (`ServerCapability.downloads`).
+
 ## No other open deviations
 
-D2 (`BrowseListing.limit` nullable) was resolved by contract v11.0.2 and removed. No additional undocumented endpoint, field, enum, request body, response schema, or status code is used by the client. Closed enums fail decoding, open capability strings remain strings, and error responses use the single documented envelope.
+D2 (`BrowseListing.limit` nullable) was resolved by contract v11.0.2 and removed. Apart from D3, no additional undocumented endpoint, field, enum, request body, response schema, or status code is used by the client. Closed enums fail decoding, open capability strings remain strings, and error responses use the single documented envelope.
 
 ## V11.1.0 status-polling behavior
 
@@ -60,3 +68,10 @@ D2 (`BrowseListing.limit` nullable) was resolved by contract v11.0.2 and removed
   server-info comparison covers both cases without a version handshake.
 - Proposed server change: none required. If the server wants clients to require
   the field, advertise a capability flag for it.
+
+## V11.4.0 conversion readiness
+
+- `GET /api/v1/server/info` recomputes conversion readiness on every request. `download_jobs` and `download_quality_renditions` are advertised only while ffmpeg and ffprobe are available and the download cache has free disk space above the configured disk buffer; the direct Original-file download stays advertised.
+- `capability_version` stays 6, so a client cannot detect the readiness behavior from the version alone and must read the capability list on every server-info response.
+- Readiness can be lost between the server-info probe and a job request, so `415`, `422`, `429`, and `503` remain expected create/poll responses; a `503` carries `FFMPEG_UNAVAILABLE` or `DISK_LOW`.
+- Client behavior: the client gates offline-conversion controls on the advertised capability list, treats `FFMPEG_UNAVAILABLE` and `DISK_LOW` on create, poll, or a failed, canceled, or expired job as readiness loss, and refreshes `GET /api/v1/server/info` so the UI reflects the current capabilities. The original-file download path is never gated on conversion readiness.
