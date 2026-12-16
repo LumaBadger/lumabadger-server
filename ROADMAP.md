@@ -236,6 +236,56 @@ Land these after P0, then cut v1.0.
       it; if the demo does not need general throttling, record that decision.
 - [ ] Docs refresh for the v1.0 flow (install, upgrade, configuration, API).
 
+### 3.1 App Store review demo server
+
+The iOS client needs a publicly reachable server over HTTPS for the App Store
+review window, and a reviewer on an unknown network must be able to pair
+without the maintainer present. The client needs **no** change: the app's
+`Info.plist` allows only local networking, so the demo host must present a
+publicly trusted certificate. The server keeps its HTTP listener; TLS
+terminates at the tunnel edge.
+
+- [ ] **Add `pairing.pin_ttl_seconds`** (default `300`, `ge=30`, `le=2592000`)
+      to `AppConfig` as a new `pairing` section, and thread it into
+      `PairingManager(pin_ttl_seconds=...)` in `main.py`. `PairingManager`
+      already accepts the TTL (`core/security.py`) and already treats a PIN as
+      single-use until consumed, so this is configuration plumbing: the new
+      section, the admin window fields, `docs/configuration.md`,
+      `example.yaml`, and unit tests for the default, an overridden value, and
+      out-of-range rejection. `config_version` stays `2`; a new section with
+      defaults does not invalidate older configs.
+- [ ] **Add `pairing.pin_max_uses`** (default `1`). A PIN is currently consumed
+      on the first successful pairing. Allow a configured number of successful
+      pairings per issued PIN so a reviewer who mistypes once, or pairs a
+      second device, is not locked out mid-review. Issuing a new PIN still
+      invalidates the previous one. Cover use-count exhaustion with a unit
+      test.
+- [ ] **Document the long-lived-PIN posture** in `docs/access.md`: the PIN
+      rotation paragraph must state that a configured TTL extends the window,
+      that a multi-use PIN stays valid until its uses are exhausted or a new
+      PIN is issued, and that the PIN is a bearer secret for the whole window.
+      Correct `docs/configuration.md`, which refers to a browser pairing page
+      that does not exist; the PIN is shown in the admin window. Review whether
+      the `POST /api/v1/auth/pair` failure text in `contracts/openapi.yaml`
+      needs to mention an exhausted PIN. If the contract changes, ship
+      `contracts/openapi.yaml`, `contracts/types.ts` if affected, `docs/api.md`,
+      and a `contracts/CHANGELOG.md` section with `info.version` bumped in the
+      same commit.
+- [ ] **Publish the demo server over HTTPS.** Use an ngrok free static dev
+      domain or Tailscale Funnel in front of the server on `127.0.0.1`.
+      Funnel needs the open-source Tailscale build on macOS; ngrok free caps
+      data transfer at 1 GB/month, so keep the demo library small. Set
+      `network.trusted_proxies` to the tunnel's loopback address so the server
+      reads `X-Forwarded-For` and the loopback-only PIN endpoint stays
+      unreachable from the public internet, and set `network.advertised_urls`
+      to the public HTTPS base URL. Confirm the tunnel's long-transfer
+      behavior before relying on Direct Play; HLS segments are the safer path.
+- [ ] **Put the demo PIN in the App Review notes.** Mint it with a multi-day
+      `pairing.pin_ttl_seconds` and a `pairing.pin_max_uses` above `1`, then
+      paste it into the review notes alongside the server URL. No browser
+      pairing page is needed. Rotate the PIN and revoke the reviewer's device
+      after the review window closes.
+
 ---
 
 ## 4. P2 — Post-1.0
