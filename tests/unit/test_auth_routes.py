@@ -11,7 +11,12 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
+from openvideo_server.config import (
+    AppConfig,
+    NetworkConfig,
+    PairingConfig,
+    SourceConfig,
+)
 from openvideo_server.core.security import hash_client_token
 from openvideo_server.discovery.bonjour import server_id_for
 from openvideo_server.main import create_app
@@ -64,6 +69,45 @@ async def _pair(
     )
     assert response.status_code == 201
     return response.json()
+
+
+@pytest.mark.asyncio
+async def test_configured_pairing_ttl_and_uses_are_applied(tmp_path: Path) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir(exist_ok=True)
+    (source_path / "clip.mp4").write_bytes(b"video")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            pairing=PairingConfig(pin_ttl_seconds=3600, pin_max_uses=2),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+    )
+
+    async with _client_for(app) as client:
+        pin_response = await client.post("/api/v1/auth/pin")
+
+        assert pin_response.status_code == 200
+        body = pin_response.json()
+        assert body["expires_in_seconds"] == 3600
+        pin = body["pin"]
+        first = await client.post(
+            "/api/v1/auth/pair",
+            json={"device_name": "First iPad", "pin": pin},
+        )
+        second = await client.post(
+            "/api/v1/auth/pair",
+            json={"device_name": "Second iPad", "pin": pin},
+        )
+        third = await client.post(
+            "/api/v1/auth/pair",
+            json={"device_name": "Third iPad", "pin": pin},
+        )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert third.status_code == 401
 
 
 @pytest.mark.asyncio

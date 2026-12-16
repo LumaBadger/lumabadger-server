@@ -245,7 +245,7 @@ without the maintainer present. The client needs **no** change: the app's
 publicly trusted certificate. The server keeps its HTTP listener; TLS
 terminates at the tunnel edge.
 
-- [ ] **Add `pairing.pin_ttl_seconds`** (default `300`, `ge=30`, `le=2592000`)
+- [x] **Add `pairing.pin_ttl_seconds`** (default `300`, `ge=30`, `le=2592000`)
       to `AppConfig` as a new `pairing` section, and thread it into
       `PairingManager(pin_ttl_seconds=...)` in `main.py`. `PairingManager`
       already accepts the TTL (`core/security.py`) and already treats a PIN as
@@ -254,13 +254,13 @@ terminates at the tunnel edge.
       `example.yaml`, and unit tests for the default, an overridden value, and
       out-of-range rejection. `config_version` stays `2`; a new section with
       defaults does not invalidate older configs.
-- [ ] **Add `pairing.pin_max_uses`** (default `1`). A PIN is currently consumed
+- [x] **Add `pairing.pin_max_uses`** (default `1`). A PIN is currently consumed
       on the first successful pairing. Allow a configured number of successful
       pairings per issued PIN so a reviewer who mistypes once, or pairs a
       second device, is not locked out mid-review. Issuing a new PIN still
       invalidates the previous one. Cover use-count exhaustion with a unit
       test.
-- [ ] **Document the long-lived-PIN posture** in `docs/access.md`: the PIN
+- [x] **Document the long-lived-PIN posture** in `docs/access.md`: the PIN
       rotation paragraph must state that a configured TTL extends the window,
       that a multi-use PIN stays valid until its uses are exhausted or a new
       PIN is issued, and that the PIN is a bearer secret for the whole window.
@@ -270,7 +270,9 @@ terminates at the tunnel edge.
       needs to mention an exhausted PIN. If the contract changes, ship
       `contracts/openapi.yaml`, `contracts/types.ts` if affected, `docs/api.md`,
       and a `contracts/CHANGELOG.md` section with `info.version` bumped in the
-      same commit.
+      same commit. Done: the contract is unchanged — an exhausted PIN returns
+      the existing `401 Invalid or expired pairing PIN`, so no contract version
+      bump is needed.
 - [ ] **Publish the demo server over HTTPS.** Use an ngrok free static dev
       domain or Tailscale Funnel in front of the server on `127.0.0.1`.
       Funnel needs the open-source Tailscale build on macOS; ngrok free caps

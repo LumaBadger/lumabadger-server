@@ -11,6 +11,7 @@ from openvideo_server.config import (
     DownloadConfig,
     LoggingConfig,
     NetworkConfig,
+    PairingConfig,
     PlaybackConfig,
     SourceConfig,
     load_config,
@@ -79,6 +80,40 @@ def test_download_config_rejects_out_of_range_values(
 ) -> None:
     with pytest.raises(ValidationError):
         DownloadConfig(**values)
+
+
+def test_pairing_config_defaults() -> None:
+    config = AppConfig()
+
+    assert config.pairing.pin_ttl_seconds == 300
+    assert config.pairing.pin_max_uses == 1
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"pin_ttl_seconds": 29},
+        {"pin_ttl_seconds": 2_592_001},
+        {"pin_max_uses": 0},
+        {"pin_max_uses": 101},
+    ],
+)
+def test_pairing_config_rejects_out_of_range_values(values: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        PairingConfig(**values)
+
+
+def test_load_config_reads_pairing_section(tmp_path: Path) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "pairing:\n  pin_ttl_seconds: 604800\n  pin_max_uses: 3\n",
+        encoding="utf-8",
+    )
+
+    config = load_config(config_file)
+
+    assert config.pairing.pin_ttl_seconds == 604800
+    assert config.pairing.pin_max_uses == 3
 
 
 def test_playback_transcode_storage_defaults() -> None:

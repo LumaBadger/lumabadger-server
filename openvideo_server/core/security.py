@@ -6,9 +6,10 @@ import math
 import secrets
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 DEFAULT_PIN_TTL_SECONDS = 300
+DEFAULT_PIN_MAX_USES = 1
 DEFAULT_MAX_FAILED_ATTEMPTS = 5
 DEFAULT_LOCKOUT_SECONDS = 300
 DEFAULT_MAX_TRACKED_SOURCES = 1_024
@@ -25,10 +26,12 @@ class PairingLockedOutError(Exception):
 
 @dataclass(frozen=True)
 class ActivePin:
-    """A short-lived pairing PIN and its absolute expiry timestamp."""
+    """A short-lived pairing PIN, its expiry, and its remaining uses."""
 
     pin: str
     expires_at: float
+    max_uses: int = 1
+    uses_remaining: int = 1
 
 
 @dataclass
@@ -41,23 +44,27 @@ class _SourceAttempts:
 
 
 class PairingManager:
-    """Issue and consume single-use, short-lived pairing PINs."""
+    """Issue and consume short-lived pairing PINs with a bounded use count."""
 
     def __init__(
         self,
         *,
         pin_ttl_seconds: int = DEFAULT_PIN_TTL_SECONDS,
+        pin_max_uses: int = DEFAULT_PIN_MAX_USES,
         max_failed_attempts: int = DEFAULT_MAX_FAILED_ATTEMPTS,
         lockout_seconds: int = DEFAULT_LOCKOUT_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
         if pin_ttl_seconds <= 0:
             raise ValueError("pin_ttl_seconds must be positive")
+        if pin_max_uses <= 0:
+            raise ValueError("pin_max_uses must be positive")
         if max_failed_attempts <= 0:
             raise ValueError("max_failed_attempts must be positive")
         if lockout_seconds <= 0:
             raise ValueError("lockout_seconds must be positive")
         self._pin_ttl_seconds = pin_ttl_seconds
+        self._pin_max_uses = pin_max_uses
         self._max_failed_attempts = max_failed_attempts
         self._lockout_seconds = lockout_seconds
         self._clock = clock
@@ -70,7 +77,12 @@ class PairingManager:
         async with self._lock:
             pin = f"{secrets.randbelow(1_000_000):06d}"
             expires_at = self._clock() + self._pin_ttl_seconds
-            active = ActivePin(pin=pin, expires_at=expires_at)
+            active = ActivePin(
+                pin=pin,
+                expires_at=expires_at,
+                max_uses=self._pin_max_uses,
+                uses_remaining=self._pin_max_uses,
+            )
             self._active_pin = active
             return active
 
@@ -85,11 +97,13 @@ class PairingManager:
         *,
         source: str = "default",
     ) -> bool:
-        """Validate a PIN once, consuming it on success.
+        """Validate a PIN, consuming one of its uses on success.
 
-        Failed attempts are tracked per requesting source so one client cannot
-        lock out every other client. Raises PairingLockedOutError for that
-        source after repeated failed guesses.
+        A PIN issued with `pin_max_uses` greater than one stays valid until its
+        uses are exhausted, it expires, or a newer PIN replaces it. Failed
+        attempts are tracked per requesting source so one client cannot lock
+        out every other client. Raises PairingLockedOutError for that source
+        after repeated failed guesses.
         """
         async with self._lock:
             attempts = self._attempts_for(source)
@@ -105,7 +119,11 @@ class PairingManager:
                     attempts.failed_attempts = 0
                     raise PairingLockedOutError(self._lockout_seconds)
                 return False
-            self._active_pin = None
+            remaining = active.uses_remaining - 1
+            if remaining <= 0:
+                self._active_pin = None
+            else:
+                self._active_pin = replace(active, uses_remaining=remaining)
             self._source_attempts.pop(source, None)
             return True
 

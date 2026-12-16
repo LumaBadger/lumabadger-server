@@ -203,7 +203,10 @@ def create_app(
         transcode_root,
         ffmpeg_executable=resolved_binaries.ffmpeg,
     )
-    pairing_manager = PairingManager()
+    pairing_manager = PairingManager(
+        pin_ttl_seconds=config.pairing.pin_ttl_seconds,
+        pin_max_uses=config.pairing.pin_max_uses,
+    )
     download_cache_directory_path = cache_roots[2]
     download_manager = DownloadManager(
         config.download,

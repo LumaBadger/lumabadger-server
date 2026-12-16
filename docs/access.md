@@ -10,8 +10,13 @@ playback-history routes require a bearer token. Pairing is mandatory: request a
 six-digit PIN from the server host itself via `POST /api/v1/auth/pin`, then
 exchange it at the public `POST /api/v1/auth/pair` endpoint for a device bearer
 token. Only one PIN is active at a time; requesting a new one immediately
-replaces the previous PIN. Each PIN is single-use and expires after five minutes.
-After five failed guesses, the requesting client address is locked out for five
+replaces the previous PIN. A PIN expires after five minutes by default
+(`pairing.pin_ttl_seconds`) and is single-use by default
+(`pairing.pin_max_uses`). When a PIN is configured with more than one use, it
+stays valid until its uses are exhausted, it expires, or a newer PIN replaces
+it. A longer lifetime turns the PIN into a bearer secret for the whole window,
+so widen both settings only for a short, intentional pairing session. After
+five failed guesses, the requesting client address is locked out for five
 minutes; other clients are unaffected. Both responses include the server's
 `server_id`, so clients can associate the PIN and token with the intended server.
 

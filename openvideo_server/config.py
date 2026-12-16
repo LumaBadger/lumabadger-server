@@ -106,6 +106,11 @@ class NetworkConfig(StrictModel):
         return normalized
 
 
+class PairingConfig(StrictModel):
+    pin_ttl_seconds: int = Field(default=300, ge=30, le=2592000)
+    pin_max_uses: int = Field(default=1, ge=1, le=100)
+
+
 class PlaybackConfig(StrictModel):
     max_simultaneous_transcodes: int = Field(default=2, ge=1)
     hardware_acceleration: bool = True
@@ -172,6 +177,7 @@ class AppConfig(StrictModel):
     config_version: Literal[2] = 2
     server: ServerConfig = Field(default_factory=ServerConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
+    pairing: PairingConfig = Field(default_factory=PairingConfig)
     playback: PlaybackConfig = Field(default_factory=PlaybackConfig)
     sources: list[SourceConfig] = Field(default_factory=list)
     cache: CacheConfig = Field(default_factory=CacheConfig)

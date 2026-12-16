@@ -233,6 +233,8 @@ const FIELDS = [
   { path: "network.remote_access_enabled", label: "Allow connections from other devices", type: "checkbox", hint: "When off, direct connections from other devices are blocked; the bind address controls which network connections the server can receive." },
   { path: "network.trusted_proxies", label: "Trusted proxies (comma separated)", type: "list", hint: "Proxy IPs or CIDRs whose forwarded client address is trusted." },
   { path: "network.advertised_urls", label: "Advertised URLs (comma separated)", type: "list", hint: "Client-facing http/https base URLs for a proxy, VPN, or DDNS; HTTPS recommended." },
+  { path: "pairing.pin_ttl_seconds", label: "Pairing PIN lifetime (seconds)", type: "number", min: 30, max: 2592000, hint: "How long an issued pairing PIN stays valid before it expires." },
+  { path: "pairing.pin_max_uses", label: "Pairing PIN uses", type: "number", min: 1, max: 100, hint: "How many devices one issued PIN can pair before it stops working." },
   { path: "playback.max_simultaneous_transcodes", label: "Max simultaneous transcodes", type: "number", min: 1, hint: "Concurrent HLS sessions; extra requests get 429." },
   { path: "playback.hardware_acceleration", label: "Hardware acceleration", type: "checkbox", hint: "Use VideoToolbox encoders when available." },
   { path: "playback.preferred_video_codec", label: "Preferred video codec", type: "text", hint: "h264 or hevc; anything else falls back to h264." },

@@ -41,6 +41,25 @@ async def test_verify_and_consume_pin_is_single_use() -> None:
 
 
 @pytest.mark.asyncio
+async def test_pin_can_be_used_more_than_once_when_configured() -> None:
+    manager = PairingManager(pin_max_uses=2)
+    active = await manager.issue_pin()
+
+    assert active.max_uses == 2
+    assert active.uses_remaining == 2
+    assert await manager.verify_and_consume_pin(active.pin) is True
+    assert await manager.has_active_pin() is True
+    assert await manager.verify_and_consume_pin(active.pin) is True
+    assert await manager.has_active_pin() is False
+    assert await manager.verify_and_consume_pin(active.pin) is False
+
+
+def test_pin_max_uses_must_be_positive() -> None:
+    with pytest.raises(ValueError):
+        PairingManager(pin_max_uses=0)
+
+
+@pytest.mark.asyncio
 async def test_wrong_pin_does_not_consume_active_pin() -> None:
     manager = PairingManager()
     active = await manager.issue_pin()

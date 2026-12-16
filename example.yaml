@@ -50,6 +50,12 @@ network:
   # order.
   advertised_urls: [] # e.g. ["https://media.example.com:8443"]
 
+pairing:
+  # How long an issued pairing PIN stays valid (30-2592000 seconds).
+  pin_ttl_seconds: 300
+  # How many devices one issued PIN can pair before it stops working.
+  pin_max_uses: 1
+
 playback:
   # Maximum number of concurrent HLS transcode sessions (>= 1). Requests beyond
   # this limit are rejected (429/503) until a slot frees up.

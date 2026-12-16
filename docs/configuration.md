@@ -34,6 +34,10 @@ network:
   trusted_proxies: [] # e.g. ["127.0.0.1/32", "::1/128"]
   advertised_urls: [] # e.g. ["https://media.example.com:8443"]
 
+pairing:
+  pin_ttl_seconds: 300
+  pin_max_uses: 1
+
 playback:
   max_simultaneous_transcodes: 2
   hardware_acceleration: true # VideoToolbox (Apple Silicon)
@@ -79,9 +83,16 @@ logging:
 | Key | Type | Default | Purpose |
 |---|---|---|---|
 | `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
-| `remote_access_enabled` | boolean | `true` | When `false`, direct requests from other devices receive `403`, including the browser pairing page. This does not change which network interfaces the server listens on; `bind_address` controls that. |
+| `remote_access_enabled` | boolean | `true` | When `false`, direct requests from other devices receive `403`. This does not change which network interfaces the server listens on; `bind_address` controls that. |
 | `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
 | `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. Use it to advertise a virtual or VPN interface address that automatic LAN discovery intentionally skips. |
+
+## `pairing`
+
+| Key | Type | Default | Purpose |
+|---|---|---|---|
+| `pin_ttl_seconds` | integer, 30-2592000 | `300` | Seconds an issued pairing PIN stays valid. After this the PIN is rejected as expired. Raise it only for a short, intentional pairing window such as an App Store review demo. |
+| `pin_max_uses` | integer, 1-100 | `1` | How many devices one issued PIN can pair. The PIN is consumed after its last use; issuing a new PIN always replaces the current one. |
 
 ## `playback`
 
