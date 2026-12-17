@@ -148,7 +148,7 @@ ADMIN_HTML = """<!doctype html>
   </div>
   <div class="actions">
     <button id="refresh">Refresh</button>
-    <button id="restart" class="danger">Restart server</button>
+    <button id="restart" class="danger hidden" title="Restart the OpenVideo server so it picks up new settings.">Restart server</button>
   </div>
 </header>
 <div id="banner" class="banner hidden"></div>
@@ -258,6 +258,11 @@ const FIELDS = [
 
 let settingsState = null;
 let booted = false;
+let bannerMessage = "";
+let bannerKind = "";
+
+const RESTART_BANNER = "Settings on disk differ from the running server. Restart to apply them.";
+const MANUAL_RESTART_BANNER = "Settings on disk differ from the running server. Restart the server from the terminal to apply them.";
 
 function el(id) {
   return document.getElementById(id);
@@ -295,6 +300,8 @@ async function call(method) {
 
 function showBanner(message, kind) {
   const banner = el("banner");
+  bannerMessage = message || "";
+  bannerKind = kind || "";
   if (!message) {
     banner.className = "banner hidden";
     banner.textContent = "";
@@ -302,6 +309,14 @@ function showBanner(message, kind) {
   }
   banner.textContent = message;
   banner.className = "banner " + (kind || "info");
+}
+
+function clearBanner() {
+  showBanner("", "");
+}
+
+function bannerIs(message) {
+  return bannerMessage === message;
 }
 
 function formatTime(seconds) {
@@ -356,8 +371,29 @@ async function loadStatus() {
   el("status-database").textContent = status.database_path;
   el("status-ffmpeg").textContent = status.ffmpeg;
   el("status-ffprobe").textContent = status.ffprobe;
+  updateRestartButton(status);
+  updateRestartBanner(status);
+}
+
+function updateRestartButton(status) {
+  const button = el("restart");
+  const available = Boolean(status.restart_available);
+  button.className = available ? "danger" : "danger hidden";
+  button.title = available
+    ? "Restart the OpenVideo server."
+    : (status.restart_detail || "This server cannot restart itself.");
+}
+
+function updateRestartBanner(status) {
   if (status.restart_required) {
-    showBanner("Settings on disk differ from the running server. Restart to apply them.", "warn");
+    showBanner(
+      status.restart_available ? RESTART_BANNER : MANUAL_RESTART_BANNER,
+      "warn"
+    );
+    return;
+  }
+  if (bannerIs(RESTART_BANNER) || bannerIs(MANUAL_RESTART_BANNER)) {
+    clearBanner();
   }
 }
 
@@ -602,7 +638,9 @@ function maintenanceMessage(message) {
 function boot() {
   if (booted) return;
   booted = true;
-  el("refresh").addEventListener("click", function () { refreshAll(); });
+  el("refresh").addEventListener("click", function (event) {
+    busy(event.target, refreshAll);
+  });
   el("save-settings").addEventListener("click", function (event) {
     busy(event.target, saveSettings);
   });
@@ -656,7 +694,11 @@ function boot() {
 }
 
 function refreshAll() {
-  Promise.all([loadStatus(), loadSettings(), loadDevices()]).catch(function (error) {
+  return Promise.all([loadStatus(), loadSettings(), loadDevices()]).then(function () {
+    if (bannerKind === "error") {
+      clearBanner();
+    }
+  }).catch(function (error) {
     showBanner(error.message, "error");
     el("server-meta").textContent = "Could not reach the OpenVideo server.";
   });

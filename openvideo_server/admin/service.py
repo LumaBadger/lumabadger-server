@@ -12,7 +12,7 @@ import logging
 import os
 import shutil
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,13 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, ValidationError
 
 from openvideo_server import __version__, runtime
+from openvideo_server.admin.restart import (
+    BACKGROUND_MODE,
+    LAUNCH_AGENT_MODE,
+    RestartCapability,
+    detect_restart_capability,
+    spawn_background_restart,
+)
 from openvideo_server.api.dependencies import DeviceAuthCache
 from openvideo_server.config import AppConfig, ConfigError, load_config
 from openvideo_server.core.security import PairingManager
@@ -82,6 +89,9 @@ class StatusResponse(BaseModel):
     port: int
     require_pairing: bool
     restart_required: bool
+    restart_available: bool
+    restart_mode: str
+    restart_detail: str
     paired_devices: int
     ffmpeg: str
     ffprobe: str
@@ -106,11 +116,14 @@ class _AdminState:
     pairing_manager: PairingManager
     cache_directories: Sequence[Path]
     binaries: BinaryPaths
-    restart_runner: Callable[[], None]
+    restart_runner: Callable[[], None] | None
     restart_delay_seconds: float = 0.5
     auth_cache: DeviceAuthCache | None = None
+    restart_capability: RestartCapability | None = None
+    restart_spawner: Callable[[Path], Awaitable[None]] | None = None
     maintenance_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     write_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    restart_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 def create_admin_app(
@@ -121,11 +134,19 @@ def create_admin_app(
     pairing_manager: PairingManager,
     cache_directories: Sequence[Path] = (),
     binaries: BinaryPaths | None = None,
-    restart_runner: Callable[[], None] = restart_launch_agent,
+    restart_runner: Callable[[], None] | None = None,
     restart_delay_seconds: float = 0.5,
     auth_cache: DeviceAuthCache | None = None,
+    restart_capability: RestartCapability | None = None,
+    restart_spawner: Callable[[Path], Awaitable[None]] | None = None,
 ) -> FastAPI:
     """Build the ASGI app that the server hosts on its Unix socket."""
+    capability = restart_capability
+    if capability is None and restart_runner is not None:
+        capability = RestartCapability(
+            LAUNCH_AGENT_MODE,
+            "The server can restart itself.",
+        )
     state = _AdminState(
         running_config=config,
         config_path=Path(config_path).expanduser(),
@@ -136,6 +157,8 @@ def create_admin_app(
         restart_runner=restart_runner,
         restart_delay_seconds=restart_delay_seconds,
         auth_cache=auth_cache,
+        restart_capability=capability,
+        restart_spawner=restart_spawner,
     )
     app = FastAPI(title="OpenVideo Admin", version=__version__)
     app.state.admin = state
@@ -143,6 +166,7 @@ def create_admin_app(
     @app.get("/admin/api/status")
     async def status() -> StatusResponse:
         snapshot = _settings_snapshot(state)
+        capability = await _restart_capability(state)
         return StatusResponse(
             name=state.running_config.server.name,
             version=__version__,
@@ -152,6 +176,9 @@ def create_admin_app(
             port=state.running_config.server.port,
             require_pairing=True,
             restart_required=snapshot.restart_required,
+            restart_available=capability.available,
+            restart_mode=capability.mode,
+            restart_detail=capability.detail,
             paired_devices=await _count_devices(state.database_path),
             ffmpeg=state.binaries.ffmpeg,
             ffprobe=state.binaries.ffprobe,
@@ -236,6 +263,9 @@ def create_admin_app(
 
     @app.post("/admin/api/restart", status_code=202)
     async def restart(background: BackgroundTasks) -> MaintenanceResult:
+        capability = await _restart_capability(state)
+        if not capability.available:
+            raise HTTPException(status_code=409, detail=capability.detail)
         background.add_task(
             _request_restart,
             state,
@@ -354,10 +384,34 @@ async def _reset_database(database_path: Path) -> None:
         await database.commit()
 
 
-def _request_restart(state: _AdminState, delay_seconds: float) -> None:
+async def _restart_capability(state: _AdminState) -> RestartCapability:
+    capability = state.restart_capability
+    if capability is not None:
+        return capability
+    async with state.restart_lock:
+        capability = state.restart_capability
+        if capability is None:
+            capability = await detect_restart_capability()
+            state.restart_capability = capability
+    return capability
+
+
+async def _request_restart(state: _AdminState, delay_seconds: float) -> None:
     if delay_seconds > 0:
-        time.sleep(delay_seconds)
+        await asyncio.sleep(delay_seconds)
+    capability = await _restart_capability(state)
+    if capability.mode == BACKGROUND_MODE:
+        spawner = state.restart_spawner or spawn_background_restart
+        try:
+            await spawner(state.config_path)
+        except OSError:
+            logger.warning(
+                "Could not start the background restart helper",
+                exc_info=True,
+            )
+        return
+    runner = state.restart_runner or restart_launch_agent
     try:
-        state.restart_runner()
+        await asyncio.to_thread(runner)
     except LaunchAgentError:
         logger.warning("Could not restart the LaunchAgent", exc_info=True)

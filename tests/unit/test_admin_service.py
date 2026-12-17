@@ -1,11 +1,18 @@
 """Tests for the local admin service."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import yaml
 from fastapi.testclient import TestClient
 
+from openvideo_server.admin.restart import (
+    BACKGROUND_MODE,
+    LAUNCH_AGENT_MODE,
+    UNAVAILABLE_MODE,
+    RestartCapability,
+)
 from openvideo_server.admin.service import create_admin_app
 from openvideo_server.config import load_config
 from openvideo_server.core.security import PairingManager
@@ -24,6 +31,8 @@ def _make_app(
     *,
     restart_runner=None,
     restart_delay_seconds: float = 0,
+    restart_capability: RestartCapability | None = None,
+    restart_spawner: Callable[[Path], Awaitable[None]] | None = None,
 ):
     config_path = tmp_path / "config.yaml"
     config_path.write_text("server:\n  name: Test Server\n", encoding="utf-8")
@@ -42,6 +51,8 @@ def _make_app(
         cache_directories=cache_directories,
         restart_runner=restart_runner or (lambda: None),
         restart_delay_seconds=restart_delay_seconds,
+        restart_capability=restart_capability,
+        restart_spawner=restart_spawner,
     )
     return app, config_path, database_path, cache_directories
 
@@ -134,6 +145,9 @@ def test_status_reports_running_configuration(tmp_path: Path) -> None:
     assert body["database_path"] == str(database_path)
     assert body["paired_devices"] == 0
     assert body["restart_required"] is False
+    assert body["restart_available"] is True
+    assert body["restart_mode"] == LAUNCH_AGENT_MODE
+    assert body["restart_detail"]
 
 
 def test_settings_read_returns_effective_values(tmp_path: Path) -> None:
@@ -411,3 +425,49 @@ def test_restart_invokes_launch_agent(tmp_path: Path) -> None:
 
     assert response.status_code == 202
     assert calls == ["restart"]
+
+
+def test_restart_is_refused_when_the_server_cannot_restart_itself(
+    tmp_path: Path,
+) -> None:
+    app, _, _, _ = _make_app(
+        tmp_path,
+        restart_capability=RestartCapability(
+            UNAVAILABLE_MODE,
+            "This server was not started by the LaunchAgent or in the background.",
+        ),
+    )
+
+    with TestClient(app) as client:
+        status = client.get("/admin/api/status")
+        response = client.post("/admin/api/restart")
+
+    assert status.json()["restart_available"] is False
+    assert status.json()["restart_mode"] == UNAVAILABLE_MODE
+    assert response.status_code == 409
+    assert "not started by the LaunchAgent" in response.json()["detail"]
+
+
+def test_restart_hands_a_background_server_to_the_cli_helper(tmp_path: Path) -> None:
+    spawned: list[Path] = []
+
+    async def spawner(config_path: Path) -> None:
+        spawned.append(config_path)
+
+    app, config_path, _, _ = _make_app(
+        tmp_path,
+        restart_capability=RestartCapability(
+            BACKGROUND_MODE,
+            "The server runs in the background and can restart itself.",
+        ),
+        restart_spawner=spawner,
+    )
+
+    with TestClient(app) as client:
+        status = client.get("/admin/api/status")
+        response = client.post("/admin/api/restart")
+
+    assert status.json()["restart_available"] is True
+    assert status.json()["restart_mode"] == BACKGROUND_MODE
+    assert response.status_code == 202
+    assert spawned == [config_path]

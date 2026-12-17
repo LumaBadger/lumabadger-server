@@ -61,8 +61,11 @@ Background starts record their PID in
 `openvideo-server server stop` to send SIGTERM (escalating to SIGKILL after ten
 seconds) and remove the file, or `openvideo-server server restart` to stop and
 start a fresh background process. A stale PID file is removed automatically; a
-PID that belongs to another program is never signaled. Foreground servers and
-the LaunchAgent are not tracked by this file: use ++ctrl+c++ or
+PID that belongs to another program is never signaled. A PID the command cannot
+verify (for example when the process table cannot be read) is never signaled
+either: the command reports the problem, keeps the PID file, and
+`server restart` aborts instead of starting a second server. Foreground servers
+and the LaunchAgent are not tracked by this file: use ++ctrl+c++ or
 `openvideo-server agent restart` for those.
 
 ## Manage the media binaries

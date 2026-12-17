@@ -299,8 +299,16 @@ _STOP_TIMEOUT_SECONDS = 10.0
 _SERVER_COMMAND_MARKER = "openvideo_server.cli"
 
 
+class _ProcessLookupUnavailable(RuntimeError):
+    """Raised when the process table cannot be read."""
+
+
 def _server_process_command(pid: int) -> str | None:
-    """Return a process command line, or None when the process is not running."""
+    """Return a process command line, or None when the process is not running.
+
+    A lookup that cannot read the process table raises _ProcessLookupUnavailable
+    so callers do not mistake it for a process that has already exited.
+    """
     try:
         result = subprocess.run(
             ["ps", "-p", str(pid), "-o", "command="],
@@ -308,9 +316,11 @@ def _server_process_command(pid: int) -> str | None:
             text=True,
             check=False,
         )
-    except OSError:
-        return None
+    except OSError as exc:
+        raise _ProcessLookupUnavailable(f"ps could not be run ({exc})") from exc
     command = result.stdout.strip()
+    if not command and result.stderr.strip():
+        raise _ProcessLookupUnavailable(result.stderr.strip())
     return command or None
 
 
@@ -332,7 +342,13 @@ def _report_background_server() -> None:
     if pid <= 0:
         click.echo(f"Background server: unknown (invalid PID file at {pid_path})")
         return
-    command = _server_process_command(pid)
+    try:
+        command = _server_process_command(pid)
+    except _ProcessLookupUnavailable as exc:
+        click.echo(
+            f"Background server: unknown (could not read the process table: {exc})"
+        )
+        return
     if command is None:
         click.echo(
             f"Background server: not running (stale PID file at {pid_path}, pid {pid})"
@@ -417,7 +433,13 @@ def _stop_background_server() -> bool:
         pid_path.unlink(missing_ok=True)
         click.echo(f"Removed an invalid OpenVideo PID file at {pid_path}.")
         return False
-    command = _server_process_command(pid)
+    try:
+        command = _server_process_command(pid)
+    except _ProcessLookupUnavailable as exc:
+        raise click.ClickException(
+            f"Could not check whether PID {pid} is an OpenVideo server ({exc}); "
+            "refusing to stop it."
+        ) from exc
     if command is not None and _SERVER_COMMAND_MARKER not in command:
         raise click.ClickException(
             f"PID {pid} is not an OpenVideo server; refusing to stop it. "
@@ -443,7 +465,13 @@ def _stop_background_server() -> bool:
         ) from exc
     deadline = time.monotonic() + _STOP_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
-        if _server_process_command(pid) is None:
+        try:
+            running = _server_process_command(pid) is not None
+        except _ProcessLookupUnavailable as exc:
+            raise click.ClickException(
+                f"Could not confirm that PID {pid} stopped ({exc})."
+            ) from exc
+        if not running:
             break
         time.sleep(0.1)
     else:

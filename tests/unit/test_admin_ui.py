@@ -146,3 +146,23 @@ def test_settings_form_gives_every_field_a_tooltip() -> None:
 def test_sources_table_keeps_fields_it_does_not_edit() -> None:
     assert "row._source = Object.assign({}, source)" in ADMIN_HTML
     assert "Object.assign({}, rows[index]._source || {})" in ADMIN_HTML
+
+
+def test_restart_button_starts_hidden_and_follows_the_server() -> None:
+    assert 'id="restart" class="danger hidden"' in ADMIN_HTML
+    assert "function updateRestartButton(status)" in ADMIN_HTML
+    assert 'available ? "danger" : "danger hidden"' in ADMIN_HTML
+    assert "status.restart_available" in ADMIN_HTML
+
+
+def test_refresh_clears_the_stale_restart_banner() -> None:
+    assert "function updateRestartBanner(status)" in ADMIN_HTML
+    assert "bannerIs(RESTART_BANNER) || bannerIs(MANUAL_RESTART_BANNER)" in ADMIN_HTML
+    assert "clearBanner();" in ADMIN_HTML
+    assert 'if (bannerKind === "error")' in ADMIN_HTML
+
+
+def test_refresh_reloads_the_whole_window() -> None:
+    assert "Promise.all([loadStatus(), loadSettings(), loadDevices()])" in ADMIN_HTML
+    assert 'el("refresh").addEventListener("click", function (event) {' in ADMIN_HTML
+    assert "busy(event.target, refreshAll)" in ADMIN_HTML

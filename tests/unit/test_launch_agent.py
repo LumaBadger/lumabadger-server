@@ -11,6 +11,7 @@ from openvideo_server.macos.launch_agent import (
     LaunchAgentError,
     build_launch_agent_plist,
     install_launch_agent,
+    launch_agent_pid,
     resolve_server_executable,
     restart_launch_agent,
     uninstall_launch_agent,
@@ -85,3 +86,30 @@ def test_restart_kickstarts_agent() -> None:
 def test_resolve_rejects_missing_executable(tmp_path: Path) -> None:
     with pytest.raises(LaunchAgentError, match="not runnable"):
         resolve_server_executable(tmp_path / "missing")
+
+
+def test_launch_agent_pid_reads_the_running_pid() -> None:
+    calls: list[list[str]] = []
+
+    def runner(arguments: list[str]) -> tuple[int, str]:
+        calls.append(arguments)
+        return 0, "com.openvideo.server = {\n\tactive count = 1\n\tpid = 4242\n}\n"
+
+    pid = launch_agent_pid(runner=runner)
+
+    assert pid == 4242
+    assert calls == [["print", f"gui/{os.getuid()}/com.openvideo.server"]]
+
+
+def test_launch_agent_pid_is_none_when_the_agent_is_not_loaded() -> None:
+    pid = launch_agent_pid(runner=lambda arguments: (113, "Could not find service"))
+
+    assert pid is None
+
+
+def test_launch_agent_pid_is_none_without_a_pid_line() -> None:
+    pid = launch_agent_pid(
+        runner=lambda arguments: (0, "com.openvideo.server = {\n}\n")
+    )
+
+    assert pid is None

@@ -67,7 +67,15 @@ The admin window can:
 - Generate a pairing PIN for a new client.
 - Clear derived caches, optimize the SQLite database (vacuuming away playback
   history left by devices that are no longer paired), reset it after typing
-  `RESET`, and restart the LaunchAgent.
+  `RESET`, and restart the server.
+- Restart the server when it can restart itself. The "Restart server" button only
+  appears when the server was started by the LaunchAgent or as a detached
+  background process with a PID file; a server started in the foreground has no
+  way to come back, so the window hides the button and tells you to restart
+  from the terminal instead.
+- Refresh the whole window on demand. Refreshing reloads the status, settings,
+  and devices, and clears the "Settings on disk differ from the running server."
+  banner once the running configuration matches the file on disk.
 
 See [Installation](install.md#optional-admin-window) for installing the `ui`
 extra.

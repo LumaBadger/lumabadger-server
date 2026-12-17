@@ -16,7 +16,12 @@ Settings are read once at startup. After editing the file by hand or saving from
 the admin window, restart the server (`openvideo-server agent restart` for the
 LaunchAgent) to apply them. The admin window writes a `.bak` copy of the previous
 file and shows a banner while the file on disk differs from the running
-configuration.
+configuration. When the server can restart itself (the LaunchAgent, or a
+detached background server with a PID file) the window also shows a "Restart
+server" button that applies the change without leaving the terminal; a server
+started in the foreground has no way to come back, so the window hides the
+button instead. Pressing "Refresh" reloads the window and clears the banner
+once the running configuration matches the file on disk.
 
 ## Sample file
 

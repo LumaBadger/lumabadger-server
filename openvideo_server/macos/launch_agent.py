@@ -2,6 +2,7 @@
 
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -12,6 +13,9 @@ from openvideo_server import runtime
 _STANDARD_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 LaunchctlRunner = Callable[[list[str]], None]
+LaunchctlQueryRunner = Callable[[list[str]], tuple[int, str]]
+
+_PID_PATTERN = re.compile(r"^[ \t]*pid = (\d+)[ \t]*$", re.MULTILINE)
 
 
 class LaunchAgentError(Exception):
@@ -97,6 +101,38 @@ def _run_launchctl(arguments: list[str]) -> None:
         raise LaunchAgentError(
             f"launchctl {' '.join(arguments)} failed: {detail or completed.returncode}"
         )
+
+
+def _query_launchctl(arguments: list[str]) -> tuple[int, str]:
+    try:
+        completed = subprocess.run(
+            ["launchctl", *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise LaunchAgentError(f"Could not run launchctl: {exc}") from exc
+    return completed.returncode, completed.stdout
+
+
+def launch_agent_pid(
+    *,
+    label: str = runtime.LAUNCH_AGENT_LABEL,
+    runner: LaunchctlQueryRunner | None = None,
+) -> int | None:
+    """Return the PID launchd runs for the agent, or None when it is not loaded."""
+    query = runner or _query_launchctl
+    try:
+        returncode, output = query(["print", f"{_gui_domain()}/{label}"])
+    except LaunchAgentError:
+        return None
+    if returncode != 0:
+        return None
+    match = _PID_PATTERN.search(output)
+    if match is None:
+        return None
+    return int(match.group(1))
 
 
 def install_launch_agent(

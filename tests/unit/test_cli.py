@@ -437,6 +437,61 @@ def test_server_stop_refuses_to_kill_an_unrelated_process(
 
     assert result.exit_code == 1
     assert "is not an OpenVideo server" in result.output
+
+
+def test_server_stop_refuses_when_the_process_table_cannot_be_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+
+    def unavailable(pid: int) -> str | None:
+        raise cli._ProcessLookupUnavailable("ps could not be run")
+
+    def fail_kill(pid: int, signal_number: int) -> None:
+        raise AssertionError("kill must not be called")
+
+    monkeypatch.setattr(cli, "_server_process_command", unavailable)
+    monkeypatch.setattr(cli.os, "kill", fail_kill)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
+
+    assert result.exit_code == 1
+    assert "refusing to stop it" in result.output
+    assert pid_path.exists()
+
+
+def test_server_restart_does_not_start_a_second_server_when_the_stop_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text("4321\n", encoding="utf-8")
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cli.runtime, "server_pid_path", lambda: pid_path)
+
+    def unavailable(pid: int) -> str | None:
+        raise cli._ProcessLookupUnavailable("ps could not be run")
+
+    def fail_start(config_path: Path, config: object, **kwargs: object) -> None:
+        raise AssertionError("start must not be called")
+
+    monkeypatch.setattr(cli, "_server_process_command", unavailable)
+    monkeypatch.setattr(cli, "_start_background_server", fail_start)
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "server", "restart"],
+    )
+
+    assert result.exit_code == 1
+    assert "refusing to stop it" in result.output
     assert pid_path.exists()
 
 
