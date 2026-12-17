@@ -51,6 +51,9 @@ openvideo-server setup
 openvideo-server agent install
 ```
 
+`setup` ends by offering a short wizard for the server name, bind address and
+port, local network discovery, and your first media source folder.
+
 Then pair a client from the server host:
 
 ```bash

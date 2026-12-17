@@ -19,7 +19,7 @@ import uvicorn
 import yaml
 from pydantic import ValidationError
 
-from openvideo_server import __version__, runtime
+from openvideo_server import __version__, runtime, setup_wizard
 from openvideo_server.config import AppConfig, ConfigError, load_config
 from openvideo_server.macos.launch_agent import (
     LaunchAgentError,
@@ -683,6 +683,7 @@ def setup(force: bool) -> None:
     else:
         _write_default_config(config_path)
         click.echo(f"Wrote default configuration to {config_path}")
+    setup_wizard.offer_basic_setup(config_path)
     click.echo("Edit the configuration, then run 'openvideo-server server'.")
 
 

@@ -1,16 +1,10 @@
 """Methods exposed to the admin window's JavaScript context."""
 
-import re
 from pathlib import Path
 from typing import Any
 
 from openvideo_server.admin.client import AdminClient, AdminError
-
-
-def _source_id(name: str) -> str:
-    """Derive a stable source id from a folder name."""
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return slug or "source"
+from openvideo_server.config import source_id_from_name
 
 
 class AdminBridge:
@@ -54,7 +48,7 @@ class AdminBridge:
         name = Path(selected).name or selected
         return {
             "ok": True,
-            "data": {"id": _source_id(name), "name": name, "path": selected},
+            "data": {"id": source_id_from_name(name), "name": name, "path": selected},
         }
 
     def list_devices(self) -> dict[str, Any]:

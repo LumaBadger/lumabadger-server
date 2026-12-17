@@ -18,6 +18,15 @@ openvideo-server agent install
 `~/Library/Application Support/OpenVideo/bin/` (verified against recorded
 SHA-256 digests), and writes a default `config.yaml`.
 
+At the end of `setup` it offers to configure the basic settings. Answer
+`y` and the wizard walks through the server name (defaulting to your
+machine's hostname), the bind address and port, whether the server should
+advertise itself on the local network (on by default), and your first media
+source folder. For the media source, drag the folder into the terminal window
+so the path is pasted for you; the path is checked to be an existing
+directory before it is saved. Answer `n` to skip the wizard and edit
+`config.yaml` yourself.
+
 `agent install` registers `com.openvideo.server` as a LaunchAgent, so the server
 starts at login and is restarted if it exits. Launchd does not inherit a login
 shell `PATH`, so the plist invokes the absolute shim path and passes `--config`

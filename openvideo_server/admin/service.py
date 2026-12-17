@@ -9,7 +9,6 @@ TCP port.
 import asyncio
 import json
 import logging
-import os
 import shutil
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -17,11 +16,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, ValidationError
 
-from openvideo_server import __version__, runtime
+from openvideo_server import __version__
 from openvideo_server.admin.restart import (
     BACKGROUND_MODE,
     LAUNCH_AGENT_MODE,
@@ -30,7 +28,7 @@ from openvideo_server.admin.restart import (
     spawn_background_restart,
 )
 from openvideo_server.api.dependencies import DeviceAuthCache
-from openvideo_server.config import AppConfig, ConfigError, load_config
+from openvideo_server.config import AppConfig, ConfigError, load_config, write_config
 from openvideo_server.core.security import PairingManager
 from openvideo_server.macos.launch_agent import LaunchAgentError, restart_launch_agent
 from openvideo_server.media.binaries import BinaryPaths, resolve_binary_paths
@@ -311,16 +309,7 @@ def _config_values(config: AppConfig) -> dict[str, Any]:
 
 
 def _write_config(config_path: Path, config: AppConfig) -> None:
-    runtime.ensure_directory(config_path.parent)
-    if config_path.is_file():
-        shutil.copy2(config_path, config_path.with_name(f"{config_path.name}.bak"))
-    payload = yaml.safe_dump(_config_values(config), sort_keys=False)
-    temporary = config_path.with_name(f"{config_path.name}.tmp")
-    with temporary.open("w", encoding="utf-8") as handle:
-        handle.write(payload)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, config_path)
+    write_config(config_path, config)
 
 
 async def _count_devices(database_path: Path) -> int:

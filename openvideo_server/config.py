@@ -1,6 +1,10 @@
 """Application configuration models and YAML loading."""
 
 import ipaddress
+import json
+import os
+import re
+import shutil
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -14,6 +18,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from openvideo_server import runtime
 
 _CURRENT_CONFIG_VERSION = 2
 _BOOLEAN_ADAPTER = TypeAdapter(bool)
@@ -251,6 +257,28 @@ def _migrate_config(data: dict[str, object]) -> dict[str, object]:
             raise ConfigError(f"No migration is available from version {version}")
         version += 1
     return migrated
+
+
+def source_id_from_name(name: str) -> str:
+    """Derive a stable source id from a folder name."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug or "source"
+
+
+def write_config(config_path: Path, config: AppConfig) -> None:
+    """Write the configuration file, keeping a `.bak` copy of the previous one."""
+    runtime.ensure_directory(config_path.parent)
+    if config_path.is_file():
+        shutil.copy2(config_path, config_path.with_name(f"{config_path.name}.bak"))
+    payload = yaml.safe_dump(
+        json.loads(config.model_dump_json(exclude_none=True)), sort_keys=False
+    )
+    temporary = config_path.with_name(f"{config_path.name}.tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        handle.write(payload)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, config_path)
 
 
 def load_config(config_path: str | Path) -> AppConfig:

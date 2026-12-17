@@ -224,6 +224,47 @@ def test_main_reports_missing_default_config(
     assert "setup" in result.output
 
 
+def test_setup_offers_the_basic_settings_wizard(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    offered: list[Path] = []
+
+    class _Status:
+        version = "9.1"
+        directory = tmp_path / "bin"
+
+    class _Manager:
+        def install(self, *, force: bool = False) -> _Status:
+            return _Status()
+
+    monkeypatch.setattr(cli, "FFmpegManager", _Manager)
+    monkeypatch.setattr(
+        cli.runtime,
+        "application_support_directory",
+        lambda: tmp_path / "support",
+    )
+    monkeypatch.setattr(cli.runtime, "config_directory", lambda: tmp_path / "config")
+    monkeypatch.setattr(cli.runtime, "binary_directory", lambda: tmp_path / "bin")
+    monkeypatch.setattr(cli.runtime, "database_directory", lambda: tmp_path / "db")
+    monkeypatch.setattr(cli.runtime, "log_directory", lambda: tmp_path / "logs")
+    monkeypatch.setattr(
+        cli.runtime,
+        "default_config_path",
+        lambda: tmp_path / "config" / "config.yaml",
+    )
+    monkeypatch.setattr(
+        cli.setup_wizard,
+        "offer_basic_setup",
+        lambda config_path: offered.append(Path(config_path)) or True,
+    )
+
+    result = click.testing.CliRunner().invoke(cli.main, ["setup"])
+
+    assert result.exit_code == 0, result.output
+    assert offered == [tmp_path / "config" / "config.yaml"]
+
+
 def test_server_command_is_named_server_with_a_hidden_alias() -> None:
     commands = cli.main.commands
 

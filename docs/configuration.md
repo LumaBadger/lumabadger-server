@@ -7,6 +7,11 @@ being silently ignored. `openvideo-server setup` writes a default file to
 relocates the Application Support root, and `--config <path>` on any command
 points at a different file.
 
+`openvideo-server setup` can write the common settings for you: at the end of
+the command it offers a short wizard for the server name, bind address and
+port, local network discovery, and a first media source folder. It edits the
+same `config.yaml`, so the admin window can still change everything later.
+
 The managed `config_version` field identifies the configuration schema. The
 current version is `2`; unversioned files are treated as legacy version `0`,
 and version `1` files are migrated in memory. Loading does not rewrite the
