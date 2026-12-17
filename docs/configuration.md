@@ -177,6 +177,12 @@ copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
 The server also refreshes the managed copies on startup when the installed
 build predates the pinned one. An override is never replaced by that refresh.
 
+Managed builds are published for macOS on Apple Silicon only. On any other
+platform (Intel macOS, Linux, or Windows) there is no managed build to
+download: install `ffmpeg` and `ffprobe` on `PATH`, or set `binaries.ffmpeg`
+and `binaries.ffprobe` to your own copies. `openvideo-server ffmpeg status`
+reports the platform note when no managed build applies.
+
 The managed downloads are pinned to one build per architecture. When that
 archive is no longer hosted, `ffmpeg install` fails and prints the URL it
 tried, whether an `ffmpeg` was found on `PATH`, and a reminder to set

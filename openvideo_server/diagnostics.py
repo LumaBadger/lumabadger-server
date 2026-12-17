@@ -16,7 +16,12 @@ from pathlib import Path
 from openvideo_server import __version__, runtime
 from openvideo_server.config import AppConfig
 from openvideo_server.macos.launch_agent import launch_agent_pid
-from openvideo_server.media.binaries import FFmpegManager, resolve_binary_paths
+from openvideo_server.media.binaries import (
+    FFmpegManager,
+    managed_build_architecture,
+    resolve_binary_paths,
+    unsupported_platform_message,
+)
 
 SOURCE_READABLE = "readable"
 SOURCE_PERMISSION_DENIED = "permission denied"
@@ -139,7 +144,7 @@ def _binary_lines(config: AppConfig | None) -> list[str]:
         overrides.ffmpeg if overrides else None,
         overrides.ffprobe if overrides else None,
     )
-    return [
+    lines = [
         f"Managed version: {status.version}",
         f"Architecture: {status.architecture}",
         f"Directory: {status.directory}",
@@ -150,6 +155,11 @@ def _binary_lines(config: AppConfig | None) -> list[str]:
         f"ffmpeg override: {overrides.ffmpeg if overrides else None}",
         f"ffprobe override: {overrides.ffprobe if overrides else None}",
     ]
+    if managed_build_architecture() is None:
+        lines.insert(
+            3, f"Managed binaries: unavailable ({unsupported_platform_message()})"
+        )
+    return lines
 
 
 def _database_lines() -> list[str]:

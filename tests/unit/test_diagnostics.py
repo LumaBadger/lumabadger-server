@@ -142,6 +142,28 @@ def test_build_report_describes_a_missing_configuration(tmp_path: Path) -> None:
     assert "No sources configured." in sources.lines
 
 
+def test_build_report_notes_a_platform_without_a_managed_build(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(diagnostics, "launch_agent_pid", lambda: None)
+    monkeypatch.setattr(
+        diagnostics,
+        "FFmpegManager",
+        lambda: _StubManager(tmp_path),
+    )
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Linux")
+
+    sections = diagnostics.build_report(
+        config_path=tmp_path / "config.yaml",
+        config=AppConfig(),
+    )
+
+    media = next(section for section in sections if section.title == "Media binaries")
+    assert any("Managed binaries: unavailable" in line for line in media.lines)
+
+
 def test_format_report_wraps_the_sections_in_a_fenced_block(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

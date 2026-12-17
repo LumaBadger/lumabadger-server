@@ -18,15 +18,61 @@ def _archive(name: str, content: bytes) -> bytes:
 
 
 def test_current_architecture_maps_machine_names() -> None:
-    assert binaries.current_architecture("arm64") == "arm64"
-    assert binaries.current_architecture("aarch64") == "arm64"
+    assert binaries.current_architecture("arm64", system="darwin") == "arm64"
+    assert binaries.current_architecture("aarch64", system="darwin") == "arm64"
 
     for machine in ("x86_64", "amd64"):
         with pytest.raises(binaries.BinaryError, match="Apple Silicon"):
-            binaries.current_architecture(machine)
+            binaries.current_architecture(machine, system="darwin")
 
-    with pytest.raises(binaries.BinaryError):
-        binaries.current_architecture("ppc")
+    with pytest.raises(binaries.BinaryError, match="Unsupported architecture"):
+        binaries.current_architecture("ppc", system="darwin")
+
+
+def test_current_architecture_explains_other_platforms() -> None:
+    with pytest.raises(binaries.BinaryError) as failure:
+        binaries.current_architecture("x86_64", system="Linux")
+
+    message = str(failure.value)
+    assert "Apple Silicon" not in message
+    assert "No managed ffmpeg build is available for x86_64 on linux" in message
+    assert "PATH" in message
+
+
+def test_managed_build_architecture_is_macos_only() -> None:
+    assert binaries.managed_build_architecture("arm64", system="darwin") == "arm64"
+    assert binaries.managed_build_architecture("arm64", system="linux") is None
+    assert binaries.managed_build_architecture("x86_64", system="darwin") is None
+
+
+def test_status_and_install_on_a_platform_without_a_managed_build(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Linux")
+
+    manager = binaries.FFmpegManager(directory=tmp_path)
+    status = manager.status()
+
+    assert status.architecture == "x86_64"
+    assert status.installed is False
+
+    with pytest.raises(binaries.BinaryError, match="No managed ffmpeg build"):
+        manager.install()
+
+
+async def test_refresh_reports_a_platform_without_a_managed_build(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Linux")
+
+    result = await binaries.refresh_managed_binaries(directory=tmp_path)
+
+    assert result.updated is False
+    assert "not available on this platform" in result.detail
 
 
 def test_manifest_covers_supported_architecture() -> None:

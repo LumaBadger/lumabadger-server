@@ -171,6 +171,48 @@ def test_version_reports_unsupported_architecture(
     assert "ffmpeg: unavailable (Intel Macs are not supported)" in result.output
 
 
+def test_version_explains_a_platform_without_a_managed_build(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status = _binary_status(tmp_path, installed=False)
+
+    class FakeManager:
+        def status(self) -> binaries.BinaryStatus:
+            return status
+
+    monkeypatch.setattr(cli, "FFmpegManager", FakeManager)
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Linux")
+
+    result = click.testing.CliRunner().invoke(cli.main, ["--version"])
+
+    assert result.exit_code == 0, result.output
+    assert "ffmpeg: 9.1 not installed" in result.output
+    assert "No managed ffmpeg build is available for x86_64 on linux" in result.output
+    assert "Apple Silicon" not in result.output
+
+
+def test_version_explains_an_intel_mac(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status = _binary_status(tmp_path, installed=False)
+
+    class FakeManager:
+        def status(self) -> binaries.BinaryStatus:
+            return status
+
+    monkeypatch.setattr(cli, "FFmpegManager", FakeManager)
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Darwin")
+
+    result = click.testing.CliRunner().invoke(cli.main, ["--version"])
+
+    assert result.exit_code == 0, result.output
+    assert "Intel Macs are not supported" in result.output
+
+
 def test_main_loads_config_and_starts_uvicorn(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1027,3 +1069,29 @@ def test_ffmpeg_ensure_current_reports_the_result(
 
     assert result.exit_code == 0, result.output
     assert "ffmpeg 9.1 matches the pinned 9.1" in result.output
+
+
+def test_ffmpeg_status_reports_a_platform_without_a_managed_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Linux")
+
+    result = click.testing.CliRunner().invoke(cli.main, ["ffmpeg", "status"])
+
+    assert result.exit_code == 0, result.output
+    assert "Architecture: x86_64" in result.output
+    assert "Managed binaries: unavailable" in result.output
+    assert "Apple Silicon" not in result.output
+
+
+def test_ffmpeg_install_explains_a_platform_without_a_managed_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(binaries.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(binaries.platform, "system", lambda: "Linux")
+
+    result = click.testing.CliRunner().invoke(cli.main, ["ffmpeg", "install"])
+
+    assert result.exit_code == 1
+    assert "No managed ffmpeg build is available for x86_64 on linux" in result.output

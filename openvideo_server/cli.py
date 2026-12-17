@@ -32,7 +32,9 @@ from openvideo_server.main import create_app
 from openvideo_server.media.binaries import (
     BinaryError,
     FFmpegManager,
+    managed_build_architecture,
     refresh_managed_binaries,
+    unsupported_platform_message,
 )
 from openvideo_server.upgrade import UpgradeError, upgrade_installed_tool
 
@@ -118,6 +120,10 @@ def _print_version(config_path: Path | None) -> None:
         return
     if status.ffmpeg_installed:
         click.echo(f"ffmpeg: {status.version} at {status.ffmpeg_path}")
+    elif managed_build_architecture() is None:
+        click.echo(
+            f"ffmpeg: {status.version} not installed ({unsupported_platform_message()})"
+        )
     else:
         click.echo(
             f"ffmpeg: {status.version} not installed (run 'openvideo-server setup')"
@@ -748,6 +754,8 @@ def ffmpeg_status() -> None:
     click.echo(f"Directory: {status.directory}")
     click.echo(f"ffmpeg: {'installed' if status.ffmpeg_installed else 'missing'}")
     click.echo(f"ffprobe: {'installed' if status.ffprobe_installed else 'missing'}")
+    if managed_build_architecture() is None:
+        click.echo(f"Managed binaries: unavailable ({unsupported_platform_message()})")
 
 
 @ffmpeg.command("install")

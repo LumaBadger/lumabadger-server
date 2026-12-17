@@ -25,6 +25,9 @@ FFMPEG_BINARY = "ffmpeg"
 FFPROBE_BINARY = "ffprobe"
 BINARY_NAMES = (FFMPEG_BINARY, FFPROBE_BINARY)
 DOWNLOAD_TIMEOUT_SECONDS = 120
+MACOS_SYSTEM = "darwin"
+_APPLE_SILICON_MACHINES = {"arm64", "aarch64"}
+_INTEL_MACHINES = {"x86_64", "amd64"}
 _USER_AGENT = "openvideo-server/0.1"
 _VERSION_PATTERN = re.compile(r"\bversion\s+(\d+(?:\.\d+)*)")
 _EXECUTABLE_MODE = (
@@ -108,16 +111,57 @@ FFMPEG_RELEASE = BinaryRelease(
 )
 
 
-def current_architecture(machine: str | None = None) -> str:
-    """Map a platform machine name onto a supported build architecture."""
-    normalized = (machine or platform.machine()).casefold()
-    if normalized in {"arm64", "aarch64"}:
+def host_architecture(machine: str | None = None) -> str:
+    """Return the normalized machine name of this host."""
+    return (machine or platform.machine()).casefold()
+
+
+def is_macos(system: str | None = None) -> bool:
+    """Return whether this host runs macOS."""
+    resolved = system if system is not None else platform.system()
+    return resolved.casefold() == MACOS_SYSTEM
+
+
+def managed_build_architecture(
+    machine: str | None = None,
+    system: str | None = None,
+) -> str | None:
+    """Return the managed build architecture for this platform, if there is one.
+
+    The pinned downloads are macOS builds for Apple Silicon, so every other
+    platform has to supply its own ffmpeg.
+    """
+    if not is_macos(system):
+        return None
+    if host_architecture(machine) in _APPLE_SILICON_MACHINES:
         return "arm64"
-    if normalized in {"x86_64", "amd64"}:
-        raise BinaryError(
-            "Intel Macs are not supported; OpenVideo Server requires Apple Silicon."
-        )
-    raise BinaryError(f"Unsupported macOS architecture: {normalized}")
+    return None
+
+
+def unsupported_platform_message(
+    machine: str | None = None,
+    system: str | None = None,
+) -> str:
+    """Explain why this platform has no managed ffmpeg build."""
+    normalized = host_architecture(machine)
+    system_name = (system if system is not None else platform.system()).casefold()
+    if system_name == MACOS_SYSTEM and normalized in _INTEL_MACHINES:
+        return "Intel Macs are not supported; OpenVideo Server requires Apple Silicon."
+    if normalized not in _APPLE_SILICON_MACHINES | _INTEL_MACHINES:
+        return f"Unsupported architecture: {normalized}"
+    return (
+        f"No managed ffmpeg build is available for {normalized} on {system_name}. "
+        "Install ffmpeg and ffprobe on PATH, or set binaries.ffmpeg and "
+        "binaries.ffprobe in the configuration."
+    )
+
+
+def current_architecture(machine: str | None = None, system: str | None = None) -> str:
+    """Map this platform onto a supported managed build architecture."""
+    architecture = managed_build_architecture(machine, system)
+    if architecture is None:
+        raise BinaryError(unsupported_platform_message(machine, system))
+    return architecture
 
 
 def downloads_for(architecture: str | None = None) -> dict[str, BinaryDownload]:
@@ -196,11 +240,31 @@ class FFmpegManager:
         self._directory = (
             Path(directory) if directory is not None else runtime.binary_directory()
         )
-        self._architecture = architecture or current_architecture()
-        self._downloads = (
-            downloads if downloads is not None else downloads_for(self._architecture)
-        )
+        self._architecture = architecture
+        self._downloads = downloads
         self._opener = opener or _download_bytes
+        self._resolved_architecture: str | None = None
+
+    @property
+    def architecture(self) -> str:
+        """Return the architecture the managed binaries use for this platform."""
+        if self._resolved_architecture is None:
+            managed = managed_build_architecture()
+            self._resolved_architecture = (
+                managed if managed is not None else host_architecture()
+            )
+        return self._resolved_architecture
+
+    def _pinned_downloads(self) -> dict[str, BinaryDownload]:
+        """Return the pinned downloads, or explain why there are none."""
+        if self._downloads is not None:
+            return self._downloads
+        if self._architecture is None:
+            managed = managed_build_architecture()
+            if managed is None:
+                raise BinaryError(unsupported_platform_message())
+            return downloads_for(managed)
+        return downloads_for(self._architecture)
 
     def status(self) -> BinaryStatus:
         """Return the current installation state without touching the network."""
@@ -208,7 +272,7 @@ class FFmpegManager:
         ffprobe_path = self._directory / FFPROBE_BINARY
         return BinaryStatus(
             version=FFMPEG_RELEASE.version,
-            architecture=self._architecture,
+            architecture=self.architecture,
             directory=self._directory,
             ffmpeg_path=ffmpeg_path,
             ffprobe_path=ffprobe_path,
@@ -218,9 +282,10 @@ class FFmpegManager:
 
     def install(self, *, force: bool = False) -> BinaryStatus:
         """Download and verify any missing binaries, then return the status."""
+        downloads = self._pinned_downloads()
         runtime.ensure_directory(self._directory)
         for name in BINARY_NAMES:
-            download = self._downloads.get(name)
+            download = downloads.get(name)
             if download is None:
                 raise BinaryError(f"No pinned download configured for {name}")
             target = self._directory / name
@@ -363,6 +428,13 @@ async def refresh_managed_binaries(
     resolved_manager = (
         manager if manager is not None else FFmpegManager(directory=directory)
     )
+    if manager is None and managed_build_architecture() is None:
+        return BinaryRefresh(
+            False,
+            None,
+            pinned_version,
+            "managed binaries are not available on this platform",
+        )
     status = resolved_manager.status()
     if resolved_ffmpeg is not None and not _same_path(
         Path(resolved_ffmpeg),
