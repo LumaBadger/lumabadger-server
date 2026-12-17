@@ -1,10 +1,12 @@
 """Managed ffmpeg binaries and executable resolution."""
 
+import asyncio
 import hashlib
 import io
 import logging
 import os
 import platform
+import re
 import shutil
 import stat
 import tempfile
@@ -13,6 +15,7 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from openvideo_server import runtime
 
@@ -23,6 +26,7 @@ FFPROBE_BINARY = "ffprobe"
 BINARY_NAMES = (FFMPEG_BINARY, FFPROBE_BINARY)
 DOWNLOAD_TIMEOUT_SECONDS = 120
 _USER_AGENT = "openvideo-server/0.1"
+_VERSION_PATTERN = re.compile(r"\bversion\s+(\d+(?:\.\d+)*)")
 _EXECUTABLE_MODE = (
     stat.S_IRWXU | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH
 )
@@ -71,6 +75,14 @@ class BinaryStatus:
     @property
     def installed(self) -> bool:
         return self.ffmpeg_installed and self.ffprobe_installed
+
+
+class ManagedBinaryManager(Protocol):
+    """The managed binary operations a refresh needs."""
+
+    def status(self) -> BinaryStatus: ...
+
+    def update(self) -> BinaryStatus: ...
 
 
 FFMPEG_RELEASE = BinaryRelease(
@@ -267,6 +279,141 @@ def path_fallback_summary(name: str) -> str:
     if discovered is None:
         return f"No {name} was found on PATH"
     return f"A {name} is available on PATH at {discovered}"
+
+
+def parse_binary_version(output: str) -> str | None:
+    """Return the version number reported by `ffmpeg -version` output."""
+    for line in output.splitlines():
+        match = _VERSION_PATTERN.search(line)
+        if match is not None:
+            return match.group(1)
+    return None
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """Return a comparable tuple for a dotted version string."""
+    numbers: list[int] = []
+    for component in version.split("."):
+        leading = re.match(r"\d+", component.strip())
+        if leading is None:
+            break
+        numbers.append(int(leading.group(0)))
+    return tuple(numbers)
+
+
+def is_older_version(installed: str, pinned: str) -> bool:
+    """Return whether the installed version predates the pinned version."""
+    installed_key = version_key(installed)
+    pinned_key = version_key(pinned)
+    if not installed_key or not pinned_key:
+        return False
+    length = len(pinned_key)
+    comparable = installed_key[:length] + (0,) * max(0, length - len(installed_key))
+    return comparable < pinned_key
+
+
+async def detect_binary_version(executable: str) -> str | None:
+    """Return the version an installed binary reports, or None when unknown."""
+    try:
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            "-version",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError:
+        return None
+    stdout, _ = await process.communicate()
+    if process.returncode != 0:
+        return None
+    return parse_binary_version(stdout.decode("utf-8", "replace"))
+
+
+@dataclass(frozen=True)
+class BinaryRefresh:
+    """Outcome of comparing the managed binaries with the pinned release."""
+
+    updated: bool
+    installed_version: str | None
+    pinned_version: str
+    detail: str
+
+
+async def refresh_managed_binaries(
+    *,
+    ffmpeg_override: str | None = None,
+    ffprobe_override: str | None = None,
+    resolved_ffmpeg: str | None = None,
+    directory: str | Path | None = None,
+    manager: ManagedBinaryManager | None = None,
+) -> BinaryRefresh:
+    """Update the managed binaries when the installed build predates the pin.
+
+    Custom binary paths are never replaced, and only the managed copies in the
+    binary directory are ever touched.
+    """
+    pinned_version = FFMPEG_RELEASE.version
+    if ffmpeg_override or ffprobe_override:
+        return BinaryRefresh(
+            False,
+            None,
+            pinned_version,
+            "custom binary paths are configured",
+        )
+    resolved_manager = (
+        manager if manager is not None else FFmpegManager(directory=directory)
+    )
+    status = resolved_manager.status()
+    if resolved_ffmpeg is not None and not _same_path(
+        Path(resolved_ffmpeg),
+        status.ffmpeg_path,
+    ):
+        return BinaryRefresh(
+            False,
+            None,
+            pinned_version,
+            "the server is not using the managed ffmpeg",
+        )
+    if not status.installed:
+        return BinaryRefresh(
+            False,
+            None,
+            pinned_version,
+            "the managed binaries are not installed",
+        )
+    installed_version = await detect_binary_version(str(status.ffmpeg_path))
+    if installed_version is None:
+        return BinaryRefresh(
+            False,
+            None,
+            pinned_version,
+            "the installed ffmpeg version could not be read",
+        )
+    if not is_older_version(installed_version, pinned_version):
+        return BinaryRefresh(
+            False,
+            installed_version,
+            pinned_version,
+            f"ffmpeg {installed_version} matches the pinned {pinned_version}",
+        )
+    logger.info(
+        "Updating the managed ffmpeg from %s to %s", installed_version, pinned_version
+    )
+    await asyncio.to_thread(resolved_manager.update)
+    return BinaryRefresh(
+        True,
+        installed_version,
+        pinned_version,
+        f"updated the managed ffmpeg from {installed_version} to {pinned_version}",
+    )
+
+
+def _same_path(left: Path, right: Path) -> bool:
+    """Return whether two paths point at the same location."""
+    try:
+        return left.expanduser().resolve() == right.expanduser().resolve()
+    except OSError:
+        return False
 
 
 def _download_bytes(url: str) -> bytes:

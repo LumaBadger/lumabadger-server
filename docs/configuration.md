@@ -174,6 +174,8 @@ Each binary is resolved in this order: the `binaries.*` override, the managed
 copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
 `openvideo-server ffmpeg status`, `openvideo-server ffmpeg install --force`, or
 `openvideo-server ffmpeg update` to inspect or refresh the managed copies.
+The server also refreshes the managed copies on startup when the installed
+build predates the pinned one. An override is never replaced by that refresh.
 
 The managed downloads are pinned to one build per architecture. When that
 archive is no longer hosted, `ffmpeg install` fails and prints the URL it

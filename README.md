@@ -43,10 +43,23 @@ notarization step is required.
 ## Install
 
 ```bash
-uv tool install --from /path/to/openvideo-server openvideo-server
+uv tool install "openvideo-server[ui]"
 openvideo-server setup
 openvideo-server agent install
 openvideo-server pair
+```
+
+The `[ui]` extra pulls in the window dependencies the local admin window needs
+(macOS only). For an unreleased build, install from a Git tag instead:
+
+```bash
+uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.9.0" openvideo-server
+```
+
+From a checkout rather than a release:
+
+```bash
+uv tool install --from "/path/to/openvideo-server[ui]" openvideo-server
 ```
 
 `setup` creates the Application Support directories, downloads the pinned
@@ -69,6 +82,27 @@ binary and database checks, storage sizes, admin socket, LaunchAgent state,
 and a read probe of every source — formatted as a block you can paste into a
 GitHub issue.
 
+## Upgrade
+
+```bash
+openvideo-server upgrade
+```
+
+One command: it upgrades the installed package, refreshes the pinned media
+binaries when the pinned build changed, and restarts the LaunchAgent.
+
+Upgrading the package replaces the shim in `~/.local/bin`; the running
+LaunchAgent keeps the old process until it is restarted, so the restart is
+what puts the new code in front of your clients.
+
+To stay on a specific release, pin it — and repeat the extra on every
+reinstall, or the window dependencies disappear:
+
+```bash
+uv tool install --reinstall "openvideo-server[ui]==0.8.0"
+openvideo-server agent restart
+```
+
 ## CLI at a glance
 
 | Command | Purpose |
@@ -79,6 +113,7 @@ GitHub issue.
 | `openvideo-server setup` | Create Application Support, binaries, and default config |
 | `openvideo-server pair` | Issue a pairing PIN from the server host |
 | `openvideo-server ffmpeg status\|install\|update` | Manage the pinned media binaries |
+| `openvideo-server upgrade` | Upgrade the package, refresh the media binaries, and restart the LaunchAgent |
 | `openvideo-server agent install\|uninstall\|restart` | Manage the LaunchAgent |
 | `openvideo-server admin` | Open the local admin window (needs the `ui` extra) |
 

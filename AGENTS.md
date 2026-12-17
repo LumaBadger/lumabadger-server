@@ -69,6 +69,7 @@ uv run openvideo-server agent restart
 uv run openvideo-server status
 uv run openvideo-server pair
 uv run openvideo-server --version
+uv run openvideo-server upgrade
 ```
 
 `--version` prints the installed package version, configuration path, and
@@ -102,8 +103,9 @@ openvideo-server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
-│   ├── cli.py                   # click commands: server (--background, stop, restart), pair, status, setup, ffmpeg, agent, admin
+│   ├── cli.py                   # click commands: server (--background, stop, restart), pair, status, setup, ffmpeg, agent, admin, upgrade
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
+│   ├── upgrade.py               # uv-tool upgrade flow: upgrade the package, refresh the binaries, restart the agent
 │   ├── redaction.py             # Path redaction helpers for logs and error messages
 │   ├── admin/                   # Local-only administration
 │   │   ├── service.py           # Admin FastAPI app (settings, devices, maintenance, restart)
@@ -227,6 +229,8 @@ async with db.execute(
 - Restart through `launchctl kickstart -k gui/<uid>/<label>`; install with `bootout` (tolerating "not loaded"), `bootstrap`, then `enable`.
 - Keep `runner` injectable in launch-agent helpers so tests never touch the real `launchctl`.
 - Managed binaries are pinned by URL and SHA-256 per architecture. Never download an unpinned "latest" build, and never skip checksum verification.
+- The server refreshes the managed binaries on startup when the installed build predates the pinned one. Only the managed copies are ever replaced: a `binaries.ffmpeg` or `binaries.ffprobe` override is never touched, and a server that is not using the managed copy is left alone.
+- `openvideo-server upgrade` only works for a `uv` tool installation. It refuses with an install hint otherwise, refreshes the binaries through the *new* shim so the new pinned version applies, and restarts the LaunchAgent only when the plist exists.
 
 4.7. Server Identity and Advertised Endpoints
 

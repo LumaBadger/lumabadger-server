@@ -775,7 +775,7 @@ def run_admin_ui(client: AdminClient | None = None) -> None:
     except ImportError as exc:
         raise AdminUiUnavailable(
             "The admin window needs the optional ui dependencies. "
-            'Install them with: uv tool install --from ".[ui]" openvideo-server',
+            'Install them with: uv tool install "openvideo-server[ui]"',
         ) from exc
     bridge = AdminBridge(client, webview=webview)
     window = webview.create_window(

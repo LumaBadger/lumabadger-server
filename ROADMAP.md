@@ -177,7 +177,7 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.5 Install and upgrade UX
 
-- [ ] README quick start for the real PyPI path, ahead of the from-checkout
+- [x] README quick start for the real PyPI path, ahead of the from-checkout
       instructions:
       ```bash
       uv tool install "openvideo-server[ui]"
@@ -185,15 +185,24 @@ guarded workflow and add a manual rehearsal before the first real tag.
       openvideo-server agent install
       ```
       with the `git+tag` form as the alternative for unreleased builds.
-- [ ] Add `openvideo-server upgrade`: run `uv tool upgrade`, re-run
+      Done: `README.md` and `docs/install.md` lead with the PyPI install and
+      keep the `git+tag` and checkout forms as the alternatives.
+- [x] Add `openvideo-server upgrade`: run `uv tool upgrade`, re-run
       `ffmpeg update` when the pinned version changed, then restart the agent —
       one command, no documentation required.
-- [ ] Document the three upgrade mechanics: `uv tool upgrade` replaces the shim;
+      Done: `openvideo_server/upgrade.py` and the `upgrade` command upgrade the
+      uv tool, refresh the managed binaries with the new code when the pinned
+      build changed, and restart the LaunchAgent when it is installed.
+- [x] Document the three upgrade mechanics: `uv tool upgrade` replaces the shim;
       the running LaunchAgent keeps the old process; `agent restart` picks up the
       new one.
-- [ ] Document pinning and rollback: `openvideo-server==X.Y.Z`, and that the
+      Done: `docs/install.md` explains the three steps and the README repeats
+      the short version.
+- [x] Document pinning and rollback: `openvideo-server==X.Y.Z`, and that the
       `[ui]` extra must be repeated on reinstall or the window dependencies
       disappear.
+      Done: `docs/install.md` covers pinning, rollback, and repeating the extra;
+      the server also refreshes stale managed binaries on startup.
 
 ### 2.6 Changelog discipline
 

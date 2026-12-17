@@ -220,3 +220,160 @@ def test_install_reports_the_attempted_url_on_a_checksum_mismatch(
 
 def _raise_download_error(url: str) -> bytes:
     raise OSError("The archive is no longer available")
+
+
+def test_parse_binary_version_reads_the_reported_build() -> None:
+    output = (
+        "ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026\n"
+        "built with Apple clang version 14.0.0\n"
+    )
+
+    assert binaries.parse_binary_version(output) == "9.1"
+    assert binaries.parse_binary_version("no version here") is None
+
+
+def test_is_older_version_compares_against_the_pinned_version() -> None:
+    assert binaries.is_older_version("9.0", "9.1")
+    assert binaries.is_older_version("8.9.9", "9.1")
+    assert not binaries.is_older_version("9.1", "9.1")
+    assert not binaries.is_older_version("9.1.1", "9.1")
+    assert not binaries.is_older_version("9.2", "9.1")
+    assert not binaries.is_older_version("unknown", "9.1")
+
+
+@pytest.mark.asyncio
+async def test_detect_binary_version_reads_the_installed_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeProcess:
+        returncode = 0
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"ffmpeg version 9.0\n", b""
+
+    async def fake_create(*args: object, **kwargs: object) -> FakeProcess:
+        return FakeProcess()
+
+    monkeypatch.setattr(binaries.asyncio, "create_subprocess_exec", fake_create)
+
+    assert await binaries.detect_binary_version("/bin/ffmpeg") == "9.0"
+
+
+@pytest.mark.asyncio
+async def test_detect_binary_version_reports_a_missing_binary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_create(*args: object, **kwargs: object) -> object:
+        raise OSError("No such file or directory")
+
+    monkeypatch.setattr(binaries.asyncio, "create_subprocess_exec", fake_create)
+
+    assert await binaries.detect_binary_version("/bin/ffmpeg") is None
+
+
+class FakeManager:
+    """A stand-in for the managed binary manager."""
+
+    def __init__(self, status: binaries.BinaryStatus) -> None:
+        self._status = status
+        self.updates = 0
+
+    def status(self) -> binaries.BinaryStatus:
+        return self._status
+
+    def update(self) -> binaries.BinaryStatus:
+        self.updates += 1
+        return self._status
+
+
+def _status(tmp_path: Path, *, installed: bool = True) -> binaries.BinaryStatus:
+    return binaries.BinaryStatus(
+        version="9.1",
+        architecture="arm64",
+        directory=tmp_path,
+        ffmpeg_path=tmp_path / "ffmpeg",
+        ffprobe_path=tmp_path / "ffprobe",
+        ffmpeg_installed=installed,
+        ffprobe_installed=installed,
+    )
+
+
+@pytest.mark.asyncio
+async def test_refresh_updates_a_managed_binary_that_predates_the_pin(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = FakeManager(_status(tmp_path))
+
+    async def fake_detect(executable: str) -> str:
+        return "9.0"
+
+    monkeypatch.setattr(binaries, "detect_binary_version", fake_detect)
+
+    result = await binaries.refresh_managed_binaries(manager=manager)
+
+    assert result.updated is True
+    assert result.installed_version == "9.0"
+    assert result.pinned_version == binaries.FFMPEG_RELEASE.version
+    assert manager.updates == 1
+
+
+@pytest.mark.asyncio
+async def test_refresh_leaves_a_current_managed_binary_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = FakeManager(_status(tmp_path))
+
+    async def fake_detect(executable: str) -> str:
+        return "9.1"
+
+    monkeypatch.setattr(binaries, "detect_binary_version", fake_detect)
+
+    result = await binaries.refresh_managed_binaries(manager=manager)
+
+    assert result.updated is False
+    assert manager.updates == 0
+
+
+@pytest.mark.asyncio
+async def test_refresh_never_replaces_a_configured_binary_path(
+    tmp_path: Path,
+) -> None:
+    manager = FakeManager(_status(tmp_path))
+
+    result = await binaries.refresh_managed_binaries(
+        ffmpeg_override="/opt/homebrew/bin/ffmpeg",
+        manager=manager,
+    )
+
+    assert result.updated is False
+    assert "custom binary paths" in result.detail
+    assert manager.updates == 0
+
+
+@pytest.mark.asyncio
+async def test_refresh_ignores_binaries_the_server_is_not_using(
+    tmp_path: Path,
+) -> None:
+    manager = FakeManager(_status(tmp_path))
+
+    result = await binaries.refresh_managed_binaries(
+        resolved_ffmpeg="/opt/homebrew/bin/ffmpeg",
+        manager=manager,
+    )
+
+    assert result.updated is False
+    assert "not using the managed ffmpeg" in result.detail
+    assert manager.updates == 0
+
+
+@pytest.mark.asyncio
+async def test_refresh_ignores_missing_binaries(tmp_path: Path) -> None:
+    manager = FakeManager(_status(tmp_path, installed=False))
+
+    result = await binaries.refresh_managed_binaries(manager=manager)
+
+    assert result.updated is False
+    assert "not installed" in result.detail
+    assert manager.updates == 0

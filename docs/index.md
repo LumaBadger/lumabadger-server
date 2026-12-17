@@ -46,7 +46,7 @@ thumbnails, and maintains playback state for client apps.
 ## Quick start
 
 ```bash
-uv tool install --from /path/to/openvideo-server openvideo-server
+uv tool install "openvideo-server[ui]"
 openvideo-server setup
 openvideo-server agent install
 ```

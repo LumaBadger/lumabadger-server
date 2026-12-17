@@ -50,7 +50,7 @@ def test_admin_ui_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(ui.AdminUiUnavailable) as excinfo:
         ui.run_admin_ui()
 
-    assert '--from ".[ui]" openvideo-server' in str(excinfo.value)
+    assert 'uv tool install "openvideo-server[ui]"' in str(excinfo.value)
 
 
 class _FakeWindow:

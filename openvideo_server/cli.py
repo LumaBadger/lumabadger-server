@@ -1,5 +1,6 @@
 """Command-line entry point."""
 
+import asyncio
 import json
 import logging
 import os
@@ -28,7 +29,12 @@ from openvideo_server.macos.launch_agent import (
     uninstall_launch_agent,
 )
 from openvideo_server.main import create_app
-from openvideo_server.media.binaries import BinaryError, FFmpegManager
+from openvideo_server.media.binaries import (
+    BinaryError,
+    FFmpegManager,
+    refresh_managed_binaries,
+)
+from openvideo_server.upgrade import UpgradeError, upgrade_installed_tool
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +201,7 @@ def server(ctx: click.Context, background: bool) -> None:
             config,
             config_path=config_path,
             enable_local_discovery=config.network.local_discovery,
+            refresh_binaries=True,
         ),
         host=config.server.bind_address,
         port=config.server.port,
@@ -713,6 +720,20 @@ def setup(force: bool) -> None:
     click.echo("Edit the configuration, then run 'openvideo-server server'.")
 
 
+@main.command()
+@click.pass_context
+def upgrade(ctx: click.Context) -> None:
+    """Upgrade the installed OpenVideo Server and restart the LaunchAgent."""
+    try:
+        outcome = asyncio.run(
+            upgrade_installed_tool(config_path=ctx.obj.get("config_path"))
+        )
+    except UpgradeError as exc:
+        raise click.ClickException(str(exc)) from exc
+    for message in outcome.messages:
+        click.echo(message)
+
+
 @main.group()
 def ffmpeg() -> None:
     """Manage the ffmpeg and ffprobe helper binaries."""
@@ -740,6 +761,41 @@ def ffmpeg_install(force: bool) -> None:
 def ffmpeg_update() -> None:
     """Replace installed binaries with the pinned builds."""
     _install_binaries(force=True)
+
+
+@ffmpeg.command("ensure-current", hidden=True)
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(path_type=Path, dir_okay=False),
+    default=None,
+    help="Path to the YAML configuration file",
+)
+def ffmpeg_ensure_current(config_path: Path | None) -> None:
+    """Update the managed binaries when the installed build predates the pin."""
+    ffmpeg_override, ffprobe_override = _binary_overrides(config_path)
+    try:
+        result = asyncio.run(
+            refresh_managed_binaries(
+                ffmpeg_override=ffmpeg_override,
+                ffprobe_override=ffprobe_override,
+            )
+        )
+    except BinaryError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(result.detail)
+
+
+def _binary_overrides(config_path: Path | None) -> tuple[str | None, str | None]:
+    """Return the configured binary overrides from a readable configuration."""
+    path = (config_path or runtime.default_config_path()).expanduser()
+    if not path.is_file():
+        return (None, None)
+    try:
+        config = load_config(path)
+    except (ConfigError, ValidationError, OSError):
+        return (None, None)
+    return (config.binaries.ffmpeg, config.binaries.ffprobe)
 
 
 def _install_binaries(*, force: bool) -> None:

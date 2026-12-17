@@ -8,9 +8,25 @@ notarization step is required.
 ## Install
 
 ```bash
-uv tool install --from /path/to/openvideo-server openvideo-server
+uv tool install "openvideo-server[ui]"
 openvideo-server setup
 openvideo-server agent install
+```
+
+The `[ui]` extra pulls in the window dependencies the local admin window needs.
+It is macOS-only; leave it off in Linux CI or on a headless server.
+
+To install an unreleased build from a Git tag:
+
+```bash
+uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.9.0" openvideo-server
+```
+
+To install from a checkout instead:
+
+```bash
+cd /path/to/openvideo-server
+uv tool install --from ".[ui]" openvideo-server
 ```
 
 `setup` creates the Application Support directories, downloads the pinned
@@ -85,6 +101,13 @@ openvideo-server ffmpeg install --force
 openvideo-server ffmpeg update
 ```
 
+The server also refreshes the managed binaries on startup: it compares the
+installed `ffmpeg` build against the pinned version and updates it when the
+installed build is older. Binaries configured explicitly in `config.yaml` as
+`binaries.ffmpeg` or `binaries.ffprobe` are never replaced, and the refresh
+only ever touches the managed copies in
+`~/Library/Application Support/OpenVideo/bin/`.
+
 ## Grant access to protected folders
 
 macOS protects `~/Desktop`, `~/Documents`, `~/Downloads`, and the Photos
@@ -112,12 +135,49 @@ succeeds after it is.
 
 ## Update
 
-Reinstall the tool and restart the agent:
+```bash
+openvideo-server upgrade
+```
+
+One command does the whole update: it upgrades the installed package, refreshes
+the pinned media binaries when the pinned build changed, and restarts the
+LaunchAgent so the new code is what serves your clients.
+
+The command only works when OpenVideo is installed as a `uv` tool. If it is
+not, it stops with a message that explains how to install it that way instead.
+
+### Upgrade mechanics
+
+Three separate things happen when you upgrade, and they are worth knowing
+about:
+
+1. `uv tool upgrade openvideo-server` replaces the package inside the tool
+   environment and the shim in `~/.local/bin`. Nothing that is already
+   running changes: the running LaunchAgent keeps the old process and the old
+   code until it is restarted.
+2. The managed media binaries are refreshed by the *new* code, so the pinned
+   `ffmpeg` build matches the release you just installed.
+3. `openvideo-server agent restart` stops the old LaunchAgent process and
+   starts a new one. That restart is the moment the new code takes effect.
+
+Upgrading without restarting the agent leaves the old version serving. The
+`openvideo-server upgrade` command performs the restart for you.
+
+### Pinning and rollback
+
+Pin a release to stay on it:
 
 ```bash
-uv tool install --reinstall --from /path/to/openvideo-server openvideo-server
+uv tool install --reinstall "openvideo-server[ui]==0.8.0"
 openvideo-server agent restart
 ```
+
+Repeat the `[ui]` extra on every reinstall. A reinstall without it drops the
+window dependencies, and `openvideo-server admin` then explains how to put
+them back.
+
+Roll back the same way: install the older version with `--reinstall` and
+restart the agent.
 
 ## Uninstall
 
@@ -132,9 +192,14 @@ survive a reinstall.
 ## Optional admin window
 
 Install the optional window dependencies with the `ui` extra. The extra is
-macOS-only; do not install it in Linux CI or on a headless server. It belongs to
-the `--from` requirement; the install request stays a bare package name, because
-`uv` rejects `--from . "openvideo-server[ui]"` as a conflict.
+macOS-only; do not install it in Linux CI or on a headless server. From PyPI
+the extra belongs to the package request itself:
+
+```bash
+uv tool install "openvideo-server[ui]"
+```
+
+From a checkout it belongs to the `--from` requirement:
 
 ```bash
 cd /path/to/openvideo-server
@@ -144,7 +209,7 @@ uv tool install --from ".[ui]" openvideo-server
 Reinstalling later drops the window dependencies unless the extra is repeated:
 
 ```bash
-uv tool install --reinstall --from "/path/to/openvideo-server[ui]" openvideo-server
+uv tool install --reinstall "openvideo-server[ui]"
 ```
 
 Without the extra, `admin` explains how to install it. The window needs a

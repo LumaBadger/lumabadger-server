@@ -40,7 +40,11 @@ from openvideo_server.core.session_manager import (
     default_transcode_root,
 )
 from openvideo_server.discovery.bonjour import BonjourAdvertiser, server_id_for
-from openvideo_server.media.binaries import BinaryPaths, resolve_binary_paths
+from openvideo_server.media.binaries import (
+    BinaryPaths,
+    refresh_managed_binaries,
+    resolve_binary_paths,
+)
 from openvideo_server.media.cache import purge_old_cache_files
 from openvideo_server.media.downloads import default_download_cache_path
 from openvideo_server.media.subtitles import default_subtitle_cache_path
@@ -178,6 +182,7 @@ def create_app(
     binaries: BinaryPaths | None = None,
     enable_local_discovery: bool = False,
     enable_admin: bool = True,
+    refresh_binaries: bool = False,
     conversion_readiness: Callable[[], ConversionReadiness] | None = None,
 ) -> FastAPI:
     """Create the API application and initialize storage at startup."""
@@ -247,6 +252,11 @@ def create_app(
             resolved_binaries.ffmpeg,
             resolved_binaries.ffprobe,
         )
+        refresh_task: asyncio.Task[None] | None = None
+        if refresh_binaries:
+            refresh_task = asyncio.create_task(
+                _refresh_managed_binaries(config, resolved_binaries)
+            )
         readiness = conversion_readiness_provider()
         LOGGER.info(
             "Conversion readiness: ffmpeg=%s ffprobe=%s disk=%s",
@@ -298,6 +308,8 @@ def create_app(
             yield
         finally:
             LOGGER.info("Shutting down %s", config.server.name)
+            if refresh_task is not None and not refresh_task.done():
+                refresh_task.cancel()
             if advertiser is not None:
                 await advertiser.stop()
             if admin_server is not None:
@@ -394,6 +406,26 @@ def create_app(
         )
     )
     return app
+
+
+async def _refresh_managed_binaries(config: AppConfig, resolved: BinaryPaths) -> None:
+    """Update the managed media binaries when they predate the pinned build."""
+    try:
+        result = await refresh_managed_binaries(
+            ffmpeg_override=config.binaries.ffmpeg,
+            ffprobe_override=config.binaries.ffprobe,
+            resolved_ffmpeg=resolved.ffmpeg,
+        )
+    except Exception:
+        LOGGER.warning(
+            "Could not refresh the managed media binaries",
+            exc_info=True,
+        )
+        return
+    if result.updated:
+        LOGGER.info("Managed media binaries: %s", result.detail)
+    else:
+        LOGGER.debug("Managed media binaries: %s", result.detail)
 
 
 def _discovery_state_path(database_path: str | Path) -> Path | None:

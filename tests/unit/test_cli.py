@@ -16,7 +16,7 @@ import pytest
 import yaml
 from fastapi import FastAPI
 
-from openvideo_server import __version__, cli
+from openvideo_server import __version__, cli, upgrade
 from openvideo_server.media import binaries
 from openvideo_server.storage.db import connect_database, initialize_database
 from openvideo_server.storage.repository import (
@@ -970,3 +970,60 @@ def test_pair_reports_an_unreachable_server(
     assert result.exit_code == 1
     assert "Could not reach the OpenVideo server" in result.output
     assert "Connection refused" in result.output
+
+
+def test_upgrade_prints_the_outcome(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outcome = upgrade.UpgradeOutcome(
+        previous_version="0.8.0",
+        new_version="0.9.0",
+        agent_restarted=True,
+        messages=["Upgraded openvideo-server 0.8.0 to 0.9.0"],
+    )
+
+    async def fake_upgrade(**kwargs: object) -> upgrade.UpgradeOutcome:
+        return outcome
+
+    monkeypatch.setattr(cli, "upgrade_installed_tool", fake_upgrade)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["upgrade"])
+
+    assert result.exit_code == 0, result.output
+    assert "Upgraded openvideo-server 0.8.0 to 0.9.0" in result.output
+
+
+def test_upgrade_reports_a_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _fail(**kwargs: object) -> upgrade.UpgradeOutcome:
+        raise upgrade.UpgradeError("OpenVideo Server is not installed as a uv tool")
+
+    monkeypatch.setattr(cli, "upgrade_installed_tool", _fail)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["upgrade"])
+
+    assert result.exit_code == 1
+    assert "not installed as a uv tool" in result.output
+
+
+def test_ffmpeg_ensure_current_reports_the_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_refresh(**kwargs: object) -> binaries.BinaryRefresh:
+        return binaries.BinaryRefresh(
+            updated=False,
+            installed_version="9.1",
+            pinned_version="9.1",
+            detail="ffmpeg 9.1 matches the pinned 9.1",
+        )
+
+    monkeypatch.setattr(cli, "refresh_managed_binaries", fake_refresh)
+
+    result = click.testing.CliRunner().invoke(cli.main, ["ffmpeg", "ensure-current"])
+
+    assert result.exit_code == 0, result.output
+    assert "ffmpeg 9.1 matches the pinned 9.1" in result.output
