@@ -1,4 +1,4 @@
-# Contract Deviations and Ambiguities — API v11.4.0
+# Contract Deviations and Ambiguities — API v11.5.0
 
 ## D1 — Playback response is a discriminated `oneOf` union
 
@@ -75,3 +75,10 @@ D2 (`BrowseListing.limit` nullable) was resolved by contract v11.0.2 and removed
 - `capability_version` stays 6, so a client cannot detect the readiness behavior from the version alone and must read the capability list on every server-info response.
 - Readiness can be lost between the server-info probe and a job request, so `415`, `422`, `429`, and `503` remain expected create/poll responses; a `503` carries `FFMPEG_UNAVAILABLE` or `DISK_LOW`.
 - Client behavior: the client gates offline-conversion controls on the advertised capability list, treats `FFMPEG_UNAVAILABLE` and `DISK_LOW` on create, poll, or a failed, canceled, or expired job as readiness loss, and refreshes `GET /api/v1/server/info` so the UI reflects the current capabilities. The original-file download path is never gated on conversion readiness.
+
+## V11.5.0 privacy denials and encoder failure detail
+
+- The shared `Forbidden` (`403`) response now covers an operating-system privacy denial in addition to the loopback, remote-access, and path-sandbox cases. `401` remains the authentication failure, so the two statuses stay distinct for the client. The contract does not enumerate a per-route error code for the new case; the client therefore keys off the HTTP status and the server's message text rather than a code.
+- `PlaybackSessionStatus.error` now carries the encoder failure summary followed by a bounded tail of the ffmpeg stderr output (paths redacted), and the HLS playlist route returns the same detail under its `502`. The contract does not state the bound or the separator between the summary and the stderr tail, and it does not define a matching `502` body schema for the playlist route.
+- Client behavior: the client surfaces the server's privacy-denial message verbatim and falls back to wording that names the Full Disk Access requirement when no message is present; a download `403` is classified as a non-retryable `ACCESS_DENIED` failure rather than an authorization failure; and the encoder detail is trimmed and capped at 4,000 characters before it is shown.
+- Proposed server change (optional): publish the stderr-tail length bound and the summary/stderr separator, and give the HLS playlist `502` the documented `ErrorResponse` envelope, so clients can parse the detail without relying on the current text format.
