@@ -16,10 +16,10 @@ openvideo-server agent install
 The `[ui]` extra pulls in the window dependencies the local admin window needs.
 It is macOS-only; leave it off in Linux CI or on a headless server.
 
-To install an unreleased build from a Git tag:
+To install a specific release from its Git tag:
 
 ```bash
-uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.9.0" openvideo-server
+uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.8.0" openvideo-server
 ```
 
 To install from a checkout instead:

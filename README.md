@@ -50,10 +50,10 @@ openvideo-server pair
 ```
 
 The `[ui]` extra pulls in the window dependencies the local admin window needs
-(macOS only). For an unreleased build, install from a Git tag instead:
+(macOS only). To install a specific release from its Git tag instead:
 
 ```bash
-uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.9.0" openvideo-server
+uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.8.0" openvideo-server
 ```
 
 From a checkout rather than a release:
