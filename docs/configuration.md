@@ -23,6 +23,17 @@ started in the foreground has no way to come back, so the window hides the
 button instead. Pressing "Refresh" reloads the window and clears the banner
 once the running configuration matches the file on disk.
 
+The admin window splits the settings in two. The main section holds the everyday
+settings: server name, port, bind address, local discovery, remote access, and
+sources. The "Advanced" section holds the tuning knobs behind a "Do not edit
+these values unless you know what you are doing." warning: the pairing PIN
+lifetime and PIN uses, the ffmpeg and ffprobe path overrides, the log level,
+the network proxy and advertised URL lists, the playback limits (transcodes,
+hardware acceleration, codecs, session idle timeout, HLS segment length, disk
+buffer, transcode cache quota), the cache limits (thumbnail size, retention),
+and the download limits (retention, ack grace, conversion sessions, disk
+buffer, jobs per device, queue depth). Both sections save the whole file.
+
 ## Sample file
 
 ```yaml

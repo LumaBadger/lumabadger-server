@@ -76,6 +76,14 @@ ADMIN_HTML = """<!doctype html>
   .banner.info { background: var(--card); color: var(--muted); }
   .banner.warn { background: var(--warn-bg); color: var(--warn-text); }
   .banner.error { background: #fbe3e1; color: #7a1f19; }
+  .warning {
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin: 8px 0 14px;
+  }
   button {
     font: inherit;
     border: 1px solid var(--line);
@@ -194,6 +202,16 @@ ADMIN_HTML = """<!doctype html>
   </section>
 
   <section>
+    <h2>Advanced</h2>
+    <p class="warning">Do not edit these values unless you know what you are doing.</p>
+    <div id="advanced-form" class="grid"></div>
+    <div class="row" style="margin-top: 12px">
+      <button id="save-advanced" class="primary">Save advanced settings</button>
+      <span id="advanced-message" class="muted"></span>
+    </div>
+  </section>
+
+  <section>
     <h2>Paired devices</h2>
     <p class="muted">Revoking a device forces it to pair again before it can stream.</p>
     <table>
@@ -255,6 +273,38 @@ const FIELDS = [
   { path: "binaries.ffprobe", label: "ffprobe path override", type: "text", optional: true, hint: "Absolute ffprobe path. Blank uses the managed copy, then PATH." },
   { path: "logging.level", label: "Log level", type: "text", hint: "DEBUG, INFO, WARNING, ERROR, or CRITICAL. DEBUG adds probe results, ffmpeg commands, and cache detail." }
 ];
+
+// Settings listed here move to the Advanced section. They are tuning knobs:
+// a wrong value can lock clients out, break playback, or fill the disk.
+const ADVANCED_PATHS = [
+  "network.trusted_proxies",
+  "network.advertised_urls",
+  "pairing.pin_ttl_seconds",
+  "pairing.pin_max_uses",
+  "playback.max_simultaneous_transcodes",
+  "playback.hardware_acceleration",
+  "playback.preferred_video_codec",
+  "playback.preferred_audio_codec",
+  "playback.session_idle_timeout_seconds",
+  "playback.hls_segment_seconds",
+  "playback.disk_buffer_percent",
+  "playback.transcode_cache_quota_gb",
+  "cache.thumbnail_max_dimension",
+  "cache.cache_retention_days",
+  "download.ttl_hours",
+  "download.ack_grace_seconds",
+  "download.conversion_sessions",
+  "download.disk_buffer_percent",
+  "download.max_active_jobs_per_device",
+  "download.queue_depth",
+  "binaries.ffmpeg",
+  "binaries.ffprobe",
+  "logging.level"
+];
+
+function isAdvanced(field) {
+  return ADVANCED_PATHS.indexOf(field.path) !== -1;
+}
 
 let settingsState = null;
 let booted = false;
@@ -399,7 +449,9 @@ function updateRestartBanner(status) {
 
 function renderSettings() {
   const form = el("settings-form");
+  const advancedForm = el("advanced-form");
   form.textContent = "";
+  advancedForm.textContent = "";
   FIELDS.forEach(function (field) {
     const label = document.createElement("label");
     label.className = "field";
@@ -434,7 +486,7 @@ function renderSettings() {
     if (field.locked) input.disabled = true;
     label.appendChild(caption);
     label.appendChild(input);
-    form.appendChild(label);
+    (isAdvanced(field) ? advancedForm : form).appendChild(label);
   });
   renderSources(settingsState.sources || []);
 }
@@ -532,7 +584,7 @@ async function loadSettings() {
 
 function collectSettings() {
   const values = JSON.parse(JSON.stringify(settingsState));
-  const inputs = el("settings-form").querySelectorAll("input");
+  const inputs = document.querySelectorAll("input[data-path]");
   for (let index = 0; index < inputs.length; index += 1) {
     const input = inputs[index];
     const kind = input.dataset.kind;
@@ -556,8 +608,7 @@ function collectSettings() {
   return values;
 }
 
-async function saveSettings() {
-  const message = el("settings-message");
+async function saveSettings(message) {
   message.textContent = "";
   let values;
   try {
@@ -642,7 +693,10 @@ function boot() {
     busy(event.target, refreshAll);
   });
   el("save-settings").addEventListener("click", function (event) {
-    busy(event.target, saveSettings);
+    busy(event.target, function () { return saveSettings(el("settings-message")); });
+  });
+  el("save-advanced").addEventListener("click", function (event) {
+    busy(event.target, function () { return saveSettings(el("advanced-message")); });
   });
   el("add-source").addEventListener("click", function (event) {
     busy(event.target, addSource).catch(function (error) {

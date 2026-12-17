@@ -166,3 +166,54 @@ def test_refresh_reloads_the_whole_window() -> None:
     assert "Promise.all([loadStatus(), loadSettings(), loadDevices()])" in ADMIN_HTML
     assert 'el("refresh").addEventListener("click", function (event) {' in ADMIN_HTML
     assert "busy(event.target, refreshAll)" in ADMIN_HTML
+
+
+def _advanced_paths() -> set[str]:
+    match = re.search(r"const ADVANCED_PATHS = \[(.*?)\];", ADMIN_HTML, re.S)
+
+    assert match is not None
+    return set(re.findall(r'"([a-z_.]+)"', match.group(1)))
+
+
+def test_advanced_section_warns_before_editing() -> None:
+    assert "<h2>Advanced</h2>" in ADMIN_HTML
+    assert "Do not edit these values unless you know what you are doing." in ADMIN_HTML
+    assert 'id="advanced-form"' in ADMIN_HTML
+    assert 'id="save-advanced"' in ADMIN_HTML
+    assert 'id="advanced-message"' in ADMIN_HTML
+
+
+def test_advanced_section_holds_the_tuning_settings() -> None:
+    paths = _advanced_paths()
+
+    assert {
+        "pairing.pin_ttl_seconds",
+        "pairing.pin_max_uses",
+        "binaries.ffmpeg",
+        "binaries.ffprobe",
+    } <= paths
+    assert paths <= set(re.findall(r'path: "([a-z_.]+)"', ADMIN_HTML))
+
+
+def test_advanced_section_keeps_the_everyday_settings_visible() -> None:
+    paths = _advanced_paths()
+
+    assert {
+        "server.name",
+        "server.port",
+        "server.bind_address",
+        "network.local_discovery",
+        "network.remote_access_enabled",
+    }.isdisjoint(paths)
+
+
+def test_settings_are_split_between_the_two_forms() -> None:
+    assert "function isAdvanced(field)" in ADMIN_HTML
+    assert 'const advancedForm = el("advanced-form");' in ADMIN_HTML
+    assert "(isAdvanced(field) ? advancedForm : form).appendChild(label);" in ADMIN_HTML
+    assert 'document.querySelectorAll("input[data-path]")' in ADMIN_HTML
+
+
+def test_both_save_buttons_report_their_own_message() -> None:
+    assert 'saveSettings(el("settings-message"))' in ADMIN_HTML
+    assert 'saveSettings(el("advanced-message"))' in ADMIN_HTML

@@ -59,7 +59,11 @@ The admin window can:
 
 - Edit and save `config.yaml` (a `.bak` copy is kept). Changes take effect after
   a restart, and the window shows a banner while disk and running settings
-  differ.
+  differ. The everyday settings sit in the main section; the tuning knobs
+  (pairing PIN lifetime and uses, ffmpeg and ffprobe path overrides, log level,
+  network proxy lists, playback, cache, and download limits) sit in an
+  "Advanced" section behind a "Do not edit these values unless you know what
+  you are doing." warning. Both sections save the whole file.
 - Add source folders with a native folder picker, then edit the generated id,
   name, path, or enabled flag before saving.
 - List paired devices and revoke them, which also deletes that device's playback
