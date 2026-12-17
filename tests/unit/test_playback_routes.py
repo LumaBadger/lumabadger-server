@@ -841,6 +841,65 @@ async def test_playback_session_status_reports_transcoding(tmp_path: Path) -> No
     assert status["expires_in_seconds"] > 0
 
 
+@pytest.mark.asyncio
+async def test_playback_playlist_failure_reports_the_ffmpeg_stderr_tail(
+    tmp_path: Path,
+) -> None:
+    source_path = tmp_path / "media"
+    source_path.mkdir()
+    (source_path / "clip.mp4").write_bytes(b"media")
+    app = create_app(
+        AppConfig(
+            network=NetworkConfig(),
+            sources=[SourceConfig(id="films", name="Films", path=source_path)],
+        ),
+        database_path=tmp_path / "database.db",
+        transcode_root=tmp_path / "transcode",
+    )
+    media_id = app.state.browser.browse_source("films").entries[0].id
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        if Path(args[0]).name == "ffprobe":
+            return _FakeProcess(stdout=_PROBE_OUTPUT)
+        if "-encoders" in args:
+            return _FakeProcess(stdout=b"libx264")
+        return _FailingProcess(
+            stderr=b"Invalid data found when processing input",
+            returncode=1,
+        )
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        async with _client_for(app) as client:
+            created = await client.post(
+                "/api/v1/playback/session",
+                json={"media_id": media_id},
+            )
+            assert created.status_code == 201
+            session_id = created.json()["session_id"]
+            response = await client.get(f"/api/v1/playback/{session_id}/stream.m3u8")
+            status = await client.get(f"/api/v1/playback/{session_id}")
+
+    assert response.status_code == 502
+    assert "Invalid data found when processing input" in response.text
+    assert status.json()["state"] == "failed"
+    assert "Invalid data found when processing input" in status.json()["error"]
+
+
+class _FailingProcess(_FakeProcess):
+    def __init__(self, stderr: bytes = b"", returncode: int = 1) -> None:
+        super().__init__(returncode=returncode)
+        self._stderr = stderr
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        return b"", self._stderr
+
+
 @asynccontextmanager
 async def _client_for(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient, None]:
     async with authed_client_for(app) as client:

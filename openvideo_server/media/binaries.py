@@ -228,15 +228,45 @@ class FFmpegManager:
         download: BinaryDownload,
         target: Path,
     ) -> None:
-        logger.info("Downloading %s %s", name, FFMPEG_RELEASE.version)
-        archive = self._opener(download.url)
+        logger.info(
+            "Downloading %s %s from %s", name, FFMPEG_RELEASE.version, download.url
+        )
+        try:
+            archive = self._opener(download.url)
+        except BinaryError:
+            raise
+        except Exception as exc:
+            raise BinaryError(
+                f"Could not download {name} from {download.url} "
+                f"({exc.__class__.__name__}: {exc}). "
+                f"{path_fallback_summary(name)}. "
+                f"Set binaries.{name} in the configuration to use a different binary."
+            ) from exc
         digest = hashlib.sha256(archive).hexdigest()
         if digest != download.sha256:
             raise BinaryError(
-                f"Checksum mismatch for {name}: expected {download.sha256}, "
-                f"received {digest}"
+                f"Checksum mismatch for {name} downloaded from {download.url}: "
+                f"expected {download.sha256}, received {digest}. "
+                f"{path_fallback_summary(name)}. "
+                f"Set binaries.{name} in the configuration to use a different binary."
             )
-        _write_executable(_extract_member(archive, name), target)
+        try:
+            content = _extract_member(archive, name)
+        except BinaryError as exc:
+            raise BinaryError(
+                f"{exc} (downloaded from {download.url}). "
+                f"{path_fallback_summary(name)}. "
+                f"Set binaries.{name} in the configuration to use a different binary."
+            ) from exc
+        _write_executable(content, target)
+
+
+def path_fallback_summary(name: str) -> str:
+    """Describe whether a usable binary is available on PATH."""
+    discovered = shutil.which(name)
+    if discovered is None:
+        return f"No {name} was found on PATH"
+    return f"A {name} is available on PATH at {discovered}"
 
 
 def _download_bytes(url: str) -> bytes:

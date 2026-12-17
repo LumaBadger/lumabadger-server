@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 
 from openvideo_server.api.dependencies import AuthDependency
+from openvideo_server.api.privacy import permission_denied_error
 from openvideo_server.api.ranges import (
     RangeNotSatisfiable,
     file_chunks,
@@ -19,6 +20,7 @@ from openvideo_server.core.browser import (
     Browser,
     InvalidIdentifierError,
     PathOutsideSourceError,
+    SourcePermissionError,
     SourceUnavailableError,
 )
 from openvideo_server.media.probe import (
@@ -69,6 +71,8 @@ def create_media_router(
             ) from exc
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
 
         try:
             return await probe_media(media_path, ffprobe_executable=ffprobe_executable)
@@ -93,6 +97,8 @@ def create_media_router(
             ) from exc
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
 
         if media_path.suffix.lower() not in _THUMBNAIL_EXTENSIONS:
             raise HTTPException(
@@ -174,9 +180,13 @@ def create_media_router(
             ) from exc
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
 
         try:
             media_path.stat()
+        except PermissionError as exc:
+            raise permission_denied_error(SourcePermissionError(media_path)) from exc
         except OSError as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
         return media_path
@@ -251,6 +261,8 @@ def create_media_router(
             ) from exc
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
 
         if media_path.suffix.lower() not in _SUPPORTED_MEDIA_EXTENSIONS:
             raise HTTPException(
@@ -259,6 +271,8 @@ def create_media_router(
             )
         try:
             file_size = media_path.stat().st_size
+        except PermissionError as exc:
+            raise permission_denied_error(SourcePermissionError(media_path)) from exc
         except OSError as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
 

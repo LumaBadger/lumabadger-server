@@ -145,3 +145,78 @@ def test_resolve_binary_paths_applies_overrides(tmp_path: Path) -> None:
 
     assert paths.ffmpeg == "/opt/ffmpeg"
     assert paths.ffprobe == "/opt/ffprobe"
+
+
+def test_install_reports_the_attempted_url_when_the_download_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://example.test/ffmpeg.zip"
+    manager = binaries.FFmpegManager(
+        directory=tmp_path,
+        architecture="arm64",
+        downloads={
+            "ffmpeg": binaries.BinaryDownload(url=url, sha256="0" * 64),
+        },
+        opener=_raise_download_error,
+    )
+    monkeypatch.setattr(binaries.shutil, "which", lambda name: "/usr/local/bin/ffmpeg")
+
+    with pytest.raises(binaries.BinaryError) as failure:
+        manager.install()
+
+    message = str(failure.value)
+    assert url in message
+    assert "/usr/local/bin/ffmpeg" in message
+    assert "binaries.ffmpeg" in message
+
+
+def test_install_reports_when_no_binary_is_available_on_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "https://example.test/ffmpeg.zip"
+    manager = binaries.FFmpegManager(
+        directory=tmp_path,
+        architecture="arm64",
+        downloads={
+            "ffmpeg": binaries.BinaryDownload(url=url, sha256="0" * 64),
+        },
+        opener=_raise_download_error,
+    )
+    monkeypatch.setattr(binaries.shutil, "which", lambda name: None)
+
+    with pytest.raises(binaries.BinaryError) as failure:
+        manager.install()
+
+    message = str(failure.value)
+    assert url in message
+    assert "No ffmpeg was found on PATH" in message
+    assert "binaries.ffmpeg" in message
+
+
+def test_install_reports_the_attempted_url_on_a_checksum_mismatch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    archive = _archive("ffmpeg", b"fake-ffmpeg")
+    url = "https://example.test/ffmpeg.zip"
+    manager = binaries.FFmpegManager(
+        directory=tmp_path,
+        architecture="arm64",
+        downloads={
+            "ffmpeg": binaries.BinaryDownload(url=url, sha256="0" * 64),
+        },
+        opener=lambda requested: archive,
+    )
+    monkeypatch.setattr(binaries.shutil, "which", lambda name: None)
+
+    with pytest.raises(binaries.BinaryError) as failure:
+        manager.install()
+
+    assert url in str(failure.value)
+    assert "binaries.ffmpeg" in str(failure.value)
+
+
+def _raise_download_error(url: str) -> bytes:
+    raise OSError("The archive is no longer available")

@@ -11,11 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from openvideo_server.api.capabilities import ClientCapabilities
 from openvideo_server.api.dependencies import AuthContext, AuthDependency
+from openvideo_server.api.privacy import permission_denied_error
 from openvideo_server.core.browser import (
     IMAGE_EXTENSIONS,
     Browser,
     InvalidIdentifierError,
     PathOutsideSourceError,
+    SourcePermissionError,
     SourceUnavailableError,
 )
 from openvideo_server.core.session_manager import (
@@ -37,6 +39,21 @@ from openvideo_server.storage.db import connect_database
 from openvideo_server.storage.repository import get_playback_progress
 
 logger = logging.getLogger(__name__)
+
+
+def _playback_failure_detail(
+    session_manager: HlsSessionManager,
+    session_id: str,
+) -> str:
+    """Describe a playback failure, including a bounded ffmpeg stderr tail."""
+    try:
+        error = session_manager.get_session_status(session_id).error
+    except (SessionNotFoundError, TranscodeError):
+        error = None
+    if not error:
+        return "HLS transcoding failed"
+    return error
+
 
 _AVPLAYER_FORMAT_CONTAINERS: dict[str, frozenset[str]] = {
     "mov": frozenset({"mov", "mp4", "m4v", "m4a", "3gp"}),
@@ -116,7 +133,14 @@ class PlaybackSessionStatus(BaseModel):
     target_duration: int | None = None
     endlist: bool
     expires_in_seconds: float
-    error: str | None = None
+    error: str | None = Field(
+        default=None,
+        description=(
+            "Encoder failure detail when `state` is `failed`. For an encoder\n"
+            "crash this is the failure summary followed by a bounded tail of the\n"
+            "ffmpeg stderr output (paths are redacted).\n"
+        ),
+    )
 
 
 def create_playback_router(
@@ -148,6 +172,8 @@ def create_playback_router(
             ) from exc
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Media not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
 
         try:
             probe_result = await probe_media(
@@ -285,10 +311,14 @@ def create_playback_router(
             ) from exc
         except TranscodeError as exc:
             logger.debug(
-                "HLS %s playlist transcode failure (session=%s)", kind, session_id
+                "HLS %s playlist transcode failure (session=%s): %s",
+                kind,
+                session_id,
+                exc,
             )
             raise HTTPException(
-                status_code=502, detail="HLS transcoding failed"
+                status_code=502,
+                detail=_playback_failure_detail(session_manager, session_id),
             ) from exc
         logger.debug(
             "HLS %s playlist served (session=%s, bytes=%d)",

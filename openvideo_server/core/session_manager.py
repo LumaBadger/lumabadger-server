@@ -37,6 +37,20 @@ def _format_ffmpeg_command(
 
 
 STDERR_TAIL_LENGTH = 2_000
+PLAYBACK_ERROR_DETAIL_LENGTH = 500
+
+
+def _playback_error_detail(stderr_tail: str) -> str:
+    """Build a bounded, single-line playback error from an ffmpeg stderr tail."""
+    collapsed = " ".join(stderr_tail.split())
+    if not collapsed:
+        return "HLS transcoding failed"
+    if len(collapsed) > PLAYBACK_ERROR_DETAIL_LENGTH:
+        collapsed = collapsed[-PLAYBACK_ERROR_DETAIL_LENGTH:]
+        collapsed = "... " + collapsed
+    return f"HLS transcoding failed: {collapsed}"
+
+
 HARDWARE_STARTUP_WAIT_SECONDS = 3.0
 SEEK_START_PROBE_SECONDS = 2.0
 PLAYLIST_START_TIMEOUT_SECONDS = 15.0
@@ -130,6 +144,7 @@ class HlsSession:
     last_accessed: float = field(default_factory=time.monotonic)
     finished: bool = False
     stopping: bool = False
+    first_segment_ready_logged: bool = False
     error: str | None = None
     monitor_task: asyncio.Task[None] | None = field(default=None, repr=False)
 
@@ -390,8 +405,8 @@ class HlsSessionManager:
                 fmp4=fmp4,
                 seek_before_input=seek_before_input,
             )
-            logger.debug(
-                "HLS session %s ffmpeg arguments: %s",
+            logger.info(
+                "HLS session %s ffmpeg command: %s",
                 session_id,
                 _format_ffmpeg_command(
                     self._ffmpeg_executable,
@@ -428,12 +443,21 @@ class HlsSessionManager:
         session.monitor_task = asyncio.create_task(self._monitor_session(session))
         self._ensure_cleanup_task()
         logger.info(
-            "Started HLS session %s (encoder=%s, start=%.1fs, audio_only=%s, remux=%s)",
+            "Started HLS session %s (encoder=%s, video_codec=%s, audio_codec=%s, "
+            "start=%.1fs, audio_only=%s, remux=%s, bandwidth=%s, "
+            "resolution=%sx%s, segment=%.1fs, media=%s)",
             session_id,
             video_encoder,
+            video_codec,
+            audio_codec,
             start_seconds,
             audio_only,
             remux,
+            bandwidth,
+            output_width or "auto",
+            output_height or "auto",
+            self._playback_config.hls_segment_seconds,
+            redact_path(str(media_path), media_path),
         )
         return session
 
@@ -499,6 +523,13 @@ class HlsSessionManager:
             except OSError as exc:
                 raise TranscodeError("Could not read HLS playlist") from exc
             if "#EXTINF" in playlist:
+                if not session.first_segment_ready_logged:
+                    session.first_segment_ready_logged = True
+                    logger.info(
+                        "HLS session %s published its first segment after %.1fs",
+                        session_id,
+                        loop.time() - (deadline - timeout_seconds),
+                    )
                 return
             if session.finished:
                 if not playlist:
@@ -781,16 +812,17 @@ class HlsSessionManager:
                     session.process.returncode,
                     stderr_tail,
                 )
-                session.error = "HLS transcoding failed"
+                session.error = _playback_error_detail(stderr_tail)
         except OSError as exc:
             logger.error("Could not monitor HLS transcode %s: %s", session.id, exc)
             session.error = "Could not monitor HLS transcode"
         finally:
             session.finished = True
-            logger.debug(
-                "HLS session %s process exited with code %s",
+            logger.info(
+                "HLS session %s completed (exit code %s, error=%s)",
                 session.id,
                 session.process.returncode,
+                session.error or "none",
             )
             self._release_slot()
 

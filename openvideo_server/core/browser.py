@@ -89,6 +89,14 @@ class DirectoryReadError(BrowserError):
     """Raised when a source directory cannot be read."""
 
 
+class SourcePermissionError(BrowserError):
+    """Raised when the operating system denies access to a source."""
+
+    def __init__(self, path: str | Path) -> None:
+        super().__init__("Source access was denied by the operating system")
+        self.path = Path(path)
+
+
 class EntryKind(StrEnum):
     DIRECTORY = "directory"
     VIDEO = "video"
@@ -227,10 +235,15 @@ class Browser:
         if relative.is_absolute() or ".." in relative.parts or "\x00" in relative_path:
             raise PathOutsideSourceError("Requested path is outside configured source")
 
-        directory_path = resolve_source_path(source.root, relative)
+        try:
+            directory_path = resolve_source_path(source.root, relative)
+        except PermissionError as exc:
+            raise SourcePermissionError(source.root) from exc
         try:
             if not directory_path.is_dir():
                 raise SourceUnavailableError("Directory is unavailable")
+        except PermissionError as exc:
+            raise SourcePermissionError(directory_path) from exc
         except OSError as exc:
             raise SourceUnavailableError("Directory is unavailable") from exc
 
@@ -261,7 +274,10 @@ class Browser:
         if not is_directory:
             raise InvalidIdentifierError("Identifier does not refer to a directory")
         source = self._sources[source_id]
-        directory_path = resolve_source_path(source.root, relative_path)
+        try:
+            directory_path = resolve_source_path(source.root, relative_path)
+        except PermissionError as exc:
+            raise SourcePermissionError(source.root) from exc
 
         try:
             if not directory_path.is_dir():
@@ -273,6 +289,13 @@ class Browser:
                 self._build_entry(source, relative_path, candidate, directory_path)
                 for candidate in selected
             ]
+        except PermissionError as exc:
+            logger.warning(
+                "macOS denied access to directory %s in source %s",
+                directory_id,
+                source_id,
+            )
+            raise SourcePermissionError(directory_path) from exc
         except OSError as exc:
             logger.debug(
                 "Could not read directory %s in source %s: %s",
@@ -317,10 +340,16 @@ class Browser:
             raise InvalidIdentifierError("Identifier does not refer to a media file")
 
         source = self._sources[source_id]
-        media_path = resolve_source_path(source.root, relative_path)
+        try:
+            media_path = resolve_source_path(source.root, relative_path)
+        except PermissionError as exc:
+            raise SourcePermissionError(source.root) from exc
         try:
             if not media_path.is_file():
                 raise SourceUnavailableError("Media file is unavailable")
+        except PermissionError as exc:
+            logger.warning("macOS denied access to a media file")
+            raise SourcePermissionError(media_path) from exc
         except OSError as exc:
             raise SourceUnavailableError("Media file is unavailable") from exc
         return media_path

@@ -5,6 +5,22 @@ While the major is 0, MINOR bumps may contain breaking changes to request
 and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
+## 11.5.0 - 2026-12-17
+
+MINOR (behavior): report macOS privacy denials and encoder stderr in errors.
+
+- Source, media, and playback routes now answer `403` with an actionable
+  message when macOS denies a read (`EPERM`) instead of a generic failure. A
+  launchd-started server cannot raise a consent prompt for `~/Desktop`,
+  `~/Documents`, `~/Downloads`, or the Photos library, so the message names the
+  server binary that must be granted Full Disk Access. The shared `Forbidden`
+  response description covers the new case.
+- `PlaybackSessionStatus.error` now carries the encoder failure summary plus a
+  bounded tail of the ffmpeg stderr output (paths redacted) when a transcode
+  fails, and the HLS playlist route returns the same detail with its `502`.
+- No schema, status code, header, error code, or capability changed, so
+  `capability_version` stays at 6.
+
 ## 11.4.0 - 2026-12-15
 
 MINOR (behavior): gate the `download_jobs` and `download_quality_renditions`

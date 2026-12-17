@@ -85,6 +85,31 @@ openvideo-server ffmpeg install --force
 openvideo-server ffmpeg update
 ```
 
+## Grant access to protected folders
+
+macOS protects `~/Desktop`, `~/Documents`, `~/Downloads`, and the Photos
+library. A server started by launchd runs without a login session, so it can
+never raise the consent prompt macOS shows for a foreground app: reads there
+fail with `EPERM` until the server binary is granted Full Disk Access.
+
+1. Open **System Settings > Privacy & Security > Full Disk Access**.
+2. Unlock the pane with the lock button.
+3. Press **+** and select the server binary. `uv tool install` puts the shim
+   in `~/.local/bin/openvideo-server`; the LaunchAgent runs that same absolute
+   shim path, so one entry authorizes both the agent and a foreground run.
+4. Turn on the toggle next to the entry and restart the server with
+   `openvideo-server agent restart`.
+
+While the permission is missing, the API answers `403` with a message that
+names the binary to authorize instead of a generic failure, and
+`openvideo-server status --doctor` lists the affected source as
+`permission denied`.
+
+To confirm the setup on a fresh macOS account, sign in to a new user, install
+the server there, point a source at that account's `Documents` folder, and
+check that browsing fails with `403` before the permission is granted and
+succeeds after it is.
+
 ## Update
 
 Reinstall the tool and restart the agent:

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from openvideo_server.api.dependencies import AuthDependency
+from openvideo_server.api.privacy import permission_denied_error
 from openvideo_server.core.browser import (
     DEFAULT_BROWSE_LIMIT,
     MAXIMUM_BROWSE_LIMIT,
@@ -17,6 +18,7 @@ from openvideo_server.core.browser import (
     EntryKind,
     InvalidIdentifierError,
     PathOutsideSourceError,
+    SourcePermissionError,
     SourceSummary,
     SourceUnavailableError,
 )
@@ -68,6 +70,8 @@ def create_sources_router(
             listing = browser.browse_source(source_id, limit=limit, offset=offset)
         except SourceUnavailableError as exc:
             raise HTTPException(status_code=404, detail="Source not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
         except (DirectoryReadError, PathOutsideSourceError) as exc:
             raise HTTPException(
                 status_code=403,
@@ -89,6 +93,8 @@ def create_sources_router(
             return _browse_path(browser, path, limit=limit, offset=offset)
         except (InvalidIdentifierError, SourceUnavailableError) as exc:
             raise HTTPException(status_code=404, detail="Directory not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
         except PathOutsideSourceError as exc:
             raise HTTPException(
                 status_code=403,
@@ -113,6 +119,8 @@ def create_sources_router(
             raise HTTPException(status_code=404, detail="Directory not found") from exc
         except SourceUnavailableError as exc:
             raise HTTPException(status_code=404, detail="Directory not found") from exc
+        except SourcePermissionError as exc:
+            raise permission_denied_error(exc) from exc
         except (DirectoryReadError, PathOutsideSourceError) as exc:
             raise HTTPException(
                 status_code=403,

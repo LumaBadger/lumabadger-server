@@ -102,7 +102,11 @@ _COMPONENT_RESPONSES: dict[str, Any] = {
         "headers": {"WWW-Authenticate": {"schema": {"type": "string"}}},
     },
     "Forbidden": _json_response(
-        "Loopback-only, remote-access, or path-sandbox violation"
+        "Loopback-only, remote-access, or path-sandbox violation, or an\n"
+        "operating-system privacy denial. On macOS, a launchd-started server\n"
+        "cannot raise a consent prompt for `~/Desktop`, `~/Documents`,\n"
+        "`~/Downloads`, or the Photos library; the response names the server\n"
+        "binary that needs Full Disk Access.\n"
     ),
     "NotFound": _json_response("Requested resource was not found"),
     "ValidationError": _json_response("FastAPI request validation failure"),

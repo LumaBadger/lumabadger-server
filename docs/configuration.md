@@ -175,6 +175,13 @@ copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
 `openvideo-server ffmpeg status`, `openvideo-server ffmpeg install --force`, or
 `openvideo-server ffmpeg update` to inspect or refresh the managed copies.
 
+The managed downloads are pinned to one build per architecture. When that
+archive is no longer hosted, `ffmpeg install` fails and prints the URL it
+tried, whether an `ffmpeg` was found on `PATH`, and a reminder to set
+`binaries.ffmpeg` to your own copy. That override is the escape hatch: point
+it at any `ffmpeg`/`ffprobe` build and the server uses it instead of the
+managed download.
+
 ## `logging`
 
 | Key | Type | Default | Purpose |

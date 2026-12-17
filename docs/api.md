@@ -70,6 +70,16 @@ not finite. OpenAPI cannot express those cross-field and finiteness rules.
 The interactive OpenAPI documentation is served by the running server at `/docs`
 and `/redoc`.
 
+## macOS privacy denials
+
+A server started by launchd runs without a user session, so macOS never shows a
+consent prompt for `~/Desktop`, `~/Documents`, `~/Downloads`, or the Photos
+library. Reads there fail with `EPERM` until the server binary is granted Full
+Disk Access. The browse, media, and playback routes answer those reads with
+`403` and a message that names the server binary to authorize, instead of a
+generic failure or a missing-file error. The media path itself is never
+included in the message.
+
 ## Server endpoints and identity probing
 
 `GET /api/v1/server/endpoints` returns the addresses a paired client may try. It
@@ -144,6 +154,13 @@ HLS sessions use an EVENT media playlist that is served as soon as FFmpeg writes
 its first segment, so playback starts while the rest of the file is still being
 transcoded. A playlist request waits at most 15 seconds for that first segment
 and returns `503` with `Retry-After` if the encoder has not produced one yet.
+
+When the encoder fails, `GET /api/v1/playback/{session_id}` reports
+`state: "failed"` and an `error` string that contains the failure summary
+followed by a bounded tail of the FFmpeg stderr output, with filesystem paths
+redacted. The HLS playlist route answers `502` with the same detail. Clients
+should surface the message as-is when it is present, because it names the
+encoder problem that stopped playback.
 
 `GET /api/v1/playback/{session_id}` reports `state` (`starting`, `transcoding`,
 `completed`, or `failed`), `produced_seconds` relative to the requested

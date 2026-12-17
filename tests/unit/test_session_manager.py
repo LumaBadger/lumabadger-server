@@ -852,3 +852,73 @@ async def test_resume_falls_back_to_output_seek_when_input_seek_is_empty(
     assert first_arguments.index("-ss") < first_arguments.index("-i")
     assert second_arguments.index("-ss") > second_arguments.index("-i")
     assert "#EXTINF:4.000000" in playlist
+
+
+@pytest.mark.asyncio
+async def test_failed_transcode_reports_a_bounded_stderr_tail(tmp_path: Path) -> None:
+    stderr = b"x" * 4_000 + b"Invalid data found when processing input"
+
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        return _FakeProcess(stderr=stderr, returncode=1)
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with patch(
+        "asyncio.create_subprocess_exec",
+        AsyncMock(side_effect=fake_create_process),
+    ):
+        session = await manager.start_session(tmp_path / "clip.mp4")
+        assert session.monitor_task is not None
+        await session.monitor_task
+        status = manager.get_session_status(session.id)
+        await manager.close_all()
+
+    assert status.state == "failed"
+    assert status.error is not None
+    assert "Invalid data found when processing input" in status.error
+    assert len(status.error) < 700
+
+
+@pytest.mark.asyncio
+async def test_session_logs_parameters_command_and_completion(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def fake_create_process(
+        *args: str,
+        **kwargs: object,
+    ) -> _FakeProcess:
+        session_directory = kwargs["cwd"]
+        assert isinstance(session_directory, Path)
+        (session_directory / "stream.m3u8").write_text(
+            "#EXTM3U\n#EXTINF:4.000000,\nsegment_00000.ts\n#EXT-X-ENDLIST\n",
+            encoding="utf-8",
+        )
+        return _FakeProcess()
+
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False),
+        tmp_path / "transcode",
+    )
+    with caplog.at_level(logging.INFO, logger="openvideo_server.core.session_manager"):
+        with patch(
+            "asyncio.create_subprocess_exec",
+            AsyncMock(side_effect=fake_create_process),
+        ):
+            session = await manager.start_session(tmp_path / "clip.mp4")
+            assert session.monitor_task is not None
+            await session.monitor_task
+            await manager.wait_for_playlist_start(session.id)
+            await manager.close_all()
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert any("Started HLS session" in message for message in messages)
+    assert any("ffmpeg command" in message for message in messages)
+    assert any("first segment" in message for message in messages)
+    assert any("completed" in message for message in messages)
+    assert all(str(tmp_path / "clip.mp4") not in message for message in messages)

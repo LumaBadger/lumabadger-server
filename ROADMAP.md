@@ -61,7 +61,7 @@ in the previous roadmap, which was stale:
   client choosing a quality up front, not player-driven ABR. fMP4/CMAF output is
   already supported via the `fmp4` flag.
 - **Not present:** `upgrade`, `CHANGELOG.md`, nightly workflow, RC prerelease
-  marking, TCC error mapping, and explicit HLS session logging.
+  marking.
 
 ---
 
@@ -150,17 +150,30 @@ guarded workflow and add a manual rehearsal before the first real tag.
       playback. The probe now lives in `openvideo_server/diagnostics.py` and is
       used by `status --doctor`; the admin window still does not call it when
       a source is saved.
-- [ ] **macOS TCC mapping.** A launchd-started binary cannot raise a consent
+- [x] **macOS TCC mapping.** A launchd-started binary cannot raise a consent
       prompt for `~/Desktop`, `~/Documents`, `~/Downloads`, or the Photos
       library; reads fail with `EPERM`. Catch `PermissionError` in the browser
       layer and return a specific message naming the binary path and Full Disk
       Access instead of a generic 500. Verify on a fresh account.
-- [ ] **ffmpeg manifest rot.** On download failure, print the attempted URL and
+      Done: `openvideo_server/macos/tcc.py` detects protected areas and builds
+      the Full Disk Access message, `core/browser.py` raises
+      `SourcePermissionError`, and `api/privacy.py` maps it to `403` on the
+      source, media, and playback routes. The message names only the server
+      binary, never the media path. Fresh-account verification is a manual
+      step documented in `docs/install.md`.
+- [x] **ffmpeg manifest rot.** On download failure, print the attempted URL and
       the `PATH` fallback result; keep `binaries.ffmpeg` documented as the
       escape hatch.
-- [ ] **HLS session logging.** Log session parameters, the resolved ffmpeg
+      Done: `media/binaries.py` reports the attempted URL, the failure class,
+      and whether an `ffmpeg` was found on `PATH`, and points at the
+      `binaries.ffmpeg` override, which `docs/configuration.md` documents.
+- [x] **HLS session logging.** Log session parameters, the resolved ffmpeg
       command, first-segment readiness, and completion; surface a bounded stderr
       tail in the playback error.
+      Done: `core/session_manager.py` logs the session parameters, the ffmpeg
+      command, the first-segment readiness, and the completion, and stores a
+      bounded, path-redacted stderr tail in the session error, which the
+      playback status and playlist routes return.
 
 ### 2.5 Install and upgrade UX
 

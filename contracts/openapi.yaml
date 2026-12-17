@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenVideo Server API
-  version: 11.4.0
+  version: 11.5.0
   description: |
     Canonical contract for the public OpenVideo Server HTTP API.
 
@@ -1165,7 +1165,12 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     Forbidden:
-      description: Loopback-only, remote-access, or path-sandbox violation
+      description: |
+        Loopback-only, remote-access, or path-sandbox violation, or an
+        operating-system privacy denial. On macOS, a launchd-started server
+        cannot raise a consent prompt for `~/Desktop`, `~/Documents`,
+        `~/Downloads`, or the Photos library; the response names the server
+        binary that needs Full Disk Access.
       content:
         application/json:
           schema:
@@ -1720,7 +1725,10 @@ components:
             the timeout, so active polling keeps the session alive.
         error:
           type: [string, "null"]
-          description: Encoder failure detail when `state` is `failed`.
+          description: |
+            Encoder failure detail when `state` is `failed`. For an encoder
+            crash this is the failure summary followed by a bounded tail of the
+            ffmpeg stderr output (paths are redacted).
     PlaybackSubtitleTrack:
       type: object
       required: [id, kind, language, label, codec, url]
