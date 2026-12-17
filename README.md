@@ -60,8 +60,14 @@ Check state without opening the admin window:
 
 ```bash
 openvideo-server status
+openvideo-server status --doctor
 openvideo-server --version
 ```
+
+`status --doctor` adds a diagnostics report — versions, configuration state,
+binary and database checks, storage sizes, admin socket, LaunchAgent state,
+and a read probe of every source — formatted as a block you can paste into a
+GitHub issue.
 
 ## CLI at a glance
 
@@ -69,7 +75,7 @@ openvideo-server --version
 |---|---|
 | `openvideo-server server [--background]` | Run in the foreground or detach |
 | `openvideo-server server stop\|restart` | Manage the background process |
-| `openvideo-server status` | Configuration, reachability, database, and agent state |
+| `openvideo-server status [--doctor]` | Configuration, reachability, database, and agent state; `--doctor` adds a paste-ready report |
 | `openvideo-server setup` | Create Application Support, binaries, and default config |
 | `openvideo-server pair` | Issue a pairing PIN from the server host |
 | `openvideo-server ffmpeg status\|install\|update` | Manage the pinned media binaries |

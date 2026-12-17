@@ -140,6 +140,19 @@ path. That is the minimum information to include in a bug report. The package
 version is separate from the API `capability_version` that clients use for
 feature negotiation.
 
+## Reporting a problem
+
+`openvideo-server status --doctor` prints the normal status report followed
+by a diagnostics block ready to paste into a GitHub issue. It covers the
+package and capability versions, the configuration and its validation
+result, the resolved ffmpeg and ffprobe paths, the database integrity check,
+cache and transcode directory sizes, the admin socket and its mode, the
+LaunchAgent state, and a read probe of every configured source
+(`readable`, `permission denied`, `missing`, or `not a directory`). The
+command always exits zero so the report can be copied even when something is
+broken. Review the output before pasting: it contains local paths and source
+names.
+
 ## Development
 
 ```bash

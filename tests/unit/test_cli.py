@@ -733,6 +733,79 @@ def test_status_rejects_invalid_configuration(
     assert "Background server: not running (no PID file)" in result.output
 
 
+def test_status_doctor_prints_a_report_for_a_github_issue(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text(
+        "server:\n  name: CLI Test\n  port: 8123\n  bind_address: 127.0.0.1\n"
+        "sources:\n  - id: films\n    name: Films\n    path: /tmp\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cli.runtime, "database_path", lambda: tmp_path / "db.sqlite")
+    monkeypatch.setattr(
+        cli.runtime,
+        "launch_agent_plist_path",
+        lambda: tmp_path / "missing.plist",
+    )
+    monkeypatch.setattr(
+        cli.runtime,
+        "server_pid_path",
+        lambda: tmp_path / "server.pid",
+    )
+    monkeypatch.setattr(
+        cli,
+        "_probe_server",
+        lambda url, *, timeout_seconds=2.0: cli.ServerProbe(
+            reachable=True,
+            name="CLI Test",
+            version="9.9.9",
+            capability_version=6,
+        ),
+    )
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "status", "--doctor"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Paste this into a GitHub issue:" in result.output
+    assert "```text" in result.output
+    assert "== Configuration ==" in result.output
+    assert "== Sources ==" in result.output
+    assert "Capability version: 6" in result.output
+    assert "Read: readable" in result.output
+
+
+def test_status_doctor_succeeds_with_an_invalid_configuration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("server:\n  port: nope\n", encoding="utf-8")
+    monkeypatch.setattr(cli.runtime, "database_path", lambda: tmp_path / "db.sqlite")
+    monkeypatch.setattr(
+        cli.runtime,
+        "launch_agent_plist_path",
+        lambda: tmp_path / "missing.plist",
+    )
+    monkeypatch.setattr(
+        cli.runtime,
+        "server_pid_path",
+        lambda: tmp_path / "server.pid",
+    )
+
+    result = click.testing.CliRunner().invoke(
+        cli.main,
+        ["--config", str(config_file), "status", "--doctor"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "State: invalid" in result.output
+
+
 def test_status_reports_a_stale_background_pid_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

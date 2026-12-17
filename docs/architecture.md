@@ -141,6 +141,7 @@ openvideo-server/
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
 │   ├── cli.py                   # click command surface
 │   ├── setup_wizard.py          # Interactive basic settings wizard used by `setup`
+│   ├── diagnostics.py           # `status --doctor` report builders and source probes
 │   ├── runtime.py               # Application Support paths, admin socket, LaunchAgent plist
 │   ├── admin/                   # Local-only administration (service, socket server, bridge, UI)
 │   ├── macos/                   # LaunchAgent plist generation and launchctl calls

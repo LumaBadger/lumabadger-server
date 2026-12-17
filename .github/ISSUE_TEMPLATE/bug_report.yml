@@ -52,7 +52,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Paste redacted output from `openvideo-server doctor` if available, otherwise `openvideo-server status`.
+      description: Paste redacted output from `openvideo-server status --doctor` if available, otherwise `openvideo-server status`.
       render: text
   - type: checkboxes
     id: checklist

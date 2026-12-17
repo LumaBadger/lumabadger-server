@@ -19,7 +19,7 @@ import uvicorn
 import yaml
 from pydantic import ValidationError
 
-from openvideo_server import __version__, runtime, setup_wizard
+from openvideo_server import __version__, diagnostics, runtime, setup_wizard
 from openvideo_server.config import AppConfig, ConfigError, load_config
 from openvideo_server.macos.launch_agent import (
     LaunchAgentError,
@@ -235,6 +235,7 @@ class ServerProbe:
     version: str | None = None
     pairing_required: bool | None = None
     pairing_available: bool | None = None
+    capability_version: int | None = None
     error: str | None = None
 
 
@@ -292,6 +293,7 @@ def _probe_server(url: str, *, timeout_seconds: float = 2.0) -> ServerProbe:
         version=payload.get("version"),
         pairing_required=payload.get("pairing_required"),
         pairing_available=payload.get("pairing_available"),
+        capability_version=payload.get("capability_version"),
     )
 
 
@@ -562,38 +564,42 @@ def _database_counts(database_path: Path) -> tuple[int, int] | None:
     return int(devices[0]), int(history[0])
 
 
-def _human_size(size: int) -> str:
-    if size < 1024:
-        return f"{size} B"
-    if size < 1024 * 1024:
-        return f"{size / 1024:.1f} KB"
-    return f"{size / (1024 * 1024):.1f} MB"
-
-
 @main.command()
+@click.option(
+    "--doctor",
+    is_flag=True,
+    help="Also print a diagnostics report to paste into a GitHub issue",
+)
 @click.pass_context
-def status(ctx: click.Context) -> None:
+def status(ctx: click.Context, doctor: bool) -> None:
     """Report configuration, server, and database state.
 
     Exit status is zero whenever the report could be produced, even if the
-    server is stopped; an invalid configuration file exits with one.
+    server is stopped; an invalid configuration file exits with one. With
+    `--doctor`, the extra diagnostics report is printed as well and the
+    command always exits with zero.
     """
     config_path = ctx.obj.get("config_path") or runtime.default_config_path()
     config_path = Path(config_path).expanduser()
     config: AppConfig | None = None
     invalid_config = False
+    config_error: str | None = None
     if not config_path.is_file():
         click.echo(f"Configuration: {config_path} (missing, run 'setup')")
+        config_error = "configuration file is missing"
     else:
         try:
             config = load_config(config_path)
         except (ConfigError, ValidationError, OSError) as exc:
             invalid_config = True
+            config_error = str(exc)
             click.echo(f"Configuration: {config_path} (invalid)")
             click.echo(f"  {exc}")
         else:
             click.echo(f"Configuration: {config_path} (valid)")
 
+    capability_version: int | None = None
+    server_summary = "not running"
     if config is None:
         click.echo("Server: unknown (no usable configuration)")
     else:
@@ -603,8 +609,11 @@ def status(ctx: click.Context) -> None:
             version = probe.version or "unknown version"
             name = probe.name or config.server.name
             click.echo(f"Server: running at {url} ({name}, {version})")
+            capability_version = probe.capability_version
+            server_summary = f"running at {url} ({name}, {version})"
         else:
             click.echo(f"Server: not running at {url} ({probe.error})")
+            server_summary = f"not running at {url} ({probe.error})"
         if (
             probe.reachable
             and probe.pairing_required is not None
@@ -623,7 +632,7 @@ def status(ctx: click.Context) -> None:
         click.echo(f"Database: {database_path} (missing)")
     else:
         counts = _database_counts(database_path)
-        size = _human_size(database_path.stat().st_size)
+        size = diagnostics.human_size(database_path.stat().st_size)
         if counts is None:
             click.echo(f"Database: {database_path} (unreadable, {size})")
         else:
@@ -640,6 +649,23 @@ def status(ctx: click.Context) -> None:
         click.echo("LaunchAgent: not installed")
 
     _report_background_server()
+
+    if doctor:
+        click.echo()
+        click.echo("Paste this into a GitHub issue:")
+        click.echo()
+        click.echo(
+            diagnostics.format_report(
+                diagnostics.build_report(
+                    config_path=config_path,
+                    config=config,
+                    config_error=config_error,
+                    capability_version=capability_version,
+                    server_summary=server_summary,
+                )
+            )
+        )
+        return
 
     if invalid_config:
         ctx.exit(1)

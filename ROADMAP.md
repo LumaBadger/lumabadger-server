@@ -46,7 +46,11 @@ in the previous roadmap, which was stale:
   process can actually be restarted (LaunchAgent, or a background server with
   a usable pid), and "Refresh" reloads the window so the "Settings on disk
   differ from the running server" banner clears.
-- **Interactive `setup` wizard (partially done).** `openvideo-server setup`
+- **Diagnostics (`status --doctor`, done).** The `doctor` command was retired in
+  favor of a `status --doctor` flag that prints a paste-ready report:
+  versions, configuration validation, binary resolution, database integrity,
+  storage sizes, admin socket, LaunchAgent state, and a source read probe.
+ `openvideo-server setup`
   now offers to configure the basics: server name (hostname default), bind
   address, port, local network discovery, and one media source folder that can
   be dragged into the terminal and is validated as an existing directory. It
@@ -56,9 +60,8 @@ in the previous roadmap, which was stale:
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the
   client choosing a quality up front, not player-driven ABR. fMP4/CMAF output is
   already supported via the `fmp4` flag.
-- **Not present:** `doctor`, `upgrade`, `CHANGELOG.md`, nightly workflow, RC
-  prerelease marking, TCC error mapping, source read probe, and explicit HLS
-  session logging.
+- **Not present:** `upgrade`, `CHANGELOG.md`, nightly workflow, RC prerelease
+  marking, TCC error mapping, and explicit HLS session logging.
 
 ---
 
@@ -73,7 +76,8 @@ in the previous roadmap, which was stale:
   token. `git+tag` is the secondary channel for pre-release builds.
 - **Distribution:** `uv tool install`; no PyInstaller, `.app`, Docker, or App
   Store. FFmpeg is downloaded and verified at runtime, never redistributed.
-- **No telemetry.** Support runs through `doctor` output pasted into an issue.
+- **No telemetry.** Support runs through `status --doctor` output pasted into an
+  issue.
 
 ---
 
@@ -129,14 +133,23 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.4 Supportability and observability
 
-- [ ] **`openvideo-server doctor`.** One command printing: package version and
-      capability version; config path plus validation result; ffmpeg/ffprobe
-      resolution and version; database `PRAGMA integrity_check`; cache and
-      transcode directory sizes; admin socket path plus mode; LaunchAgent state;
-      and a read probe of every configured source. This is the bug-report
-      template.
-- [ ] **Source read probe** shared by `doctor` and the admin window: per-source
-      "readable / permission denied / missing" at save time, not at playback.
+- [~] **`openvideo-server status --doctor`.** The separate `doctor` command is
+      retired; the diagnostics live behind `status --doctor`, which prints the
+      normal status report and then a fenced block ready to paste into a
+      GitHub issue. It reports: package version and the capability version
+      read from the running server; config path plus validation result;
+      ffmpeg/ffprobe resolution, version, and overrides; database
+      `PRAGMA integrity_check`; cache and transcode directory sizes; admin
+      socket path plus mode; LaunchAgent installed/loaded state and PID; and
+      a read probe of every configured source. The command always exits zero
+      so a broken server still produces a report. Remaining: redact local
+      paths and source names automatically, or print a "this output contains
+      local paths" reminder, before the report is pasted.
+- [~] **Source read probe** shared by `status --doctor` and the admin window:
+      per-source "readable / permission denied / missing" at save time, not at
+      playback. The probe now lives in `openvideo_server/diagnostics.py` and is
+      used by `status --doctor`; the admin window still does not call it when
+      a source is saved.
 - [ ] **macOS TCC mapping.** A launchd-started binary cannot raise a consent
       prompt for `~/Desktop`, `~/Documents`, `~/Downloads`, or the Photos
       library; reads fail with `EPERM`. Catch `PermissionError` in the browser
