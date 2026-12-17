@@ -17,7 +17,7 @@ Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
 
 ## 0. Verified current state
 
-Reviewed against the tree on 2026-12-03. This supersedes the "missing" claims
+Reviewed against the tree on 2026-12-17. This supersedes the "missing" claims
 in the previous roadmap, which was stale:
 
 - **License and metadata (done).** `LICENSE` (Apache-2.0), `NOTICE`, PEP 639
@@ -39,14 +39,26 @@ in the previous roadmap, which was stale:
   Direct Play/remux/HLS, subtitles as WebVTT, pairing, advertised endpoints,
   Bonjour, and per-device convert-and-download jobs with explicit video
   renditions (`capability_version = 6`).
+- **Admin window (done).** The admin window has a two-part settings form — an
+  everyday section and an **Advanced** section behind a "Do not edit these
+  values unless you know what you are doing" warning — with a separate save
+  button per section. "Restart server" is only offered when the running
+  process can actually be restarted (LaunchAgent, or a background server with
+  a usable pid), and "Refresh" reloads the window so the "Settings on disk
+  differ from the running server" banner clears.
+- **Interactive `setup` wizard (partially done).** `openvideo-server setup`
+  now offers to configure the basics: server name (hostname default), bind
+  address, port, local network discovery, and one media source folder that can
+  be dragged into the terminal and is validated as an existing directory. It
+  is skipped when stdin is not a TTY. See section 3 for what remains.
 - **HLS today is single-rendition.** `core/session_manager.py` selects one
   `HlsRendition` per session (`auto`/`360p`/`480p`/`720p`/`1080p`) and serves a
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the
   client choosing a quality up front, not player-driven ABR. fMP4/CMAF output is
   already supported via the `fmp4` flag.
-- **Not present:** `config_version`, `doctor`, `upgrade`, interactive `setup`,
-  `CHANGELOG.md`, nightly workflow, RC prerelease marking, TCC error mapping,
-  source read probe, and explicit HLS session logging.
+- **Not present:** `doctor`, `upgrade`, `CHANGELOG.md`, nightly workflow, RC
+  prerelease marking, TCC error mapping, source read probe, and explicit HLS
+  session logging.
 
 ---
 
@@ -210,12 +222,20 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 Land these after P0, then cut v1.0.
 
-- [ ] **Interactive `setup` wizard.** When attached to a TTY, prompt for server
-      name, port, and one or more source folders (reusing the source read probe),
-      then write the config through the existing `_write_config` path. Add
-      `--yes`/`--non-interactive` (and keep current behavior when not a TTY) so
-      CI, the release smoke job, and launchd installs stay deterministic. A
-      fresh default config currently has **zero sources**, so this is the
+- [~] **Interactive `setup` wizard.** Partially landed. `openvideo-server setup`
+      now ends with "Would you like me to help you configure some basic
+      settings?" and, on `y`, prompts for the server name (hostname default),
+      bind address, port, local network discovery (default on), and a first
+      media source folder that can be dragged into the terminal; the folder is
+      validated as an existing absolute directory before it is saved. The
+      answers are written through the shared `write_config` path in
+      `config.py` (which keeps the `.bak` copy) and revalidated with
+      `AppConfig`. The wizard is skipped when stdin is not a TTY. Remaining:
+      a `--yes`/`--non-interactive` flag (and keeping current behavior when
+      not a TTY) so CI, the release smoke job, and launchd installs stay
+      deterministic; reuse of the source read probe so an unreadable folder
+      is rejected at prompt time; and support for more than one source folder.
+      A fresh default config still has **zero sources**, so this remains the
       difference between install-and-run and install-and-hand-edit-YAML.
 - [ ] **Release candidate support.** Tag `vX.Y.0-rc.N` on `master`; the release
       workflow marks it prerelease and PyPI receives a pre-release that users
