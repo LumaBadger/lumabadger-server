@@ -5,6 +5,12 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
 
 ## [Unreleased]
 
+### Changed
+
+- Page device history before checking files, reducing disk access for large histories.
+- Accept multiple readable folders during setup and support `setup --non-interactive`.
+- Retry an early VideoToolbox download encoding failure once in software.
+
 ### Fixed
 
 - Enforce an explicit HLS height ceiling when compatible streams would otherwise

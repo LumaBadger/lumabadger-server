@@ -40,7 +40,10 @@ machine's hostname), the bind address and port, whether the server should
 advertise itself on the local network (on by default), and your first media
 source folder. For the media source, drag the folder into the terminal window
 so the path is pasted for you; the path is checked to be an existing
-directory before it is saved. Answer `n` to skip the wizard and edit
+readable directory before it is saved. Add more folders one at a time,
+then press Return to finish. Duplicate folders are ignored. Use
+`openvideo-server setup --non-interactive` for scripted installs. Setup also
+skips the wizard without a terminal. New unattended installs have no sources. Answer `n` to skip the wizard and edit
 `config.yaml` yourself.
 
 `agent install` registers `com.openvideo.server` as a LaunchAgent, so the server

@@ -48,11 +48,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
   favor of a `status --doctor` flag that prints a paste-ready report:
   versions, configuration validation, binary resolution, database integrity,
   storage sizes, admin socket, LaunchAgent state, and a source read probe.
- `openvideo-server setup`
-  now offers to configure the basics: server name (hostname default), bind
-  address, port, local network discovery, and one media source folder that can
-  be dragged into the terminal and is validated as an existing directory. It
-  is skipped when stdin is not a TTY. See section 3 for what remains.
+- **Setup** accepts multiple readable folders and skips prompts without a TTY or with `--non-interactive`.
 - **HLS today is single-rendition.** `core/session_manager.py` selects one
   `HlsRendition` per session (default or an explicit `480p`, `720p` or `1080p`) and serves a
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the
@@ -227,9 +223,9 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 ### 2.8 Platform floor
 
-- [ ] Decide and record the minimum macOS (target: 15.0 Sequoia) in
-      `pyproject.toml` classifiers and the README after verifying pywebview and
-      the pinned ffmpeg builds.
+- [x] Document the macOS 15 target. PyPI uses a general macOS classifier.
+      Managed binaries report a 12.0 deployment target.
+- [ ] Confirm the macOS 15 CI run and launch the admin window on the minimum OS.
 
 ---
 
@@ -237,21 +233,18 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 ### Behavior and compatibility
 
-- [ ] Page per-device history in the storage layer before resolving paths.
-      Preserve total, stable ordering, unavailable entries and `has_more`.
-      With 201+ entries, verify only the requested page incurs filesystem
-      checks and iOS shows progress beyond the first page.
-- [ ] Document per-device history, revocation and the impact of renaming
-      the server or Mac on saved associations. Agree on an identity migration
-      policy with iOS before changing how `server_id` is derived.
-- [ ] Agree on proxy support with iOS. Prefer a dedicated HTTPS host for
-      v1.0. Either reject unsupported path prefixes clearly or verify pairing,
-      browsing, Direct Play, HLS segments, subtitles and downloads under a prefix.
-      Keep advertised URLs, docs and the public contract consistent.
+- [x] Page history before filesystem access. Verified 201 rows and out-of-range pages.
+- [x] Document revocation, rename and device scope in `docs/access.md`.
+- [x] Support advertised URL prefixes in iOS and document proxy configuration.
+- [ ] Exercise prefixed playback, subtitles, downloads and history badges on device.
 - [ ] Publish the tested client/server versions, capability flags and known
       limitations. Keep contract changes synchronized per `contracts/README.md`.
 
 ### Release candidate testing on Apple Silicon
+
+- [x] Local synthetic smoke covered MP4 ranges, MKV copy, DTS, AVI, WMV,
+      FLAC, Opus, sidecar subtitles, corrupt media and conversion through
+      acknowledgement with both hardware and software fallback.
 
 - [ ] Install the built wheel on a clean Mac, configure a source, install the
       LaunchAgent and reboot. Verify pairing, admin access, protected-folder
@@ -268,31 +261,11 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 ### Setup and publication
 
-- [~] **Interactive `setup` wizard.** Partially landed. `openvideo-server setup`
-      now ends with "Would you like me to help you configure some basic
-      settings?" and, on `y`, prompts for the server name (hostname default),
-      bind address, port, local network discovery (default on), and a first
-      media source folder that can be dragged into the terminal; the folder is
-      validated as an existing absolute directory before it is saved. The
-      answers are written through the shared `write_config` path in
-      `config.py` (which keeps the `.bak` copy) and revalidated with
-      `AppConfig`. The wizard is skipped when stdin is not a TTY. Remaining:
-      a `--yes`/`--non-interactive` flag (and keeping current behavior when
-      not a TTY) so CI, the release smoke job, and launchd installs stay
-      deterministic; reuse of the source read probe so an unreadable folder
-      is rejected at prompt time; and support for more than one source folder.
-      A fresh default config still has **zero sources**, so this remains the
-      difference between install-and-run and install-and-hand-edit-YAML.
-- [ ] **Release candidate support.** Tag `vX.Y.0-rc.N` on `master`; the release
-      workflow marks it prerelease and PyPI receives a pre-release that users
-      opt into with `--prerelease=allow`. Document the RC install line.
-- [ ] **Request rate limiting.** Add a bounded per-source (device or client IP)
-      token-bucket middleware returning `429` with `Retry-After`, configurable in
-      `config.yaml`. Cover at least auth/pairing and download creation. This is
-      separate from the existing per-source pairing failed-attempt lockout.
-      Decide the v1.0 default (recommended: on with modest limits) and document
-      it; if the demo does not need general throttling, record that decision.
-- [ ] Docs refresh for the v1.0 flow (install, upgrade, configuration, API).
+- [x] Add multi-folder setup, read checks and unattended smoke tests.
+- [x] Handle RC tags as prereleases and document installation in `docs/install.md`.
+- [x] Document existing limits and public proxy throttling in `docs/access.md`.
+- [ ] Verify throttling and the release workflow in hosted environments.
+
 
 ### 3.1 App Store review demo server
 
@@ -349,6 +322,8 @@ terminates at the tunnel edge.
 ---
 
 ## 4. P2 — Post-1.0
+
+- [ ] Reassess configurable general rate limiting middleware after v1.0.
 
 Keep v1.0 filesystem-first. Revisit these independently after release.
 

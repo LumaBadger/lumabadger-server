@@ -88,7 +88,7 @@ def test_apply_basic_settings_updates_the_server_and_network(tmp_path: Path) -> 
             bind_address="127.0.0.1",
             port=9000,
             local_discovery=False,
-            media_folder=None,
+            media_folders=(),
         ),
     )
 
@@ -110,7 +110,7 @@ def test_apply_basic_settings_adds_the_media_source(tmp_path: Path) -> None:
             bind_address="0.0.0.0",
             port=8080,
             local_discovery=True,
-            media_folder=folder,
+            media_folders=(folder,),
         ),
     )
 
@@ -140,7 +140,7 @@ def test_apply_basic_settings_keeps_source_ids_unique(tmp_path: Path) -> None:
             bind_address="0.0.0.0",
             port=8080,
             local_discovery=True,
-            media_folder=folder,
+            media_folders=(folder,),
         ),
     )
 
@@ -200,7 +200,7 @@ def test_offer_basic_setup_writes_the_answers(
 
     result = CliRunner().invoke(
         wizard,
-        input=(f"y\nLiving Room\n127.0.0.1\n9000\nn\n{folder}\n"),
+        input=(f"y\nLiving Room\n127.0.0.1\n9000\nn\n{folder}\n\n"),
     )
 
     assert result.exit_code == 0, result.output
@@ -236,3 +236,36 @@ def test_offer_basic_setup_rejects_an_invalid_media_folder(
     assert result.exit_code == 0, result.output
     assert "media folder does not exist" in result.output
     assert load_config(config_path).sources == []
+
+
+def test_setup_collects_distinct_readable_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = _write_config(tmp_path / "config.yaml")
+    folders = [tmp_path / disk / "Films" for disk in ("A", "B")]
+    for folder in folders:
+        folder.mkdir(parents=True)
+    monkeypatch.setattr(setup_wizard, "stdin_is_interactive", lambda: True)
+
+    @click.command()
+    def wizard() -> None:
+        setup_wizard.offer_basic_setup(config_path)
+
+    result = CliRunner().invoke(
+        wizard, input=f"y\n\n\n\n\n{folders[0]}\n{folders[0]}\n{folders[1]}\n\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert "already configured" in result.output
+    sources = load_config(config_path).sources
+    assert [source.path for source in sources] == folders
+    assert sources[0].id != sources[1].id
+
+
+def test_setup_rejects_unreadable_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        setup_wizard.diagnostics, "probe_source", lambda path: "permission denied"
+    )
+    with pytest.raises(ValueError, match="permission denied"):
+        setup_wizard.resolve_media_folder(str(tmp_path))

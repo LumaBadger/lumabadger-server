@@ -59,7 +59,10 @@ All three browse endpoints accept `limit` (default `200`, maximum `1000`) and
 maximum, and the response reports the effective `limit` and `offset` alongside
 `total` and `has_more`.
 
-`GET /api/v1/history` returns every stored row for the caller. If a media file
+`GET /api/v1/history` pages the calling device’s rows using zero-based
+`offset` and `limit` (default 200, range 1–1000). Follow `has_more` and advance
+by the number of returned items. The server counts all matching rows in
+`total` and checks file availability only for the selected page. If a media file
 is currently unavailable, its row is still returned with `available: false`,
 `name: null`, and `kind: "other"`; `total` and `offset` include those rows.
 

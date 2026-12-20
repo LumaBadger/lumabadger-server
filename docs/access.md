@@ -111,3 +111,22 @@ whatever the URL actually uses.
     Put Caddy or nginx in front of the server, use a real certificate, set
     `network.trusted_proxies` to the proxy address, and add the public URL to
     `network.advertised_urls`. Keep pairing enabled.
+
+## Server identity and review access
+
+History belongs to the paired device. Clearing history affects that device
+on this server. Revoking the device removes its history. Renaming the Mac
+or server changes `server_id`. Pair again and download fresh copies for
+linked playback. Existing iOS files remain playable locally.
+
+For a proxy at `https://media.example.com/openvideo`, advertise that complete
+base URL in `network.advertised_urls`. Strip the prefix once upstream and
+forward authorization, range requests and partial responses. Verify pairing,
+browse, Direct Play, HLS playlists and segments, subtitles and downloads.
+
+Use a dedicated review instance with read-only public-domain media. Keep
+administration and PIN issuance private. The server limits failed pairing
+attempts, sessions and jobs. Throttle pairing and job creation at the public
+proxy and return `429` with `Retry-After` when limited. Test normal playback
+and polling through the proxy before sending temporary access privately.
+Revoke review access after review.
