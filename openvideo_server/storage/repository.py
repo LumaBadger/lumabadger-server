@@ -139,18 +139,31 @@ async def upsert_playback_progress(
 async def list_playback_history(
     database: aiosqlite.Connection,
     device_id: str,
-) -> list[PlaybackHistoryEntry]:
+    *,
+    limit: int,
+    offset: int,
+) -> tuple[int, list[PlaybackHistoryEntry]]:
     """List one device's playback progress records, most recently updated first."""
-    query = """
-        SELECT media_id, position_seconds, duration_seconds, completed, updated_at
-        FROM playback_history
-        WHERE device_id = ?
-        ORDER BY updated_at DESC, media_id ASC
-    """
+    # Keep count and page on the same snapshot even during playback updates.
+    await database.execute("SAVEPOINT history_page")
+    try:
+        async with database.execute(
+            "SELECT COUNT(*) FROM playback_history WHERE device_id = ?", (device_id,)
+        ) as cursor:
+            count = await cursor.fetchone()
+        query = """
+            SELECT media_id, position_seconds, duration_seconds, completed, updated_at
+            FROM playback_history
+            WHERE device_id = ?
+            ORDER BY updated_at DESC, media_id ASC
+            LIMIT ? OFFSET ?
+        """
 
-    async with database.execute(query, (device_id,)) as cursor:
-        rows = await cursor.fetchall()
-    return [
+        async with database.execute(query, (device_id, limit, offset)) as cursor:
+            rows = await cursor.fetchall()
+    finally:
+        await database.execute("RELEASE history_page")
+    return int(count[0]) if count else 0, [
         PlaybackHistoryEntry(
             media_id=row[0],
             position_seconds=row[1],

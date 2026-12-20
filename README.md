@@ -35,7 +35,7 @@ thumbnails, and maintains playback state for client apps.
 
 ## Requirements
 
-macOS on Apple Silicon (`arm64`) only. The managed FFmpeg builds are pinned for
+The v1.0 target is macOS 15 through 27 on Apple Silicon (`arm64`) only. The managed FFmpeg builds are pinned for
 that architecture; Intel Macs, Linux, and Windows are not supported.
 
 OpenVideo is distributed as a `uv` tool rather than a bundled `.app`, so no
@@ -62,6 +62,8 @@ From a checkout rather than a release:
 ```bash
 uv tool install --from "/path/to/openvideo-server[ui]" openvideo-server
 ```
+
+Interactive setup accepts multiple readable folders. Press Return at the next folder prompt to finish. Use `openvideo-server setup --non-interactive` for automation.
 
 `setup` creates the Application Support directories, downloads the pinned
 `ffmpeg` and `ffprobe` builds, and writes a default `config.yaml`.

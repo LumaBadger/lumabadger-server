@@ -2,7 +2,7 @@
 
 The wizard asks for the handful of settings a new user needs to get media
 serving: the server name, where the server listens, whether it advertises
-itself on the local network, and one media source folder. Everything else
+itself on the local network, and readable media source folders. Everything else
 stays at the documented defaults and can be changed later in the admin
 window.
 """
@@ -16,6 +16,7 @@ from pathlib import Path
 
 import click
 
+from openvideo_server import diagnostics
 from openvideo_server.config import (
     AppConfig,
     ConfigError,
@@ -36,7 +37,7 @@ class BasicSettings:
     bind_address: str
     port: int
     local_discovery: bool
-    media_folder: Path | None
+    media_folders: tuple[Path, ...]
 
 
 def default_server_name() -> str:
@@ -73,9 +74,12 @@ def resolve_media_folder(raw: str) -> Path:
         raise ValueError("media folder must be an absolute path")
     if ".." in path.parts:
         raise ValueError("media folder cannot contain '..'")
-    if not path.exists():
+    state = diagnostics.probe_source(path)
+    if state == diagnostics.SOURCE_MISSING:
         raise ValueError(f"media folder does not exist: {path}")
-    if not path.is_dir():
+    if state == diagnostics.SOURCE_PERMISSION_DENIED:
+        raise ValueError(f"permission denied reading media folder: {path}")
+    if state == diagnostics.SOURCE_NOT_A_DIRECTORY:
         raise ValueError(f"media folder is not a directory: {path}")
     return path
 
@@ -110,17 +114,24 @@ def _validate_port(value: str) -> int:
     return port
 
 
-def _prompt_media_folder() -> Path | None:
+def _prompt_media_folders(config: AppConfig) -> tuple[Path, ...]:
+    folders: list[Path] = []
+    existing = {source.path for source in config.sources}
     click.echo(
         "Drag a folder into this window to add it as a media source, "
-        "or press Enter to skip."
+        "or press Enter to finish adding folders."
     )
     while True:
         raw = click.prompt("Media folder", default="", show_default=False)
         if not raw.strip():
-            return None
+            return tuple(folders)
         try:
-            return resolve_media_folder(raw)
+            folder = resolve_media_folder(raw)
+            if folder in existing:
+                click.echo("This folder is already configured.")
+                continue
+            existing.add(folder)
+            folders.append(folder)
         except ValueError as exc:
             click.echo(f"Error: {exc}", err=True)
 
@@ -159,7 +170,7 @@ def collect_basic_settings(config: AppConfig) -> BasicSettings:
         bind_address=bind_address,
         port=port,
         local_discovery=local_discovery,
-        media_folder=_prompt_media_folder(),
+        media_folders=_prompt_media_folders(config),
     )
 
 
@@ -186,8 +197,8 @@ def apply_basic_settings(config: AppConfig, settings: BasicSettings) -> AppConfi
     data["network"] = network
 
     sources = list(data.get("sources") or [])
-    if settings.media_folder is not None:
-        name = settings.media_folder.name or str(settings.media_folder)
+    for folder in settings.media_folders:
+        name = folder.name or str(folder)
         sources.append(
             {
                 "id": _unique_source_id(
@@ -195,7 +206,7 @@ def apply_basic_settings(config: AppConfig, settings: BasicSettings) -> AppConfi
                     {str(source.get("id")) for source in sources},
                 ),
                 "name": name,
-                "path": str(settings.media_folder),
+                "path": str(folder),
                 "enabled": True,
             }
         )

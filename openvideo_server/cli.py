@@ -692,7 +692,8 @@ def pair(ctx: click.Context) -> None:
 
 @main.command()
 @click.option("--force", is_flag=True, help="Reinstall the helper binaries")
-def setup(force: bool) -> None:
+@click.option("--non-interactive", is_flag=True, help="Skip the basic settings wizard.")
+def setup(force: bool, non_interactive: bool) -> None:
     """Create runtime directories, install ffmpeg, and write a default config."""
     for directory in (
         runtime.application_support_directory(),
@@ -715,7 +716,8 @@ def setup(force: bool) -> None:
     else:
         _write_default_config(config_path)
         click.echo(f"Wrote default configuration to {config_path}")
-    setup_wizard.offer_basic_setup(config_path)
+    if not non_interactive:
+        setup_wizard.offer_basic_setup(config_path)
     click.echo("Edit the configuration, then run 'openvideo-server server'.")
 
 

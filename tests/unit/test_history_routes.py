@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -329,6 +330,39 @@ async def test_history_listing_paginates_history_including_unavailable(
     assert body["limit"] == 1
     assert body["has_more"] is True
     assert invalid.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_history_resolves_only_requested_page(tmp_path: Path) -> None:
+    database_path = tmp_path / "large.db"
+    app = create_app(AppConfig(), database_path=database_path)
+    await initialize_database(database_path)
+    await ensure_test_device(database_path)
+    async with connect_database(database_path) as database:
+        for index in range(201):
+            await upsert_playback_progress(
+                database,
+                f"clip-{index:03d}",
+                1,
+                10,
+                False,
+                100,
+                device_id=TEST_DEVICE_ID,
+            )
+
+    async with _client_for(app) as client:
+        with patch.object(
+            app.state.browser,
+            "get_media_name_and_kind",
+            wraps=app.state.browser.get_media_name_and_kind,
+        ) as resolve:
+            last = (await client.get("/api/v1/history?offset=200")).json()
+            empty = (await client.get("/api/v1/history?offset=201")).json()
+            resolve.assert_called_once_with("clip-200")
+    assert last["total"] == empty["total"] == 201
+    assert not last["has_more"] and not empty["has_more"]
+    assert last["items"][0]["available"] is False
+    assert empty["items"] == []
 
 
 @pytest.mark.asyncio

@@ -8,7 +8,7 @@ cd "$root"
 cli="$UV_TOOL_BIN_DIR/openvideo-server"
 python="$UV_TOOL_DIR/openvideo-server/bin/python"
 "$cli" --version | grep -Fx "openvideo-server $2"
-"$cli" setup </dev/null
+"$cli" setup --non-interactive </dev/null
 "$cli" ffmpeg status
 "$python" - "$cli" <<'PY'
 import sys

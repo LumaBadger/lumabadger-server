@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Protocol
 
 from openvideo_server.config import DownloadConfig
+from openvideo_server.core.session_manager import HARDWARE_STARTUP_WAIT_SECONDS
 from openvideo_server.media.binaries import executable_available
 from openvideo_server.media.downloads import (
     DownloadProfile,
@@ -451,7 +452,9 @@ class DownloadManager:
             logger.exception("Download conversion failed for job %s", job.id)
             await self._fail(job.id, CONVERSION_FAILED, str(exc))
 
-    async def _convert(self, job: DownloadJob, profile: DownloadProfile) -> None:
+    async def _convert(
+        self, job: DownloadJob, profile: DownloadProfile, *, software: bool = False
+    ) -> None:
         source_path = Path(job.source_path)
         if not source_path.is_file():
             await self._fail(job.id, SOURCE_MISSING, "Source media is missing")
@@ -477,6 +480,8 @@ class DownloadManager:
         _unlink_path(temp_path)
         _unlink_path(output_path)
         video_encoder = _video_encoder_for(profile)
+        if software:
+            video_encoder = "libx265" if profile.video_codec == "hevc" else "libx264"
         logger.info(
             "Starting download conversion job %s (profile=%s, encoder=%s)",
             job.id,
@@ -484,6 +489,7 @@ class DownloadManager:
             "copy" if profile.remux or profile.audio_only else video_encoder,
         )
 
+        started = time.monotonic()
         try:
             return_code, stderr_tail = await self._runner(
                 self._ffmpeg_executable,
@@ -500,6 +506,21 @@ class DownloadManager:
 
         if return_code != 0:
             _unlink_path(temp_path)
+            if (
+                not software
+                and not self._closed
+                and not profile.audio_only
+                and not profile.copy_video
+                and time.monotonic() - started <= HARDWARE_STARTUP_WAIT_SECONDS
+            ):
+                logger.warning(
+                    "Early %s failure for job %s, retrying in software",
+                    video_encoder,
+                    job.id,
+                )
+                # Recheck the source fingerprint and available storage on retry.
+                await self._convert(job, profile, software=True)
+                return
             message = stderr_tail.strip() or "FFmpeg conversion failed"
             await self._fail(job.id, CONVERSION_FAILED, message[-1000:])
             return

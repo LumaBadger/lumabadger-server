@@ -305,6 +305,9 @@ def test_setup_offers_the_basic_settings_wizard(
 
     assert result.exit_code == 0, result.output
     assert offered == [tmp_path / "config" / "config.yaml"]
+    skipped = click.testing.CliRunner().invoke(cli.main, ["setup", "--non-interactive"])
+    assert skipped.exit_code == 0
+    assert len(offered) == 1
 
 
 def test_server_command_is_named_server_with_a_hidden_alias() -> None:

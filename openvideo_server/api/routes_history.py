@@ -121,7 +121,9 @@ def create_history_router(
         offset: int = Query(default=0, ge=0),
     ) -> HistoryListing:
         async with connect_database(database_path) as database:
-            rows = await list_playback_history(database, device_id=device.device_id)
+            total, rows = await list_playback_history(
+                database, device_id=device.device_id, limit=limit, offset=offset
+            )
 
         items: list[HistoryItem] = []
         for row in rows:
@@ -149,14 +151,12 @@ def create_history_router(
                     updated_at=datetime.fromtimestamp(row.updated_at, tz=UTC),
                 )
             )
-        total = len(items)
-        page = items[offset : offset + limit]
         return HistoryListing(
-            items=page,
+            items=items,
             total=total,
             offset=offset,
             limit=limit,
-            has_more=offset + len(page) < total,
+            has_more=offset + len(items) < total,
         )
 
     @router.delete(

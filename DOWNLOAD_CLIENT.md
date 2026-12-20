@@ -204,3 +204,9 @@ error codes change, update the canonical download operations in
 file, and `contracts/CHANGELOG.md` together. Bump `capability_version` only when
 clients must gate the change. See
 [`contracts/README.md`](contracts/README.md) for the full checklist.
+
+## Encoder startup
+
+An early VideoToolbox encoding failure can trigger one software retry within
+the same job. Continue polling the original ID. Audio-only and video copy
+operations skip this retry.

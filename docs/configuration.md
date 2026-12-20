@@ -9,7 +9,7 @@ points at a different file.
 
 `openvideo-server setup` can write the common settings for you: at the end of
 the command it offers a short wizard for the server name, bind address and
-port, local network discovery, and a first media source folder. It edits the
+port, local network discovery, and one or more readable media folders. Press Return to finish adding folders. Use `setup --non-interactive` to skip prompts. It edits the
 same `config.yaml`, so the admin window can still change everything later.
 
 The managed `config_version` field identifies the configuration schema. The
