@@ -1,0 +1,59 @@
+"""Check tag, changelog and artifact guards without contacting any registries."""
+
+from pathlib import Path
+
+import pytest
+
+from scripts.release import check_build, main, package_version, release_notes
+
+
+@pytest.mark.parametrize(
+    "tag", ["1.0.0", "v01.2.3", "v1.0", "v1.0.0-rc", "v1.2.3+local", "v1.2.3\n"]
+)
+def test_reject_invalid_release_tag(tag: str) -> None:
+    with pytest.raises(ValueError):
+        package_version(tag)
+
+
+def test_extract_release_notes() -> None:
+    assert package_version("v1.2.3") == "1.2.3"
+    assert package_version("v1.2.3-rc.2") == "1.2.3rc2"
+    changelog = (
+        "## [Unreleased]\nNext\n## [1.2.3rc2] - 2026-12-20\n### Fixed\n"
+        "- Bug\n## [1.2.2]\nOlder"
+    )
+    assert release_notes(changelog, "1.2.3rc2") == "### Fixed\n- Bug"
+    for invalid in (changelog, "## [1.2.3]\n", "## [1.2.3]\na\n## [1.2.3]\nb"):
+        with pytest.raises(ValueError):
+            release_notes(invalid, "1.2.3")
+
+
+@pytest.mark.parametrize("rehearsal", [True, False])
+def test_validate_distribution_for_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rehearsal: bool
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_OUTPUT", "output")
+    monkeypatch.setenv("GITHUB_REF_NAME", "v1.0.0")
+    monkeypatch.setenv("SETUPTOOLS_SCM_PRETEND_VERSION", "0.0.0.dev42")
+    monkeypatch.setenv(
+        "GITHUB_EVENT_NAME", "workflow_dispatch" if rehearsal else "push"
+    )
+    version = "0.0.0.dev42" if rehearsal else "1.0.0"
+    dist = Path("dist")
+    dist.mkdir()
+    if not rehearsal:
+        with pytest.raises(ValueError, match="CHANGELOG"):
+            Path("CHANGELOG.md").write_text("## [Unreleased]\n")
+            main()
+        Path("CHANGELOG.md").write_text("## [1.0.0]\nRelease notes")
+    (dist / f"openvideo_server-{version}.tar.gz").touch()
+    with pytest.raises(ValueError, match="Missing"):
+        main()
+    (dist / f"openvideo_server-{version}-py3-none-any.whl").touch()
+    main()
+    assert Path("output").read_text() == f"version={version}\n"
+    assert Path("release-notes.md").exists() != rehearsal
+    (dist / "stale.whl").touch()
+    with pytest.raises(ValueError, match="extra"):
+        check_build(dist, version)
