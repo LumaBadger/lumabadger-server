@@ -141,6 +141,11 @@ logging:
 
 ## `sources`
 
+When saving settings, the admin window checks whether the server can read
+each source and lists any missing folders, inaccessible folders or paths
+that point to files. These warnings do not prevent saving. Reconnect an
+external drive or grant the required access, then save again to recheck.
+
 A list of folders the server may stream from. The list is empty by default, and
 each entry requires `id`, `name`, and `path`:
 

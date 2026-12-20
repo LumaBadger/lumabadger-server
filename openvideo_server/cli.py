@@ -596,23 +596,19 @@ def status(ctx: click.Context, doctor: bool) -> None:
     config_path = Path(config_path).expanduser()
     config: AppConfig | None = None
     invalid_config = False
-    config_error: str | None = None
     if not config_path.is_file():
         click.echo(f"Configuration: {config_path} (missing, run 'setup')")
-        config_error = "configuration file is missing"
     else:
         try:
             config = load_config(config_path)
         except (ConfigError, ValidationError, OSError) as exc:
             invalid_config = True
-            config_error = str(exc)
             click.echo(f"Configuration: {config_path} (invalid)")
             click.echo(f"  {exc}")
         else:
             click.echo(f"Configuration: {config_path} (valid)")
 
     capability_version: int | None = None
-    server_summary = "not running"
     if config is None:
         click.echo("Server: unknown (no usable configuration)")
     else:
@@ -623,10 +619,8 @@ def status(ctx: click.Context, doctor: bool) -> None:
             name = probe.name or config.server.name
             click.echo(f"Server: running at {url} ({name}, {version})")
             capability_version = probe.capability_version
-            server_summary = f"running at {url} ({name}, {version})"
         else:
             click.echo(f"Server: not running at {url} ({probe.error})")
-            server_summary = f"not running at {url} ({probe.error})"
         if (
             probe.reachable
             and probe.pairing_required is not None
@@ -672,9 +666,8 @@ def status(ctx: click.Context, doctor: bool) -> None:
                 diagnostics.build_report(
                     config_path=config_path,
                     config=config,
-                    config_error=config_error,
                     capability_version=capability_version,
-                    server_summary=server_summary,
+                    reachable=config is not None and probe.reachable,
                 )
             )
         )

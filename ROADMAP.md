@@ -125,23 +125,11 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 ### 2.4 Supportability and observability
 
-- [~] **`openvideo-server status --doctor`.** The separate `doctor` command is
-      retired; the diagnostics live behind `status --doctor`, which prints the
-      normal status report and then a fenced block ready to paste into a
-      GitHub issue. It reports: package version and the capability version
-      read from the running server; config path plus validation result;
-      ffmpeg/ffprobe resolution, version, and overrides; database
-      `PRAGMA integrity_check`; cache and transcode directory sizes; admin
-      socket path plus mode; LaunchAgent installed/loaded state and PID; and
-      a read probe of every configured source. The command always exits zero
-      so a broken server still produces a report. Remaining: redact local
-      paths and source names automatically, or print a "this output contains
-      local paths" reminder, before the report is pasted.
-- [~] **Source read probe** shared by `status --doctor` and the admin window:
-      per-source "readable / permission denied / missing" at save time, not at
-      playback. The probe now lives in `openvideo_server/diagnostics.py` and is
-      used by `status --doctor`; the admin window still does not call it when
-      a source is saved.
+- [x] **Shareable diagnostics.** The fenced report in `status --doctor`
+      omits paths, names, identifiers and raw errors. The preceding local
+      status output retains the detailed information.
+- [x] **Source read probe.** Admin saves share the diagnostic probe and
+      report each unavailable folder without rejecting valid settings.
 - [x] **macOS TCC mapping.** A launchd-started binary cannot raise a consent
       prompt for `~/Desktop`, `~/Documents`, `~/Downloads`, or the Photos
       library; reads fail with `EPERM`. Catch `PermissionError` in the browser

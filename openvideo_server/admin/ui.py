@@ -624,6 +624,9 @@ async function saveSettings(message) {
     message.textContent = snapshot.restart_required
       ? "Saved. Restart the server to apply the new settings."
       : "Saved.";
+    for (const warning of snapshot.source_warnings || []) {
+      message.textContent += " Source warning: " + warning + ".";
+    }
     loadStatus().catch(function () {});
   } catch (error) {
     message.textContent = error.message;

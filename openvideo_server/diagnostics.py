@@ -84,12 +84,12 @@ def database_integrity(database_path: Path) -> str:
 def probe_source(path: str | Path) -> str:
     """Describe whether a source folder can be read."""
     folder = Path(path).expanduser()
-    if not folder.exists():
-        return SOURCE_MISSING
-    if not folder.is_dir():
-        return SOURCE_NOT_A_DIRECTORY
     try:
         next(folder.iterdir(), None)
+    except FileNotFoundError:
+        return SOURCE_MISSING
+    except NotADirectoryError:
+        return SOURCE_NOT_A_DIRECTORY
     except PermissionError:
         return SOURCE_PERMISSION_DENIED
     except OSError:
@@ -117,19 +117,14 @@ def _macos_version() -> str:
 def _configuration_lines(
     config_path: Path,
     config: AppConfig | None,
-    config_error: str | None,
 ) -> list[str]:
-    lines = [f"Path: {config_path}"]
+    lines: list[str] = []
     if config is None:
         state = "missing" if not config_path.is_file() else "invalid"
         lines.append(f"State: {state}")
-        if config_error:
-            lines.append(f"Error: {config_error}")
         return lines
     lines.append("State: valid")
     lines.append(f"Config version: {config.config_version}")
-    lines.append(f"Server name: {config.server.name}")
-    lines.append(f"Bind address: {config.server.bind_address}")
     lines.append(f"Port: {config.server.port}")
     lines.append(f"Local discovery: {config.network.local_discovery}")
     lines.append(f"Remote access: {config.network.remote_access_enabled}")
@@ -147,13 +142,12 @@ def _binary_lines(config: AppConfig | None) -> list[str]:
     lines = [
         f"Managed version: {status.version}",
         f"Architecture: {status.architecture}",
-        f"Directory: {status.directory}",
-        f"ffmpeg: {resolved.ffmpeg}",
-        f"ffprobe: {resolved.ffprobe}",
+        f"ffmpeg: {'resolved' if Path(resolved.ffmpeg).is_file() else 'unresolved'}",
+        f"ffprobe: {'resolved' if Path(resolved.ffprobe).is_file() else 'unresolved'}",
         f"ffmpeg installed: {'yes' if status.ffmpeg_installed else 'no'}",
         f"ffprobe installed: {'yes' if status.ffprobe_installed else 'no'}",
-        f"ffmpeg override: {overrides.ffmpeg if overrides else None}",
-        f"ffprobe override: {overrides.ffprobe if overrides else None}",
+        f"ffmpeg override: {'yes' if overrides and overrides.ffmpeg else 'no'}",
+        f"ffprobe override: {'yes' if overrides and overrides.ffprobe else 'no'}",
     ]
     if managed_build_architecture() is None:
         lines.insert(
@@ -164,29 +158,27 @@ def _binary_lines(config: AppConfig | None) -> list[str]:
 
 def _database_lines() -> list[str]:
     database_path = runtime.database_path()
-    lines = [f"Path: {database_path}"]
+    lines: list[str] = []
     if database_path.is_file():
         lines.append(f"Size: {human_size(database_path.stat().st_size)}")
-    lines.append(f"Integrity: {database_integrity(database_path)}")
+    integrity = database_integrity(database_path)
+    safe = integrity if integrity in {"ok", "missing", "unknown"} else "check failed"
+    lines.append(f"Integrity: {safe}")
     return lines
 
 
 def _storage_lines() -> list[str]:
     cache = runtime.cache_directory()
     transcode = runtime.transcode_directory()
-    logs = runtime.log_directory()
     return [
-        f"Cache directory: {cache}",
         f"Cache size: {human_size(directory_size(cache))}",
-        f"Transcode directory: {transcode}",
         f"Transcode size: {human_size(directory_size(transcode))}",
-        f"Log directory: {logs}",
     ]
 
 
 def _admin_socket_lines() -> list[str]:
     socket_path = runtime.admin_socket_path()
-    lines = [f"Path: {socket_path}"]
+    lines: list[str] = []
     if socket_path.exists():
         lines.append(f"Mode: {_file_mode(socket_path)}")
     else:
@@ -196,7 +188,7 @@ def _admin_socket_lines() -> list[str]:
 
 def _launch_agent_lines() -> list[str]:
     plist_path = runtime.launch_agent_plist_path()
-    lines = [f"Plist: {plist_path}"]
+    lines: list[str] = []
     lines.append(f"Installed: {'yes' if plist_path.is_file() else 'no'}")
     pid = launch_agent_pid()
     lines.append(f"Loaded: {'yes' if pid is not None else 'no'}")
@@ -209,8 +201,8 @@ def _source_lines(config: AppConfig | None) -> list[str]:
     if config is None or not config.sources:
         return ["No sources configured."]
     lines: list[str] = []
-    for source in config.sources:
-        lines.append(f"{source.name} ({source.id}): {source.path}")
+    for index, source in enumerate(config.sources, start=1):
+        lines.append(f"Source {index}")
         lines.append(f"  Enabled: {'yes' if source.enabled else 'no'}")
         lines.append(f"  Read: {probe_source(source.path)}")
     return lines
@@ -220,9 +212,8 @@ def build_report(
     *,
     config_path: Path,
     config: AppConfig | None,
-    config_error: str | None = None,
     capability_version: int | None = None,
-    server_summary: str | None = None,
+    reachable: bool = False,
 ) -> list[ReportSection]:
     """Collect the diagnostic sections for the report."""
     capability = "unknown" if capability_version is None else str(capability_version)
@@ -234,13 +225,12 @@ def build_report(
                 f"Capability version: {capability}",
                 f"Python: {platform.python_version()}",
                 f"Platform: {_macos_version()}",
-                f"Application support: {runtime.application_support_directory()}",
-                f"Server: {server_summary or 'not running'}",
+                f"Server: {'running' if reachable else 'not running'}",
             ),
         ),
         ReportSection(
             "Configuration",
-            tuple(_configuration_lines(config_path, config, config_error)),
+            tuple(_configuration_lines(config_path, config)),
         ),
         ReportSection("Media binaries", tuple(_binary_lines(config))),
         ReportSection("Database", tuple(_database_lines())),

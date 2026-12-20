@@ -819,6 +819,12 @@ def test_status_doctor_prints_a_report_for_a_github_issue(
     assert "== Sources ==" in result.output
     assert "Capability version: 6" in result.output
     assert "Read: readable" in result.output
+    report = result.output.split("```text", 1)[1]
+    assert "Source 1" in report
+    assert "CLI Test" not in report
+    assert "films" not in report.casefold()
+    assert "/tmp" not in report
+    assert str(config_file) not in report
 
 
 def test_status_doctor_succeeds_with_an_invalid_configuration(

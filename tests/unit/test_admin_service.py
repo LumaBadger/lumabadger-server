@@ -471,3 +471,26 @@ def test_restart_hands_a_background_server_to_the_cli_helper(tmp_path: Path) -> 
     assert status.json()["restart_mode"] == BACKGROUND_MODE
     assert response.status_code == 202
     assert spawned == [config_path]
+
+
+def test_settings_save_warns_without_rejecting_unavailable_sources(
+    tmp_path: Path,
+) -> None:
+    app, config_path, _, _ = _make_app(tmp_path)
+    original = config_path.read_bytes()
+    values = load_config(config_path).model_dump(mode="json")
+    values["sources"] = [
+        {"id": "ok", "name": "Local", "path": str(tmp_path)},
+        {"id": "usb", "name": "External", "path": str(tmp_path / "offline")},
+        {"id": "file", "name": "Single", "path": str(config_path)},
+    ]
+    with TestClient(app) as client:
+        response = client.put("/admin/api/settings", json=values)
+    assert response.status_code == 200
+    assert response.json()["restart_required"]
+    assert response.json()["source_warnings"] == [
+        "External (usb): missing",
+        "Single (file): not a directory",
+    ]
+    assert len(load_config(config_path).sources) == 3
+    assert config_path.with_suffix(".yaml.bak").read_bytes() == original

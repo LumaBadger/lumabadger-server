@@ -52,7 +52,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Paste redacted output from `openvideo-server status --doctor` if available, otherwise `openvideo-server status`.
+      description: Paste only the fenced report from `openvideo-server status --doctor`. The preceding status output can include local paths.
       render: text
   - type: checkboxes
     id: checklist
