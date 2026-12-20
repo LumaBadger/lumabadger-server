@@ -474,6 +474,50 @@ async def test_hls_session_falls_back_when_hardware_encoder_fails(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("height", "quality", "copy_video"),
+    [
+        (2160, "480p", False),
+        (1080, "720p", False),
+        (720, "1080p", True),
+        (720, "720p", True),
+        (None, "720p", False),
+        (0, "480p", False),
+        (2160, None, True),
+    ],
+)
+async def test_hls_remux_respects_height_ceiling(
+    tmp_path: Path, height: int | None, quality: str | None, copy_video: bool
+) -> None:
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False), tmp_path / "transcode"
+    )
+    with patch("asyncio.create_subprocess_exec", return_value=_FakeProcess()) as spawn:
+        session = await manager.start_session(
+            tmp_path / "movie.mkv",
+            remux=True,
+            quality=quality,
+            height=height,
+            source_video_codec="hevc" if height == 2160 else "h264",
+            source_audio_codec="aac",
+        )
+        try:
+            args = spawn.call_args.args
+            assert session.remux is copy_video
+            if copy_video:
+                assert args[args.index("-c") + 1] == "copy"
+                assert "-vf" not in args
+            else:
+                assert quality is not None
+                assert args[args.index("-c:v") + 1] == "libx264"
+                assert (
+                    f"scale=-2:min(ih\\,{quality[:-1]})" in args[args.index("-vf") + 1]
+                )
+        finally:
+            await manager.close_all()
+
+
+@pytest.mark.asyncio
 async def test_hevc_remux_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None:
     commands: list[tuple[str, ...]] = []
 

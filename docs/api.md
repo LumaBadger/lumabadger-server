@@ -137,7 +137,12 @@ dots are removed, and duplicates are collapsed. Send lowercase values without a
 leading dot. A value that is empty after trimming is rejected with `422`.
 
 An optional `quality` of `480p`, `720p`, or `1080p` selects the bounded HLS
-rendition; `null` keeps automatic/default rendition selection. The old `low`,
+rendition. For HLS video, the server copies compatible streams only when
+the source height is known to fit the explicit ceiling. Larger or unknown
+heights use the scaling filter without upscaling. A 720p source remains
+720p when 1080p is requested. This ceiling does not force Direct Play into
+HLS. Omit client capabilities when requesting a bounded HLS stream.
+Passing `null` keeps automatic rendition selection. The old `low`,
 `medium`, and `high` values are rejected and are not aliases.
 
 Direct Play is selected only when the container and every audio/video codec are

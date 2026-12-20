@@ -249,7 +249,12 @@ class HlsSessionManager:
                 source_audio_codec=source_audio_codec,
                 seek_before_input=seek_before_input,
             )
-        if remux:
+        # Stream copy bypasses the scale filter. An explicit ceiling needs
+        # a known source height within that bound before we can copy.
+        if remux and (
+            rendition.max_height is None
+            or (height is not None and 0 < height <= rendition.max_height)
+        ):
             video_encoder = "copy"
             return await self._start_with_encoder(
                 media_path,
