@@ -7,7 +7,7 @@ rules for coding agents, and `docs/` stays the published documentation.
 Priority bands:
 
 - **P0 — Blockers.** v1.0 cannot ship without these.
-- **P1 — Polish.** Land after P0, then cut v1.0.
+- **P1 — Release validation.** Complete before public v1.0.
 - **P2 — Post-1.0.** Explicitly out of scope for v1.0.
 
 Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
@@ -17,8 +17,9 @@ Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
 
 ## 0. Verified current state
 
-Reviewed against the tree on 2026-12-17. This supersedes the "missing" claims
-in the previous roadmap, which was stale:
+Reviewed against the tree on 2026-12-20 at `5c3dfd4`. All 478 unit tests, Ruff checks and ty passed.
+The server and iOS copies of OpenAPI v11.5.0 and the TypeScript schemas matched.
+Real encoder output, clean installation and physical-device playback still need verification.
 
 - **License and metadata (done).** `LICENSE` (Apache-2.0), `NOTICE`, PEP 639
   `license`/`license-files` in `pyproject.toml`, `SECURITY.md`, and issue
@@ -28,7 +29,7 @@ in the previous roadmap, which was stale:
   `--version` output, and the opt-in wheel packaging test.
 - **PR CI (done).** `.github/workflows/ci.yml` runs lockfile check, `actionlint`,
   `ruff`, `ty`, a Linux unit matrix for 3.12–3.15, and macOS 3.12/3.15 on
-  `macos-15`. `.github/workflows/integration.yml` is manual; `docs.yml` builds
+  `macos-15`. `docs.yml` builds
   the site. `dependabot.yml` covers `uv` and `github-actions`.
 - **Release pipeline (partial).** `.github/workflows/release.yml` exists but is
   a **minimal stub**: checkout, unit tests, `uv build`, PyPI publish, and
@@ -56,11 +57,11 @@ in the previous roadmap, which was stale:
   be dragged into the terminal and is validated as an existing directory. It
   is skipped when stdin is not a TTY. See section 3 for what remains.
 - **HLS today is single-rendition.** `core/session_manager.py` selects one
-  `HlsRendition` per session (`auto`/`360p`/`480p`/`720p`/`1080p`) and serves a
+  `HlsRendition` per session (default or an explicit `480p`, `720p` or `1080p`) and serves a
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the
   client choosing a quality up front, not player-driven ABR. fMP4/CMAF output is
   already supported via the `fmp4` flag.
-- **Not present:** `upgrade`, `CHANGELOG.md`, nightly workflow, RC prerelease
+- **Not present:** `CHANGELOG.md`, nightly workflow, RC prerelease
   marking.
 
 ---
@@ -82,6 +83,18 @@ in the previous roadmap, which was stale:
 ---
 
 ## 2. P0 — Blockers for v1.0
+
+### First priority — Honor the streaming quality ceiling
+
+- [ ] In `api/routes_playback.py` and `core/session_manager.py`, check the
+      requested HLS ceiling before selecting stream copy. A compatible codec
+      alone cannot justify remuxing. Encode oversized video and handle unknown
+      dimensions conservatively. Preserve eligible copies and avoid upscaling.
+- [ ] Cover remux and encode decisions with mocked unit tests. Separately
+      measure actual HLS output with ffprobe for 4K HEVC/AAC → 480p,
+      1080p H.264/AAC → 720p and 720p → 1080p. Verify the first two stay
+      within their ceilings and the last stays at 720p. Test automatic quality
+      and Direct Play for regressions. Share results with iOS before TestFlight.
 
 ### 2.1 Configuration safety
 
@@ -253,9 +266,40 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ---
 
-## 3. P1 — v1.0 polish
+## 3. P1 — Required before public v1.0
 
-Land these after P0, then cut v1.0.
+### Behavior and compatibility
+
+- [ ] Page per-device history in the storage layer before resolving paths.
+      Preserve total, stable ordering, unavailable entries and `has_more`.
+      With 201+ entries, verify only the requested page incurs filesystem
+      checks and iOS shows progress beyond the first page.
+- [ ] Document per-device history, revocation and the impact of renaming
+      the server or Mac on saved associations. Agree on an identity migration
+      policy with iOS before changing how `server_id` is derived.
+- [ ] Agree on proxy support with iOS. Prefer a dedicated HTTPS host for
+      v1.0. Either reject unsupported path prefixes clearly or verify pairing,
+      browsing, Direct Play, HLS segments, subtitles and downloads under a prefix.
+      Keep advertised URLs, docs and the public contract consistent.
+- [ ] Publish the tested client/server versions, capability flags and known
+      limitations. Keep contract changes synchronized per `contracts/README.md`.
+
+### Release candidate testing on Apple Silicon
+
+- [ ] Install the built wheel on a clean Mac, configure a source, install the
+      LaunchAgent and reboot. Verify pairing, admin access, protected-folder
+      diagnostics and managed FFmpeg download failure recovery. Upgrade from
+      the previous release and confirm settings, pairings and overrides survive.
+- [ ] Use real media outside the offline unit suite. Exercise MP4 Direct Play,
+      MKV remux, DTS audio conversion, AVI/WMV with odd dimensions, FLAC,
+      Opus, embedded and sidecar subtitles, corrupt input and long videos.
+      Verify early playlist startup, seeking, software fallback and cleanup.
+- [ ] With iOS, interrupt a conversion, restart the server, exhaust the disk
+      buffer and expire an artifact during a transfer. Verify accurate job
+      states, capability recovery and safe handling of active streams.
+      Record results against the exact server build and TestFlight build.
+
+### Setup and publication
 
 - [~] **Interactive `setup` wizard.** Partially landed. `openvideo-server setup`
       now ends with "Would you like me to help you configure some basic
@@ -275,14 +319,6 @@ Land these after P0, then cut v1.0.
 - [ ] **Release candidate support.** Tag `vX.Y.0-rc.N` on `master`; the release
       workflow marks it prerelease and PyPI receives a pre-release that users
       opt into with `--prerelease=allow`. Document the RC install line.
-- [ ] **Subtitles in convert-and-download artifacts.** Sidecar files found by
-      `discover_sidecar_subtitles()` are advertised during playback but the
-      conversion mux never adds them. Extend `build_conversion_arguments()` to
-      mux matching sidecars as a default subtitle track (e.g. `-i <sidecar>` +
-      `mov_text` for MP4/M4V), expose selected tracks on the job response, and
-      keep audio-only profiles subtitle-free. Update `docs/api.md`, the download
-      operations in `contracts/openapi.yaml`, `DOWNLOAD_CLIENT.md`, and
-      `capability_version` together.
 - [ ] **Request rate limiting.** Add a bounded per-source (device or client IP)
       token-bucket middleware returning `429` with `Retry-After`, configurable in
       `config.yaml`. Cover at least auth/pairing and download creation. This is
@@ -347,7 +383,21 @@ terminates at the tunnel edge.
 
 ## 4. P2 — Post-1.0
 
-Out of scope for v1.0. Listed so they are not lost.
+Keep v1.0 filesystem-first. Revisit these independently after release.
+
+- [ ] Evaluate persistent server IDs with migration for bookmarks and downloads.
+- [ ] Evaluate shared profiles, cross-device history, offline progress reconciliation
+      and batch progress lookups with iOS. Keep v1.0 history device-scoped.
+- [ ] Assess identifier-store growth as files move and sources change.
+- [ ] Consider richer playback diagnostics and optional track selection.
+- [ ] **Subtitles in convert-and-download artifacts.** Sidecar files found by
+      `discover_sidecar_subtitles()` are advertised during playback but the
+      conversion mux never adds them. Extend `build_conversion_arguments()` to
+      mux matching sidecars as a default subtitle track (e.g. `-i <sidecar>` +
+      `mov_text` for MP4/M4V), expose selected tracks on the job response, and
+      keep audio-only profiles subtitle-free. Update `docs/api.md`, the download
+      operations in `contracts/openapi.yaml`, `DOWNLOAD_CLIENT.md`, and
+      `capability_version` together.
 
 - [ ] **Adaptive bitrate (ABR).** Today a session encodes one rendition chosen
       up front. True ABR needs a concurrent ladder (one ffmpeg with
@@ -369,7 +419,10 @@ Out of scope for v1.0. Listed so they are not lost.
 
 ## 5. iOS client handoff
 
-All client-side requiremetns have been handed off at this time.
+The iOS roadmap owns download isolation by server, HTTP response validation,
+offline codec checks, resume behavior and history pagination in the UI.
+Verify these against the release candidate. Do not change server media IDs
+to compensate for client storage keys.
 
 The handoff source of truth is `contracts/openapi.yaml`. Download behavior is
 defined by its download operations: job creation (202 for a new job, 200 for a
