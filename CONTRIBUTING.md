@@ -86,3 +86,45 @@ private vulnerability reporting.
 Contributions are accepted under the Apache License, Version 2.0 (see
 [LICENSE](LICENSE)); no separate CLA is required. By contributing you confirm
 you have the right to submit the work under that license.
+
+## Server release checklist
+
+Every user-visible change needs an entry under **Unreleased** in
+[CHANGELOG.md](CHANGELOG.md). Call out breaking changes and migration steps.
+Before rehearsal, move the release entries under one heading such as
+`## [1.0.0rc1] - YYYY-MM-DD` for `v1.0.0-rc.1` or `## [1.0.0] - YYYY-MM-DD`
+for `v1.0.0`. Leave a fresh Unreleased heading. Do not edit the generated
+package version.
+
+### One-time hosted setup
+
+- Require pull requests and green CI on `master`, allow squash merges, protect
+  `v*` against deletion or movement and restrict tag creation to maintainers.
+  Enable private vulnerability reporting.
+- Configure trusted publishers for `release.yml` separately on TestPyPI
+  (GitHub environment `testpypi`) and PyPI (`pypi`). Restrict the former to
+  protected release branches and the latter to protected version tags.
+  Production requires a successful rehearsal on the exact commit. No separate
+  environment approval or stored registry token is needed.
+- Verify both environments and the rules before creating real tags. A local
+  wheel test cannot establish that the registries accept the workflow identity.
+
+### Each release
+
+1. Merge the changelog and fixes. Run **Release** manually on the intended
+   `master` commit or the head of a `release/X.Y.x` maintenance branch.
+   The workflow uses a unique development version based on run ID and attempt
+   and publishes only to TestPyPI. A changed commit needs another rehearsal.
+2. Verify the tested SHA, then create a signed annotated tag on that commit
+   and push only that tag. The production run checks ancestry, the successful
+   dispatch, the actual hatch-vcs filenames and the matching changelog heading.
+3. Check the macOS wheel smoke result, PyPI upload, GitHub release assets,
+   SHA256SUMS and the fresh PyPI installation job. The smoke test uses its own
+   runtime directory and loopback port 18751. It checks the installed version,
+   managed tools, server identity and socket permissions and renders a plist
+   without loading it. Announce only after the final check succeeds.
+4. If a release is broken, yank it with a reason on PyPI. Never delete or move
+   a published tag. Document the prior working version, direct users to
+   [rollback instructions](docs/install.md#pinning-and-rollback), and release
+   a new patch. If only post-publication verification failed, check the
+   published artifacts and rerun the failed job before attempting any upload.

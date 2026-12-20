@@ -58,6 +58,9 @@ dev = [
     "httpx>=0.27",
 ]
 
+[tool.hatch.build.targets.sdist]
+exclude = ["/info"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["openvideo_server"]
 

@@ -19,23 +19,20 @@ Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
 
 Reviewed against the tree on 2026-12-20 at `5c3dfd4`. All 478 unit tests, Ruff checks and ty passed.
 The server and iOS copies of OpenAPI v11.5.0 and the TypeScript schemas matched.
-Real encoder output, clean installation and physical-device playback still need verification.
+Local software encoding and an isolated wheel install passed. Physical-device and hosted checks remain open.
 
 - **License and metadata (done).** `LICENSE` (Apache-2.0), `NOTICE`, PEP 639
   `license`/`license-files` in `pyproject.toml`, `SECURITY.md`, and issue
   templates exist. README declares Apple Silicon only.
 - **Dynamic versioning (done).** `hatch-vcs` with `dynamic = ["version"]`,
-  `fallback-version = "0.0.0"`, generated `openvideo_server/_version.py`,
+  `fallback-version = "0.9.1"`, generated `openvideo_server/_version.py`,
   `--version` output, and the opt-in wheel packaging test.
 - **PR CI (done).** `.github/workflows/ci.yml` runs lockfile check, `actionlint`,
   `ruff`, `ty`, a Linux unit matrix for 3.12–3.15, and macOS 3.12/3.15 on
   `macos-15`. `docs.yml` builds
   the site. `dependabot.yml` covers `uv` and `github-actions`.
-- **Release pipeline (partial).** `.github/workflows/release.yml` exists but is
-  a **minimal stub**: checkout, unit tests, `uv build`, PyPI publish, and
-  `gh release create --generate-notes`. It lacks the version/ancestor/CHANGELOG
-  guards, `ruff`/`ty`, `SHA256SUMS`, the macOS smoke job, changelog-sourced
-  notes, prerelease marking, and the post-publish install check.
+- **Release pipeline implemented locally.** Hosted rehearsal, repository
+  protections and registry configuration still require verification.
 - **Runtime and features (done).** Sandboxed browser, ffprobe cache, thumbnails,
   Direct Play/remux/HLS, subtitles as WebVTT, pairing, advertised endpoints,
   Bonjour, and per-device convert-and-download jobs with explicit video
@@ -61,8 +58,7 @@ Real encoder output, clean installation and physical-device playback still need 
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the
   client choosing a quality up front, not player-driven ABR. fMP4/CMAF output is
   already supported via the `fmp4` flag.
-- **Not present:** `CHANGELOG.md`, nightly workflow, RC prerelease
-  marking.
+- **Deferred** — nightly builds.
 
 ---
 
@@ -104,34 +100,19 @@ Real encoder output, clean installation and physical-device playback still need 
 
 ### 2.2 Finish the release pipeline (`release.yml`)
 
-Publishing must be impossible until the pipeline is proven. Build the full
-guarded workflow and add a manual rehearsal before the first real tag.
-
-- [ ] **Guard:** version computed by hatch-vcs equals the tag (`v0.2.0` →
-      `0.2.0`).
-- [ ] **Guard:** the tagged commit is an ancestor of `master`
-      (`git merge-base --is-ancestor`) or the head of a `release/X.Y.x` branch.
-- [ ] **Guard:** `CHANGELOG.md` has a section for this version.
-- [ ] Re-run the full gate on the tag commit: `ruff format --check`, `ruff check`,
-      `ty`, and the unit suite. Never promote a PR artifact.
-- [ ] `uv build`, then generate `SHA256SUMS` for the wheel and sdist.
-- [ ] **macOS smoke job** on `macos-15`: install the built wheel into a
-      throwaway `UV_TOOL_DIR`; run `--version`, `setup --config $RUNNER_TEMP/
-      config.yaml`, `ffmpeg status`; start `server` on a loopback port; curl
-      `/api/v1/server/info`; confirm the admin socket exists with `0600`;
-      generate the LaunchAgent plist without loading it; stop the server.
-- [ ] Create the GitHub Release with wheel + sdist + `SHA256SUMS`, body taken
-      from the CHANGELOG section, `--prerelease` when the version has a
-      pre-release segment.
-- [ ] Publish to PyPI with OIDC (`id-token: write`, `pypi` environment with
-      required reviewers).
-- [ ] **Post-publish job:** on a clean runner, `uv tool install
-      openvideo-server==<version>` from PyPI, then `--version` and `/health`.
-- [ ] **Rehearsal job (`workflow_dispatch`):** run build + smoke + tests and
-      publish to **TestPyPI**, never PyPI. Require a green rehearsal before any
-      production tag.
-- [ ] Document that a bad release is **yanked**, never deleted, and that
-      `uv tool install openvideo-server==<previous>` is the rollback.
+- [x] Require release ancestry and a successful manual TestPyPI rehearsal
+      on the tagged commit. Each rehearsal uses a unique development version.
+- [x] Check annotated tag, distribution versions and changelog. Run formatting,
+      lint, types, unit tests, build and checksums on macOS.
+- [x] Smoke test the built wheel with isolated setup, managed binaries,
+      loopback `/api/v1/server/info` version and server ID, private socket
+      mode and plist rendering. Run again from PyPI on a fresh runner.
+- [x] Use separate OIDC environments for TestPyPI and PyPI, no additional
+      production approval. Attach artifacts, checksums and curated release notes.
+- [x] Document yanking, rollback and release steps in [CONTRIBUTING.md](CONTRIBUTING.md).
+- [ ] Configure both trusted publishers, verify hosted rehearsal and confirm a
+      production tag without matching evidence fails closed. Verify actual
+      release and post-install jobs during rollout. (ops)
 
 ### 2.3 Repository protections `(ops)`
 
@@ -217,13 +198,13 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.6 Changelog discipline
 
-- [ ] Add `CHANGELOG.md` in **Keep a Changelog** format; the release workflow
+- [x] Add `CHANGELOG.md` in **Keep a Changelog** format; the release workflow
       reads its section for the version. Rationale: commits are a mix of
       Conventional Commits and plain imperatives, mostly pushed directly to
       `master`, so GitHub generated notes would be a flat, inconsistent list.
-- [ ] Document the rule in `CONTRIBUTING.md`: every user-visible change adds a
+- [x] Document the rule in `CONTRIBUTING.md`: every user-visible change adds a
       CHANGELOG entry; breaking changes are called out.
-- [ ] Remove `--generate-notes` from `release.yml` in favor of the changelog
+- [x] Remove `--generate-notes` from `release.yml` in favor of the changelog
       section.
 
 ### 2.7 API and client contract
@@ -456,7 +437,7 @@ guidance, not the contract.
 - [ ] Manual smoke run on a Mac with real ffmpeg: pair a device and play one file end to end.
 - [ ] Green release rehearsal (TestPyPI) for the same commit.
 - [ ] Create a signed tag `vX.Y.Z` (or `-rc.N`) on `master` and push it.
-- [ ] Watch the release workflow: guards, gate, smoke, Release, PyPI,
+- [ ] Watch the release workflow: guards, gate, smoke, PyPI, Release,
       post-publish install.
 - [ ] Install from PyPI on a clean Mac (or fresh `UV_TOOL_DIR`), run `setup`,
       `agent install`, open the admin window, pair a device, stream one file.

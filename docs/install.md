@@ -163,6 +163,13 @@ about:
 Upgrading without restarting the agent leaves the old version serving. The
 `openvideo-server upgrade` command performs the restart for you.
 
+### Release candidates
+
+To opt into a published candidate, run
+`uv tool install --reinstall --prerelease=allow "openvideo-server[ui]==X.Y.ZrcN"`,
+substituting the published version. Restart an installed agent. Use a stable
+version to leave the candidate channel.
+
 ### Pinning and rollback
 
 Pin a release to stay on it:
