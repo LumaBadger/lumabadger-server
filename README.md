@@ -81,7 +81,8 @@ openvideo-server --version
 `status --doctor` adds a diagnostics report — versions, configuration state,
 binary and database checks, storage sizes, admin socket, LaunchAgent state,
 and a read probe of every source — formatted as a block you can paste into a
-GitHub issue.
+GitHub issue. Share only that fenced block. It uses source numbers and
+omits paths and source names. Normal status output can contain personal details.
 
 ## Upgrade
 

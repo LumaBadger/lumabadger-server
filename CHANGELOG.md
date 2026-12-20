@@ -11,7 +11,15 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
   bypass scaling. Smaller sources keep their original resolution.
 - Keep the local `info/` virtual environment out of source distributions.
 
+### Added
+
+- Show a warning for each unavailable source after saving admin settings.
+  The save succeeds even when a drive is disconnected.
+
 ### Changed
+
+- Omit paths, names and raw errors from the shareable diagnostics block.
+  Match source numbers to configuration order.
 
 - Rehearse releases on TestPyPI before publishing the same commit to PyPI.
   Verify the wheel on macOS and publish checksums alongside the release notes.

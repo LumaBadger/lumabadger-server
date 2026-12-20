@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
-from openvideo_server import __version__
+from openvideo_server import __version__, diagnostics
 from openvideo_server.admin.restart import (
     BACKGROUND_MODE,
     LAUNCH_AGENT_MODE,
@@ -104,6 +104,7 @@ class SettingsResponse(BaseModel):
     raw: str | None
     error: str | None
     restart_required: bool
+    source_warnings: list[str] = Field(default_factory=list)
 
 
 @dataclass
@@ -200,7 +201,14 @@ def create_admin_app(
                     status_code=500,
                     detail=f"Could not write configuration: {exc}",
                 ) from exc
-        return _settings_snapshot(state)
+            snapshot = _settings_snapshot(state)
+        for source in candidate.sources:
+            result = await asyncio.to_thread(diagnostics.probe_source, source.path)
+            if result != diagnostics.SOURCE_READABLE:
+                snapshot.source_warnings.append(
+                    f"{source.name} ({source.id}): {result}"
+                )
+        return snapshot
 
     @app.get("/admin/api/devices")
     async def read_devices() -> list[DeviceResponse]:
