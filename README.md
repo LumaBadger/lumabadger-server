@@ -26,6 +26,7 @@ thumbnails, and maintains playback state for client apps.
 - **FastAPI REST API** with OpenAPI docs and async byte-range streaming.
 - **Sandboxed virtual file browser** over configured source folders.
 - **`ffprobe` metadata**, cached per file size and modification time.
+- **HLS quality ceilings.** Choose 480p, 720p or 1080p without upscaling.
 - **Direct Play, remux, or HLS** with `h264_videotoolbox` and `libx264` fallback.
 - **Thumbnails** captured near 10% of the duration and cached as JPEG.
 - **Subtitles** extracted or read from sidecars as WebVTT.

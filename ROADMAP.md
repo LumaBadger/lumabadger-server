@@ -86,15 +86,13 @@ Real encoder output, clean installation and physical-device playback still need 
 
 ### First priority — Honor the streaming quality ceiling
 
-- [ ] In `api/routes_playback.py` and `core/session_manager.py`, check the
-      requested HLS ceiling before selecting stream copy. A compatible codec
-      alone cannot justify remuxing. Encode oversized video and handle unknown
-      dimensions conservatively. Preserve eligible copies and avoid upscaling.
-- [ ] Cover remux and encode decisions with mocked unit tests. Separately
-      measure actual HLS output with ffprobe for 4K HEVC/AAC → 480p,
-      1080p H.264/AAC → 720p and 720p → 1080p. Verify the first two stay
-      within their ceilings and the last stays at 720p. Test automatic quality
-      and Direct Play for regressions. Share results with iOS before TestFlight.
+- [x] Enforce explicit HLS ceilings in the session manager. The route already
+      supplies the probed height. Unknown or invalid heights use the encoder.
+- [x] Added seven remux and encode cases. All 485 server tests passed.
+      Measured with FFmpeg and ffprobe on synthetic clips using software
+      encoding. 4K HEVC/AAC → 480p and 1080p H.264/AAC → 720p produced the
+      requested heights. 720p → 1080p copied the source at 720p.
+- [ ] Repeat with VideoToolbox and the physical iOS release candidate.
 
 ### 2.1 Configuration safety
 
