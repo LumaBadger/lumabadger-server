@@ -34,14 +34,26 @@ class FakeZeroconf:
     def __init__(self) -> None:
         self.registered: list[FakeServiceInfo] = []
         self.unregistered: list[FakeServiceInfo] = []
+        self.registered_completed: list[FakeServiceInfo] = []
+        self.withdrawn: list[FakeServiceInfo] = []
         self.closed = False
         FakeZeroconf.instances.append(self)
 
-    async def async_register_service(self, service_info: FakeServiceInfo) -> None:
+    async def async_register_service(self, service_info: FakeServiceInfo) -> object:
         self.registered.append(service_info)
 
-    async def async_unregister_service(self, service_info: FakeServiceInfo) -> None:
+        async def announce() -> None:
+            self.registered_completed.append(service_info)
+
+        return announce()
+
+    async def async_unregister_service(self, service_info: FakeServiceInfo) -> object:
         self.unregistered.append(service_info)
+
+        async def withdraw() -> None:
+            self.withdrawn.append(service_info)
+
+        return withdraw()
 
     async def async_close(self) -> None:
         self.closed = True
@@ -129,7 +141,14 @@ async def test_start_removes_previous_advertisement_after_rename(
     assert [info.name for info in responder.unregistered] == [
         f"Old Name.{SERVICE_TYPE}"
     ]
+    previous_info = responder.unregistered[0]
+    assert previous_info.kwargs["port"] == 8080
+    assert str(previous_info.kwargs["server"]).endswith(".local.")
+    assert [info.name for info in responder.withdrawn] == [f"Old Name.{SERVICE_TYPE}"]
     assert [info.name for info in responder.registered] == [f"New-Name.{SERVICE_TYPE}"]
+    assert [info.name for info in responder.registered_completed] == [
+        f"New-Name.{SERVICE_TYPE}"
+    ]
     assert state_path.read_text(encoding="utf-8") == "New-Name"
 
     await advertiser.stop()
@@ -258,10 +277,12 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
         "version": "0.1.0",
         "requires_auth": "true",
     }
+    assert responder.registered_completed == [service_info]
 
     await advertiser.stop()
 
     assert responder.unregistered == [service_info]
+    assert responder.withdrawn == [service_info]
     assert responder.closed is True
 
     await advertiser.stop()
@@ -329,3 +350,46 @@ def test_local_ipv4_addresses_drops_unusable_addresses(
     )
 
     assert bonjour_module.local_ipv4_addresses() == []
+
+
+@pytest.mark.asyncio
+async def test_start_surfaces_announcement_failure(tmp_path: Path) -> None:
+    class FailingZeroconf(FakeZeroconf):
+        async def async_register_service(self, service_info: FakeServiceInfo) -> object:
+            self.registered.append(service_info)
+
+            async def announce() -> None:
+                raise RuntimeError("announcement failed")
+
+            return announce()
+
+    state_path = tmp_path / "bonjour_service_name"
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FailingZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+        state_path=state_path,
+    )
+
+    with (
+        patch(
+            "openvideo_server.discovery.bonjour.local_hostname",
+            return_value="test-host.local.",
+        ),
+        patch(
+            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            return_value=["192.0.2.10"],
+        ),
+        patch("importlib.import_module", return_value=fake_module),
+        pytest.raises(RuntimeError, match="announcement failed"),
+    ):
+        await advertiser.start()
+
+    assert not state_path.exists()
