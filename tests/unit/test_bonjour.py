@@ -1,5 +1,6 @@
 """Tests for Bonjour service advertisement helpers."""
 
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -36,10 +37,17 @@ class FakeZeroconf:
         self.unregistered: list[FakeServiceInfo] = []
         self.registered_completed: list[FakeServiceInfo] = []
         self.withdrawn: list[FakeServiceInfo] = []
+        self.allow_name_change = False
         self.closed = False
         FakeZeroconf.instances.append(self)
 
-    async def async_register_service(self, service_info: FakeServiceInfo) -> object:
+    async def async_register_service(
+        self,
+        service_info: FakeServiceInfo,
+        *,
+        allow_name_change: bool = False,
+    ) -> object:
+        self.allow_name_change = allow_name_change
         self.registered.append(service_info)
 
         async def announce() -> None:
@@ -265,6 +273,7 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
 
     importer.assert_called_once_with("zeroconf.asyncio")
     responder = FakeZeroconf.instances[0]
+    assert responder.allow_name_change is True
     assert len(responder.registered) == 1
     service_info = responder.registered[0]
     assert service_info.service_type == SERVICE_TYPE
@@ -288,10 +297,24 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
     await advertiser.stop()
 
 
-def test_is_physical_interface_rejects_virtual_adapters() -> None:
-    assert bonjour_module._is_physical_interface("en0") is True
-    assert bonjour_module._is_physical_interface("en5") is True
-    for name in ("vmnet1", "vmnet8", "utun3", "bridge100", "awdl0", "llw0", "ap1"):
+def test_is_physical_interface_accepts_physical_and_rejects_virtual_adapters() -> None:
+    for name in ("en0", "en5", "eth0", "wlan0", "wl0", "bond0"):
+        assert bonjour_module._is_physical_interface(name) is True
+    for name in (
+        "vmnet1",
+        "vmnet8",
+        "utun3",
+        "bridge100",
+        "awdl0",
+        "llw0",
+        "ap1",
+        "lo0",
+        "docker0",
+        "veth12",
+        "tailscale0",
+        "wg0",
+        "zt0",
+    ):
         assert bonjour_module._is_physical_interface(name) is False
 
 
@@ -308,6 +331,9 @@ def test_local_ipv4_addresses_skips_virtual_and_link_local(
             (4, "utun2"),
             (5, "en1"),
             (6, "bridge100"),
+            (7, "eth0"),
+            (8, "tailscale0"),
+            (9, "docker0"),
         ],
     )
     addresses = {
@@ -316,6 +342,9 @@ def test_local_ipv4_addresses_skips_virtual_and_link_local(
         "utun2": "100.64.0.4",
         "en1": "192.168.144.62",
         "bridge100": "192.168.64.1",
+        "eth0": "10.0.0.5",
+        "tailscale0": "100.100.0.1",
+        "docker0": "172.17.0.1",
     }
     monkeypatch.setattr(
         bonjour_module,
@@ -326,6 +355,7 @@ def test_local_ipv4_addresses_skips_virtual_and_link_local(
     assert bonjour_module.local_ipv4_addresses() == [
         "192.168.144.5",
         "192.168.144.62",
+        "10.0.0.5",
     ]
 
 
@@ -355,7 +385,13 @@ def test_local_ipv4_addresses_drops_unusable_addresses(
 @pytest.mark.asyncio
 async def test_start_surfaces_announcement_failure(tmp_path: Path) -> None:
     class FailingZeroconf(FakeZeroconf):
-        async def async_register_service(self, service_info: FakeServiceInfo) -> object:
+        async def async_register_service(
+            self,
+            service_info: FakeServiceInfo,
+            *,
+            allow_name_change: bool = False,
+        ) -> object:
+            self.allow_name_change = allow_name_change
             self.registered.append(service_info)
 
             async def announce() -> None:
@@ -393,3 +429,225 @@ async def test_start_surfaces_announcement_failure(tmp_path: Path) -> None:
         await advertiser.start()
 
     assert not state_path.exists()
+    responder = FailingZeroconf.instances[0]
+    assert responder.closed is True
+
+    await advertiser.stop()
+
+    assert responder.unregistered == []
+    assert responder.closed is True
+
+
+@pytest.mark.asyncio
+async def test_start_persists_actual_name_after_collision_rename(
+    tmp_path: Path,
+) -> None:
+    class RenamingZeroconf(FakeZeroconf):
+        async def async_register_service(
+            self,
+            service_info: FakeServiceInfo,
+            *,
+            allow_name_change: bool = False,
+        ) -> object:
+            self.allow_name_change = allow_name_change
+            self.registered.append(service_info)
+            if allow_name_change:
+                service_info.name = f"Living-Room-2.{SERVICE_TYPE}"
+
+            async def announce() -> None:
+                self.registered_completed.append(service_info)
+
+            return announce()
+
+    state_path = tmp_path / "bonjour_service_name"
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=RenamingZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+        state_path=state_path,
+    )
+
+    with (
+        patch(
+            "openvideo_server.discovery.bonjour.local_hostname",
+            return_value="test-host.local.",
+        ),
+        patch(
+            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            return_value=["192.0.2.10"],
+        ),
+        patch("importlib.import_module", return_value=fake_module),
+    ):
+        await advertiser.start()
+
+    responder = RenamingZeroconf.instances[0]
+    assert responder.allow_name_change is True
+    assert advertiser.service_name() == f"Living-Room-2.{SERVICE_TYPE}"
+    assert state_path.read_text(encoding="utf-8") == "Living-Room-2"
+    assert [info.name for info in responder.registered_completed] == [
+        f"Living-Room-2.{SERVICE_TYPE}"
+    ]
+
+    await advertiser.stop()
+
+    assert [info.name for info in responder.unregistered] == [
+        f"Living-Room-2.{SERVICE_TYPE}"
+    ]
+    assert [info.name for info in responder.withdrawn] == [
+        f"Living-Room-2.{SERVICE_TYPE}"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_start_warns_when_no_physical_address_is_available(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FakeZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+    )
+
+    with (
+        patch(
+            "openvideo_server.discovery.bonjour.local_hostname",
+            return_value="test-host.local.",
+        ),
+        patch(
+            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            return_value=[],
+        ),
+        patch("importlib.import_module", return_value=fake_module),
+        caplog.at_level(
+            logging.WARNING,
+            logger="openvideo_server.discovery.bonjour",
+        ),
+    ):
+        await advertiser.start()
+
+    responder = FakeZeroconf.instances[0]
+    assert "addresses" not in responder.registered[0].kwargs
+    assert "No physical IPv4 address found" in caplog.text
+
+    await advertiser.stop()
+
+
+@pytest.mark.asyncio
+async def test_stop_continues_when_unregister_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class UnregisterFailingZeroconf(FakeZeroconf):
+        async def async_unregister_service(
+            self, service_info: FakeServiceInfo
+        ) -> object:
+            self.unregistered.append(service_info)
+
+            async def withdraw() -> None:
+                raise RuntimeError("goodbye failed")
+
+            return withdraw()
+
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=UnregisterFailingZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+    )
+
+    with (
+        patch(
+            "openvideo_server.discovery.bonjour.local_hostname",
+            return_value="test-host.local.",
+        ),
+        patch(
+            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            return_value=["192.0.2.10"],
+        ),
+        patch("importlib.import_module", return_value=fake_module),
+    ):
+        await advertiser.start()
+
+    responder = UnregisterFailingZeroconf.instances[0]
+    with caplog.at_level(
+        logging.WARNING,
+        logger="openvideo_server.discovery.bonjour",
+    ):
+        await advertiser.stop()
+
+    assert responder.closed is True
+    assert "Could not remove Bonjour advertisement" in caplog.text
+
+    await advertiser.stop()
+
+    assert len(responder.unregistered) == 1
+
+
+@pytest.mark.asyncio
+async def test_stop_continues_when_responder_close_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class CloseFailingZeroconf(FakeZeroconf):
+        async def async_close(self) -> None:
+            raise RuntimeError("close failed")
+
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=CloseFailingZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Living Room",
+        port=8080,
+        requires_auth=True,
+        version="0.1.0",
+        server_id="server-1",
+    )
+
+    with (
+        patch(
+            "openvideo_server.discovery.bonjour.local_hostname",
+            return_value="test-host.local.",
+        ),
+        patch(
+            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            return_value=["192.0.2.10"],
+        ),
+        patch("importlib.import_module", return_value=fake_module),
+    ):
+        await advertiser.start()
+
+    responder = CloseFailingZeroconf.instances[0]
+    with caplog.at_level(
+        logging.WARNING,
+        logger="openvideo_server.discovery.bonjour",
+    ):
+        await advertiser.stop()
+
+    assert [info.name for info in responder.unregistered] == [
+        f"Living-Room.{SERVICE_TYPE}"
+    ]
+    assert "Could not close Bonjour responder" in caplog.text
+
+    await advertiser.stop()
+
+    assert len(responder.unregistered) == 1
