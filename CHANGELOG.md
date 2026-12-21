@@ -5,19 +5,7 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
 
 ## [Unreleased]
 
-## [1.0.0rc1] - YYYY-MM-DD
-
-### Changed
-
-- Page device history before checking files, reducing disk access for large histories.
-- Accept multiple readable folders during setup and support `setup --non-interactive`.
-- Retry an early VideoToolbox download encoding failure once in software.
-
-### Fixed
-
-- Enforce an explicit HLS height ceiling when compatible streams would otherwise
-  bypass scaling. Smaller sources keep their original resolution.
-- Keep the local `info/` virtual environment out of source distributions.
+## [1.0.0rc1] - 2026-12-21
 
 ### Added
 
@@ -26,8 +14,21 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
 
 ### Changed
 
-- Omit paths, names and raw errors from the shareable diagnostics block.
+- Page device history before checking files, reducing disk access for large
+  histories.
+- Accept multiple readable folders during setup and support
+  `setup --non-interactive`.
+- Retry an early VideoToolbox download encoding failure once in software.
+- Omit paths, names, and raw errors from the shareable diagnostics block.
   Match source numbers to configuration order.
-
 - Rehearse releases on TestPyPI before publishing the same commit to PyPI.
   Verify the wheel on macOS and publish checksums alongside the release notes.
+
+### Fixed
+
+- Enforce an explicit HLS height ceiling when compatible streams would otherwise
+  bypass scaling. Smaller sources keep their original resolution.
+- Keep the local `info/` virtual environment out of source distributions.
+
+[Unreleased]: https://github.com/isaiah1112/openvideo-server/compare/v1.0.0-rc.1...HEAD
+[1.0.0rc1]: https://github.com/isaiah1112/openvideo-server/compare/v0.9.4...v1.0.0-rc.1

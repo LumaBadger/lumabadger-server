@@ -76,6 +76,11 @@ Bug fixes should include a regression test that fails before the fix.
 - Document configuration changes in `docs/configuration.md` and keep the admin
   window hints in sync.
 
+## Code of conduct
+
+Be respectful and constructive. Participation in this project is governed by
+the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Reporting security issues
 
 Do not open a public issue. Follow [SECURITY.md](SECURITY.md) and use GitHub's
