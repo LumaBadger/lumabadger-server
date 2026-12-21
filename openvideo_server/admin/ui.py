@@ -244,7 +244,7 @@ ADMIN_HTML = """<!doctype html>
 <script>
 const FIELDS = [
   { path: "config_version", label: "Configuration schema version", type: "number", min: 1, locked: true, hint: "Managed by the server to identify and migrate the configuration schema." },
-  { path: "server.name", label: "Server name", type: "text", hint: "Shown to clients and used for the Bonjour service name." },
+  { path: "server.name", label: "Server name", type: "text", hint: "Shown to clients and used for the Bonjour service name; anything after the first dot is ignored." },
   { path: "server.port", label: "Port", type: "number", min: 1, max: 65535, hint: "TCP port for the API and streams. Restart after changing it." },
   { path: "server.bind_address", label: "Bind address", type: "text", hint: "0.0.0.0 listens everywhere; 127.0.0.1 only on this Mac." },
   { path: "network.local_discovery", label: "Advertise on the local network", type: "checkbox", hint: "Advertise the server over Bonjour so local clients can find it." },

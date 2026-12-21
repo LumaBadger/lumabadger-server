@@ -97,11 +97,25 @@ def test_build_txt_records_marks_pairing_requirement() -> None:
     }
 
 
-def test_normalize_service_name_replaces_whitespace_with_hyphens() -> None:
+def test_normalize_service_name_replaces_whitespace_and_dots_with_hyphens() -> None:
     assert normalize_service_name("Living Room Mac") == "Living-Room-Mac"
     assert normalize_service_name("  Living   Room  ") == "Living-Room"
     assert normalize_service_name("OpenVideo") == "OpenVideo"
+    assert normalize_service_name("Jesses-Mac-mini.local") == "Jesses-Mac-mini-local"
+    assert normalize_service_name("My..Server") == "My-Server"
     assert normalize_service_name("   ") == "OpenVideo-Server"
+
+
+def test_advertiser_uses_dotted_server_name_without_dots_in_service_label() -> None:
+    advertiser = BonjourAdvertiser(
+        name="Jesses-Mac-mini.local",
+        port=8080,
+        requires_auth=True,
+        version="0.9.3",
+        server_id="server-1",
+    )
+
+    assert advertiser.service_name() == f"Jesses-Mac-mini-local.{SERVICE_TYPE}"
 
 
 def test_advertiser_exposes_service_name_and_txt_records() -> None:
@@ -225,6 +239,41 @@ async def test_start_replaces_legacy_spaced_advertisement(
         f"Living-Room.{SERVICE_TYPE}"
     ]
     assert state_path.read_text(encoding="utf-8") == "Living-Room"
+
+    await advertiser.stop()
+
+
+@pytest.mark.asyncio
+async def test_start_replaces_legacy_dotted_advertisement(
+    tmp_path: Path,
+) -> None:
+    state_path = tmp_path / "bonjour_service_name"
+    state_path.write_text("Jesses-Mac-mini.local", encoding="utf-8")
+    FakeZeroconf.instances.clear()
+    fake_module = SimpleNamespace(
+        AsyncZeroconf=FakeZeroconf,
+        AsyncServiceInfo=FakeServiceInfo,
+    )
+    advertiser = BonjourAdvertiser(
+        name="Jesses-Mac-mini.local",
+        port=8080,
+        requires_auth=True,
+        version="0.9.3",
+        server_id="server-1",
+        state_path=state_path,
+    )
+
+    with patch("importlib.import_module", return_value=fake_module):
+        await advertiser.start()
+
+    responder = FakeZeroconf.instances[0]
+    assert [info.name for info in responder.unregistered] == [
+        f"Jesses-Mac-mini.local.{SERVICE_TYPE}"
+    ]
+    assert [info.name for info in responder.registered] == [
+        f"Jesses-Mac-mini-local.{SERVICE_TYPE}"
+    ]
+    assert state_path.read_text(encoding="utf-8") == "Jesses-Mac-mini-local"
 
     await advertiser.stop()
 

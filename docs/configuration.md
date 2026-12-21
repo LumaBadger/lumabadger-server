@@ -95,7 +95,7 @@ logging:
 
 | Key | Type | Default | Purpose |
 |---|---|---|---|
-| `name` | string | `OpenVideo Server` | Name shown to clients. It is also the Bonjour service name (whitespace becomes hyphens) and an input to the stable `server_id`. |
+| `name` | string | `OpenVideo Server` | Name shown to clients. Anything after the first dot is ignored, and whitespace becomes hyphens in the Bonjour instance name. It is also an input to the stable `server_id`. |
 | `port` | integer, 1-65535 | `8080` | TCP port for the REST API, HLS playlists, and segments. |
 | `bind_address` | string | `0.0.0.0` | Interface passed to uvicorn. `0.0.0.0` listens on every interface; `127.0.0.1` restricts the listener to this Mac. Reachability is still governed by `network.*`. |
 

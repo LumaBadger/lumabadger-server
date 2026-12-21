@@ -32,6 +32,14 @@ class ConfigError(ValueError):
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
+def normalize_server_name(value: str) -> str:
+    """Return the server name before the first dot."""
+    candidate = value.split(".", 1)[0].strip()
+    if not candidate:
+        raise ValueError("server name cannot be blank")
+    return candidate
+
+
 def _normalize_advertised_url(value: str) -> str:
     """Validate an advertised URL and return its normalized form."""
     candidate = value.strip()
@@ -73,6 +81,11 @@ class ServerConfig(StrictModel):
     name: str = "OpenVideo Server"
     port: int = Field(default=8080, ge=1, le=65535)
     bind_address: str = "0.0.0.0"
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return normalize_server_name(value)
 
 
 class NetworkConfig(StrictModel):

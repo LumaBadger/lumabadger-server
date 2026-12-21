@@ -20,6 +20,7 @@ from openvideo_server.config import (
     AppConfig,
     ConfigError,
     load_config,
+    normalize_server_name,
     source_id_from_name,
     write_config,
 )
@@ -39,9 +40,14 @@ class BasicSettings:
 
 
 def default_server_name() -> str:
-    """Return the machine's hostname as a suggested server name."""
+    """Return the first label of the machine's hostname as a server name."""
     hostname = socket.gethostname().strip()
-    return hostname or "OpenVideo Server"
+    if not hostname:
+        return "OpenVideo Server"
+    try:
+        return normalize_server_name(hostname)
+    except ValueError:
+        return "OpenVideo Server"
 
 
 def stdin_is_interactive() -> bool:
@@ -72,6 +78,13 @@ def resolve_media_folder(raw: str) -> Path:
     if not path.is_dir():
         raise ValueError(f"media folder is not a directory: {path}")
     return path
+
+
+def _validate_server_name(value: str) -> str:
+    try:
+        return normalize_server_name(value)
+    except ValueError as exc:
+        raise click.BadParameter("enter a server name") from exc
 
 
 def _validate_bind_address(value: str) -> str:
@@ -115,7 +128,11 @@ def _prompt_media_folder() -> Path | None:
 def collect_basic_settings(config: AppConfig) -> BasicSettings:
     """Ask the user for the basic settings."""
     server_name = str(
-        click.prompt("Server name", default=default_server_name())
+        click.prompt(
+            "Server name",
+            default=default_server_name(),
+            value_proc=_validate_server_name,
+        )
     ).strip()
     bind_address = str(
         click.prompt(

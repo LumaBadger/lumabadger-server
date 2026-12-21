@@ -51,8 +51,13 @@ _SIOCGIFADDR = 0xC0206921 if sys.platform == "darwin" else 0x8915
 
 
 def normalize_service_name(name: str) -> str:
-    """Replace whitespace in a configured name with hyphens for mDNS."""
-    normalized = "-".join(name.split())
+    """Replace whitespace and dots in a configured name with hyphens for mDNS.
+
+    ZeroConf splits mDNS names on literal dots when encoding packets, so an
+    instance label containing one is advertised with an extra DNS label and
+    browsable clients such as mDNSResponder skip it.
+    """
+    normalized = "-".join(name.replace(".", " ").split())
     return normalized or DEFAULT_SERVICE_NAME
 
 

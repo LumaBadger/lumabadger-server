@@ -27,6 +27,16 @@ def test_default_server_name_uses_the_hostname(
     assert setup_wizard.default_server_name() == "Living-Room-Mac"
 
 
+def test_default_server_name_drops_the_hostname_domain(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        setup_wizard.socket, "gethostname", lambda: "Jesses-Mac-mini.local"
+    )
+
+    assert setup_wizard.default_server_name() == "Jesses-Mac-mini"
+
+
 def test_default_server_name_falls_back_when_the_hostname_is_blank(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -192,7 +202,9 @@ def test_offer_basic_setup_writes_the_answers(
     monkeypatch.setattr(
         setup_wizard, "stdin_is_interactive", lambda: True, raising=True
     )
-    monkeypatch.setattr(setup_wizard.socket, "gethostname", lambda: "Living-Room-Mac")
+    monkeypatch.setattr(
+        setup_wizard.socket, "gethostname", lambda: "Living-Room-Mac.local"
+    )
 
     @click.command()
     def wizard() -> None:
@@ -200,7 +212,7 @@ def test_offer_basic_setup_writes_the_answers(
 
     result = CliRunner().invoke(
         wizard,
-        input=(f"y\nLiving Room\n127.0.0.1\n9000\nn\n{folder}\n"),
+        input=(f"y\nLiving Room.local\n127.0.0.1\n9000\nn\n{folder}\n"),
     )
 
     assert result.exit_code == 0, result.output
