@@ -1,6 +1,7 @@
 """Bonjour/mDNS advertisement for local network discovery."""
 
 import importlib
+import inspect
 import logging
 import socket
 import struct
@@ -126,6 +127,19 @@ def _interface_ipv4(name: str) -> str | None:
         return None
 
 
+async def _await_service_operation(awaitable: Any) -> None:
+    """Await a zeroconf operation and any nested awaitable it returns.
+
+    ``AsyncZeroconf.async_register_service`` and ``async_unregister_service``
+    return an awaitable that completes once announcements or goodbyes have
+    actually been sent. Awaiting only the outer coroutine leaves that inner
+    awaitable running detached, hiding failures.
+    """
+    result = await awaitable
+    if inspect.isawaitable(result):
+        await result
+
+
 def build_txt_records(
     *,
     server_id: str,
@@ -190,9 +204,13 @@ class BonjourAdvertiser:
             previous_info = zeroconf_asyncio.AsyncServiceInfo(
                 SERVICE_TYPE,
                 f"{previous_name}.{SERVICE_TYPE}",
+                port=self._port,
+                server=local_hostname(),
             )
             try:
-                await self._zeroconf.async_unregister_service(previous_info)
+                await _await_service_operation(
+                    self._zeroconf.async_unregister_service(previous_info)
+                )
             except Exception:
                 LOGGER.warning(
                     "Could not remove previous Bonjour advertisement %s",
@@ -212,7 +230,9 @@ class BonjourAdvertiser:
             self.service_name(),
             **service_info_kwargs,
         )
-        await self._zeroconf.async_register_service(self._service_info)
+        await _await_service_operation(
+            self._zeroconf.async_register_service(self._service_info)
+        )
         self._write_current_name()
         LOGGER.info("Advertising %s on %s", self.service_name(), SERVICE_TYPE)
 
@@ -244,7 +264,9 @@ class BonjourAdvertiser:
             return
         try:
             if self._service_info is not None:
-                await zeroconf.async_unregister_service(self._service_info)
+                await _await_service_operation(
+                    zeroconf.async_unregister_service(self._service_info)
+                )
         finally:
             await zeroconf.async_close()
             self._zeroconf = None
