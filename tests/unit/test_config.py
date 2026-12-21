@@ -13,9 +13,32 @@ from openvideo_server.config import (
     NetworkConfig,
     PairingConfig,
     PlaybackConfig,
+    ServerConfig,
     SourceConfig,
     load_config,
 )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("Jesses-Mac-mini.local", "Jesses-Mac-mini"),
+        ("  Jesses-Mac-mini.local  ", "Jesses-Mac-mini"),
+        ("Living Room", "Living Room"),
+        ("OpenVideo.Server.local", "OpenVideo"),
+    ],
+)
+def test_server_config_uses_the_name_before_the_first_dot(
+    value: str,
+    expected: str,
+) -> None:
+    assert ServerConfig(name=value).name == expected
+
+
+@pytest.mark.parametrize("value", ["", "   ", ".local", "  .local"])
+def test_server_config_rejects_a_blank_name(value: str) -> None:
+    with pytest.raises(ValidationError, match="server name cannot be blank"):
+        ServerConfig(name=value)
 
 
 def test_logging_config_defaults_to_info() -> None:
