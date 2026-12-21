@@ -66,7 +66,7 @@ packages = ["openvideo_server"]
 
 [tool.hatch.version]
 source = "vcs"
-fallback-version = "0.9.2"
+fallback-version = "0.9.3"
 
 [tool.hatch.build.hooks.vcs]
 version-file = "openvideo_server/_version.py"
