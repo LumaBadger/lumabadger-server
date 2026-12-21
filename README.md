@@ -11,7 +11,12 @@ thumbnails, and maintains playback state for client apps.
 [![CI](https://github.com/isaiah1112/openvideo-server/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/isaiah1112/openvideo-server/actions/workflows/ci.yml)
 [![Docs](https://github.com/isaiah1112/openvideo-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://isaiah1112.github.io/openvideo-server/)
 [![PyPI](https://img.shields.io/pypi/v/openvideo-server.svg)](https://pypi.org/project/openvideo-server/)
+[![Python](https://img.shields.io/pypi/pyversions/openvideo-server.svg)](https://pypi.org/project/openvideo-server/)
+[![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-blue.svg)](#requirements)
 [![License](https://img.shields.io/github/license/isaiah1112/openvideo-server.svg)](LICENSE)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow.svg)](https://www.buymeacoffee.com/JesseAlmanrode)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/isaiah1112/openvideo-server?utm_source=readme&utm_medium=badge)
 
 ## Philosophy
 
