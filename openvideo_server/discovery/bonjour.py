@@ -16,13 +16,13 @@ SERVICE_TYPE = "_openvideo._tcp.local."
 DEFAULT_SERVICE_NAME = "OpenVideo-Server"
 LOGGER = logging.getLogger(__name__)
 
-# Only physical macOS interfaces (Ethernet, Wi-Fi, Thunderbolt, USB) are
-# advertised. Virtual adapters -- VMware Fusion ``vmnet*``, VPN ``utun*``
-# tunnels, Docker ``bridge*`` devices, and the like -- are skipped, because
-# advertising one hands clients an address they cannot reach. Add such an
-# address explicitly through ``network.advertised_urls`` when it is genuinely
-# reachable.
-PHYSICAL_INTERFACE_PREFIXES = ("en",)
+# Physical network interfaces (macOS ``en*``, Linux ``eth*``/``wl*``, etc.) are
+# advertised. Virtual adapters -- loopback ``lo*``, VMware Fusion ``vmnet*``,
+# VPN ``utun*``/``wg*``/``tailscale*`` tunnels, Docker/bridge devices, and the
+# like -- are skipped, because advertising one hands clients an address they
+# cannot reach. Add such an address explicitly through ``network.advertised_urls``
+# when it is genuinely reachable.
+PHYSICAL_INTERFACE_PREFIXES = ("en", "eth", "wl", "bond", "team", "ib")
 VIRTUAL_INTERFACE_PREFIXES = (
     "utun",
     "awdl",
@@ -36,6 +36,14 @@ VIRTUAL_INTERFACE_PREFIXES = (
     "anpi",
     "tun",
     "tap",
+    "lo",
+    "docker",
+    "veth",
+    "virbr",
+    "br-",
+    "wg",
+    "tailscale",
+    "zt",
 )
 
 # SIOCGIFADDR differs between the Darwin and Linux ioctl layouts.
@@ -136,8 +144,8 @@ async def _await_service_operation(awaitable: Any) -> None:
     awaitable running detached, hiding failures.
     """
     result = await awaitable
-    if inspect.isawaitable(result):
-        await result
+    while inspect.isawaitable(result):
+        result = await result
 
 
 def build_txt_records(
@@ -198,43 +206,78 @@ class BonjourAdvertiser:
             LOGGER.warning("zeroconf is not installed; skipping Bonjour advertisement")
             return
 
-        self._zeroconf = zeroconf_asyncio.AsyncZeroconf()
-        previous_name = self._read_previous_name()
-        if previous_name is not None and previous_name != self._name:
-            previous_info = zeroconf_asyncio.AsyncServiceInfo(
-                SERVICE_TYPE,
-                f"{previous_name}.{SERVICE_TYPE}",
-                port=self._port,
-                server=local_hostname(),
-            )
-            try:
-                await _await_service_operation(
-                    self._zeroconf.async_unregister_service(previous_info)
-                )
-            except Exception:
-                LOGGER.warning(
-                    "Could not remove previous Bonjour advertisement %s",
-                    previous_name,
-                    exc_info=True,
-                )
-        service_info_kwargs: dict[str, Any] = {
-            "port": self._port,
-            "properties": self.txt_records(),
-            "server": local_hostname(),
-        }
         addresses = local_ipv4_addresses()
-        if addresses:
-            service_info_kwargs["addresses"] = addresses
-        self._service_info = zeroconf_asyncio.AsyncServiceInfo(
-            SERVICE_TYPE,
-            self.service_name(),
-            **service_info_kwargs,
-        )
-        await _await_service_operation(
-            self._zeroconf.async_register_service(self._service_info)
-        )
+        self._zeroconf = zeroconf_asyncio.AsyncZeroconf()
+        try:
+            previous_name = self._read_previous_name()
+            if previous_name is not None and previous_name != self._name:
+                previous_info = zeroconf_asyncio.AsyncServiceInfo(
+                    SERVICE_TYPE,
+                    f"{previous_name}.{SERVICE_TYPE}",
+                    port=self._port,
+                    server=local_hostname(),
+                )
+                try:
+                    await _await_service_operation(
+                        self._zeroconf.async_unregister_service(previous_info)
+                    )
+                except Exception:
+                    LOGGER.warning(
+                        "Could not remove previous Bonjour advertisement %s",
+                        previous_name,
+                        exc_info=True,
+                    )
+            service_info_kwargs: dict[str, Any] = {
+                "port": self._port,
+                "properties": self.txt_records(),
+                "server": local_hostname(),
+            }
+            if addresses:
+                service_info_kwargs["addresses"] = addresses
+            self._service_info = zeroconf_asyncio.AsyncServiceInfo(
+                SERVICE_TYPE,
+                self.service_name(),
+                **service_info_kwargs,
+            )
+            await _await_service_operation(
+                self._zeroconf.async_register_service(
+                    self._service_info,
+                    allow_name_change=True,
+                )
+            )
+        except Exception:
+            await self._close_after_failed_start()
+            raise
+        self._apply_actual_service_name()
         self._write_current_name()
         LOGGER.info("Advertising %s on %s", self.service_name(), SERVICE_TYPE)
+        if not addresses:
+            LOGGER.warning(
+                "No physical IPv4 address found; clients may not be able to resolve %s",
+                self.service_name(),
+            )
+
+    def _apply_actual_service_name(self) -> None:
+        if self._service_info is None:
+            return
+        suffix = f".{SERVICE_TYPE}"
+        actual_name = getattr(self._service_info, "name", None)
+        if isinstance(actual_name, str) and actual_name.endswith(suffix):
+            self._name = actual_name[: -len(suffix)]
+
+    async def _close_after_failed_start(self) -> None:
+        zeroconf = self._zeroconf
+        self._zeroconf = None
+        self._service_info = None
+        if zeroconf is None:
+            return
+        try:
+            await zeroconf.async_close()
+        except Exception:
+            LOGGER.warning(
+                "Could not close Bonjour responder after start failure",
+                exc_info=True,
+            )
 
     def _read_previous_name(self) -> str | None:
         if self._state_path is None:
@@ -262,13 +305,24 @@ class BonjourAdvertiser:
         zeroconf = self._zeroconf
         if zeroconf is None:
             return
+        service_info = self._service_info
+        self._zeroconf = None
+        self._service_info = None
         try:
-            if self._service_info is not None:
-                await _await_service_operation(
-                    zeroconf.async_unregister_service(self._service_info)
-                )
+            if service_info is not None:
+                try:
+                    await _await_service_operation(
+                        zeroconf.async_unregister_service(service_info)
+                    )
+                except Exception:
+                    LOGGER.warning(
+                        "Could not remove Bonjour advertisement %s",
+                        self.service_name(),
+                        exc_info=True,
+                    )
         finally:
-            await zeroconf.async_close()
-            self._zeroconf = None
-            self._service_info = None
+            try:
+                await zeroconf.async_close()
+            except Exception:
+                LOGGER.warning("Could not close Bonjour responder", exc_info=True)
             LOGGER.info("Stopped Bonjour advertisement")
