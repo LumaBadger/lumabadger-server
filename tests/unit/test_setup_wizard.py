@@ -212,7 +212,7 @@ def test_offer_basic_setup_writes_the_answers(
 
     result = CliRunner().invoke(
         wizard,
-        input=(f"y\nLiving Room.local\n127.0.0.1\n9000\nn\n{folder}\n"),
+        input=(f"y\nLiving Room.local\n127.0.0.1\n9000\nn\n{folder}\n\n"),
     )
 
     assert result.exit_code == 0, result.output
