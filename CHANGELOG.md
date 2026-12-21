@@ -5,6 +5,8 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
 
 ## [Unreleased]
 
+## [1.0.0rc1] - YYYY-MM-DD
+
 ### Changed
 
 - Page device history before checking files, reducing disk access for large histories.

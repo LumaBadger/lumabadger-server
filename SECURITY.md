@@ -2,14 +2,15 @@
 
 ## Supported Versions
 
-Only the latest 0.2.x release receives security updates. The project has not
+Only the latest 1.0.0-rc.1 release receives security updates. The project has not
 published a production release yet, so older development snapshots are
 unsupported.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.2.x   | Yes       |
-| < 0.2   | No        |
+| 1.0.0   | Yes       |
+| 0.9.x   | No        |
+| < 0.9   | No        |
 
 ## Deployment assumptions
 
