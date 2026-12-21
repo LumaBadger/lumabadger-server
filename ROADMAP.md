@@ -17,7 +17,7 @@ Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
 
 ## 0. Verified current state
 
-Reviewed against the tree on 2026-12-20 at `5c3dfd4`. All 478 unit tests, Ruff checks and ty passed.
+RC1 review on 2026-12-21. All 519 unit tests, the packaging test, Ruff, ty and workflow lint passed locally.
 The server and iOS copies of OpenAPI v11.5.0 and the TypeScript schemas matched.
 Local software encoding and an isolated wheel install passed. Physical-device and hosted checks remain open.
 
@@ -25,7 +25,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
   `license`/`license-files` in `pyproject.toml`, `SECURITY.md`, and issue
   templates exist. README declares Apple Silicon only.
 - **Dynamic versioning (done).** `hatch-vcs` with `dynamic = ["version"]`,
-  `fallback-version = "0.9.1"`, generated `openvideo_server/_version.py`,
+  `fallback-version = "0.9.4"`, generated `openvideo_server/_version.py`,
   `--version` output, and the opt-in wheel packaging test.
 - **PR CI (done).** `.github/workflows/ci.yml` runs lockfile check, `actionlint`,
   `ruff`, `ty`, a Linux unit matrix for 3.12–3.15, and macOS 3.12/3.15 on
@@ -112,6 +112,9 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 ### 2.3 Repository protections `(ops)`
 
+- [x] Review community files, RC1 notes and security policy. Keep private
+      paths out of bug reports and comparison links out of release notes.
+- [ ] Merge the preparation PR into `master` before rehearsing RC1.
 - [ ] Turn on branch protection for `master`: required checks, require a PR,
       allow only squash merges. `(ops)`
 - [ ] Protect `v*` with a ruleset so only maintainers create release tags.
@@ -395,7 +398,7 @@ guidance, not the contract.
 ## 7. Per-release ritual
 
 - [ ] `master` is green and pushed; `git status` clean.
-- [ ] CHANGELOG has the new section; breaking changes called out.
+- [ ] Check the release section and breaking changes. RC1 notes are in `[1.0.0rc1]`.
 - [ ] Version bump is implied by the tag only — nothing to edit by hand.
 - [ ] Manual smoke run on a Mac with real ffmpeg: pair a device and play one file end to end.
 - [ ] Green release rehearsal (TestPyPI) for the same commit.

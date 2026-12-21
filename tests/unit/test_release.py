@@ -8,11 +8,22 @@ from scripts.release import check_build, main, package_version, release_notes
 
 
 @pytest.mark.parametrize(
-    "tag", ["1.0.0", "v01.2.3", "v1.0", "v1.0.0-rc", "v1.2.3+local", "v1.2.3\n"]
+    "tag",
+    ["1.0.0", "v01.2.3", "v1.0", "v1.0.0-rc", "v1.0.0-rc1", "v1.2.3+local", "v1.2.3\n"],
 )
 def test_reject_invalid_release_tag(tag: str) -> None:
     with pytest.raises(ValueError):
         package_version(tag)
+
+
+def test_candidate_notes_exclude_comparison_links() -> None:
+    version = package_version("v1.0.0-rc.1")
+    assert version == "1.0.0rc1"
+    footer = "\n[Unreleased]: https://example.org/compare\n[1.0.0rc1]: https://example.org/rc"
+    header = "## [1.0.0rc1] - 2026-12-21\n"
+    assert release_notes(header + "- Fix" + footer, version) == "- Fix"
+    with pytest.raises(ValueError):
+        release_notes(header + footer, version)
 
 
 def test_extract_release_notes() -> None:

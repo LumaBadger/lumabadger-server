@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: OpenVideo Server version
-      description: Paste the output of `openvideo-server --version`.
-      placeholder: openvideo-server 0.2.0
+      description: Copy only the first line of `openvideo-server --version`. Later lines can include private paths.
+      placeholder: openvideo-server 1.0.0rc1
     validations:
       required: true
   - type: input

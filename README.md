@@ -6,7 +6,7 @@ first), OpenVideo Server indexes local media directories on demand, orchestrates
 FFmpeg/VideoToolbox transcoding, serves HLS and Direct Play streams, extracts
 thumbnails, and maintains playback state for client apps.
 
-**Full documentation:** <https://isaiah1112.github.io/openvideo-server/>
+**Full documentation:** <https://isaiah1112.github.io/openvideo-server/> · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![CI](https://github.com/isaiah1112/openvideo-server/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/isaiah1112/openvideo-server/actions/workflows/ci.yml)
 [![Docs](https://github.com/isaiah1112/openvideo-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://isaiah1112.github.io/openvideo-server/)

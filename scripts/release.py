@@ -15,6 +15,10 @@ def package_version(tag: str) -> str:
 
 
 def release_notes(changelog: str, version: str) -> str:
+    # Comparison links at the end of the changelog are not release notes.
+    changelog = re.split(
+        r"^\[Unreleased\]:", changelog, maxsplit=1, flags=re.MULTILINE
+    )[0]
     sections = re.split(r"^## ", changelog, flags=re.MULTILINE)[1:]
     matches = [
         body.strip()

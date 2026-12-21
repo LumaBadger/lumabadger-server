@@ -105,7 +105,10 @@ package version.
 
 - Require pull requests and green CI on `master`, allow squash merges, protect
   `v*` against deletion or movement and restrict tag creation to maintainers.
-  Enable private vulnerability reporting.
+  Enable private vulnerability reporting and verify the Pages deployment.
+- Require Lockfile, Workflow lint, Lint, Types and all six Unit tests jobs
+  after they pass on GitHub. Leave path-filtered Docs and release-only jobs
+  out of the required PR checks.
 - Configure trusted publishers for `release.yml` separately on TestPyPI
   (GitHub environment `testpypi`) and PyPI (`pypi`). Restrict the former to
   protected release branches and the latter to protected version tags.
@@ -113,6 +116,15 @@ package version.
   environment approval or stored registry token is needed.
 - Verify both environments and the rules before creating real tags. A local
   wheel test cannot establish that the registries accept the workflow identity.
+
+### RC1 on master
+
+Merge the preparation PR from `release/1.0.0-rc.1` into `master` first.
+Record the merged SHA after CI passes and run **Release** on `master`.
+Check the successful TestPyPI run's SHA against the commit you intend to tag.
+The annotated `v1.0.0-rc.1` tag on that SHA publishes `1.0.0rc1` to PyPI
+and uses the `[1.0.0rc1]` section of [CHANGELOG.md](CHANGELOG.md).
+Check the clean installation before tagging the matching iOS candidate.
 
 ### Each release
 
