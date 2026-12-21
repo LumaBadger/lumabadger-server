@@ -8,6 +8,11 @@ thumbnails, and maintains playback state for client apps.
 
 **Full documentation:** <https://isaiah1112.github.io/openvideo-server/>
 
+[![CI](https://github.com/isaiah1112/openvideo-server/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/isaiah1112/openvideo-server/actions/workflows/ci.yml)
+[![Docs](https://github.com/isaiah1112/openvideo-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://isaiah1112.github.io/openvideo-server/)
+[![PyPI](https://img.shields.io/pypi/v/openvideo-server.svg)](https://pypi.org/project/openvideo-server/)
+[![License](https://img.shields.io/github/license/isaiah1112/openvideo-server.svg)](LICENSE)
+
 ## Philosophy
 
 - **No media center bloat.** Not an all-in-one catalog manager like Plex or
