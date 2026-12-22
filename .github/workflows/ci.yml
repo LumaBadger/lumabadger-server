@@ -104,3 +104,6 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --python ${{ matrix.python-version }}
       - run: uv run --python ${{ matrix.python-version }} pytest tests/unit -q
+      - name: Verify the optional admin UI imports on the minimum macOS runner
+        if: matrix.python-version == '3.12'
+        run: uv run --locked --extra ui --python 3.12 python -c "import webview"

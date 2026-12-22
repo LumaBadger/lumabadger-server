@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server import runtime
+from lumabadger_server import runtime
 
 
 def test_application_support_directory_honors_override(
@@ -25,7 +25,7 @@ def test_application_support_directory_defaults_to_library(
 ) -> None:
     monkeypatch.delenv(runtime.HOME_ENVIRONMENT_VARIABLE, raising=False)
 
-    expected = Path.home() / "Library" / "Application Support" / "OpenVideo"
+    expected = Path.home() / "Library" / "Application Support" / "LumaBadger"
     assert runtime.application_support_directory() == expected
 
 

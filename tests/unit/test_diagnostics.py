@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server import diagnostics
-from openvideo_server.config import AppConfig
-from openvideo_server.media import binaries
+from lumabadger_server import diagnostics
+from lumabadger_server.config import AppConfig
+from lumabadger_server.media import binaries
 
 
 def test_human_size_formats_bytes_kilobytes_and_megabytes() -> None:
@@ -50,11 +50,11 @@ def test_probe_source_reports_permission_denied(
 
 
 def test_database_integrity_reports_a_missing_database(tmp_path: Path) -> None:
-    assert diagnostics.database_integrity(tmp_path / "openvideo.db") == "missing"
+    assert diagnostics.database_integrity(tmp_path / "lumabadger.db") == "missing"
 
 
 def test_database_integrity_reports_ok_for_a_healthy_database(tmp_path: Path) -> None:
-    database_path = tmp_path / "openvideo.db"
+    database_path = tmp_path / "lumabadger.db"
     connection = sqlite3.connect(database_path)
     connection.execute("CREATE TABLE example (id INTEGER PRIMARY KEY)")
     connection.commit()
@@ -91,7 +91,7 @@ def test_build_report_covers_every_section(
         config_path=tmp_path / "config.yaml",
         config=config,
         capability_version=6,
-        server_summary="running at http://127.0.0.1:8080",
+        reachable=True,
     )
 
     titles = [section.title for section in sections]
@@ -113,7 +113,11 @@ def test_build_report_covers_every_section(
     assert "Sources: 1" in configuration.lines
 
     sources = next(section for section in sections if section.title == "Sources")
-    assert f"Films (films): {source}" in sources.lines
+    assert "Source 1" in sources.lines
+    report = diagnostics.format_report(sections)
+    assert "Films" not in report
+    assert "films" not in report
+    assert str(tmp_path) not in report
     assert "  Read: readable" in sources.lines
 
     launch_agent = next(
@@ -129,14 +133,12 @@ def test_build_report_describes_a_missing_configuration(tmp_path: Path) -> None:
     sections = diagnostics.build_report(
         config_path=tmp_path / "config.yaml",
         config=None,
-        config_error="configuration file is missing",
     )
 
     configuration = next(
         section for section in sections if section.title == "Configuration"
     )
     assert "State: missing" in configuration.lines
-    assert "Error: configuration file is missing" in configuration.lines
 
     sources = next(section for section in sections if section.title == "Sources")
     assert "No sources configured." in sources.lines

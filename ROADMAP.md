@@ -1,13 +1,13 @@
 # ROADMAP — Path to v1.0
 
-How OpenVideo Server reaches a shippable **v1.0**. This file is the single
+How LumaBadger Server reaches a shippable **v1.0**. This file is the single
 prioritized checklist; `README.md` stays user-facing, `AGENTS.md` stays the
 rules for coding agents, and `docs/` stays the published documentation.
 
 Priority bands:
 
 - **P0 — Blockers.** v1.0 cannot ship without these.
-- **P1 — Polish.** Land after P0, then cut v1.0.
+- **P1 — Release validation.** Complete before public v1.0.
 - **P2 — Post-1.0.** Explicitly out of scope for v1.0.
 
 Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
@@ -17,24 +17,22 @@ Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
 
 ## 0. Verified current state
 
-Reviewed against the tree on 2026-12-17. This supersedes the "missing" claims
-in the previous roadmap, which was stale:
+RC1 identity review on 2026-12-22. All 519 unit tests, the packaging test, Ruff, ty and workflow lint passed locally.
+The server and iOS copies of OpenAPI v11.5.1 and the TypeScript schemas matched.
+Local software encoding and an isolated wheel install passed. Physical-device and hosted checks remain open.
 
 - **License and metadata (done).** `LICENSE` (Apache-2.0), `NOTICE`, PEP 639
   `license`/`license-files` in `pyproject.toml`, `SECURITY.md`, and issue
   templates exist. README declares Apple Silicon only.
 - **Dynamic versioning (done).** `hatch-vcs` with `dynamic = ["version"]`,
-  `fallback-version = "0.0.0"`, generated `openvideo_server/_version.py`,
+  `fallback-version = "1.0.0rc1"`, generated `lumabadger_server/_version.py`,
   `--version` output, and the opt-in wheel packaging test.
 - **PR CI (done).** `.github/workflows/ci.yml` runs lockfile check, `actionlint`,
   `ruff`, `ty`, a Linux unit matrix for 3.12–3.15, and macOS 3.12/3.15 on
-  `macos-15`. `.github/workflows/integration.yml` is manual; `docs.yml` builds
+  `macos-15`. `docs.yml` builds
   the site. `dependabot.yml` covers `uv` and `github-actions`.
-- **Release pipeline (partial).** `.github/workflows/release.yml` exists but is
-  a **minimal stub**: checkout, unit tests, `uv build`, PyPI publish, and
-  `gh release create --generate-notes`. It lacks the version/ancestor/CHANGELOG
-  guards, `ruff`/`ty`, `SHA256SUMS`, the macOS smoke job, changelog-sourced
-  notes, prerelease marking, and the post-publish install check.
+- **Release pipeline implemented locally.** Hosted rehearsal, repository
+  protections and registry configuration still require verification.
 - **Runtime and features (done).** Sandboxed browser, ffprobe cache, thumbnails,
   Direct Play/remux/HLS, subtitles as WebVTT, pairing, advertised endpoints,
   Bonjour, and per-device convert-and-download jobs with explicit video
@@ -50,18 +48,13 @@ in the previous roadmap, which was stale:
   favor of a `status --doctor` flag that prints a paste-ready report:
   versions, configuration validation, binary resolution, database integrity,
   storage sizes, admin socket, LaunchAgent state, and a source read probe.
- `openvideo-server setup`
-  now offers to configure the basics: server name (hostname default), bind
-  address, port, local network discovery, and one media source folder that can
-  be dragged into the terminal and is validated as an existing directory. It
-  is skipped when stdin is not a TTY. See section 3 for what remains.
+- **Setup** accepts multiple readable folders and skips prompts without a TTY or with `--non-interactive`.
 - **HLS today is single-rendition.** `core/session_manager.py` selects one
-  `HlsRendition` per session (`auto`/`360p`/`480p`/`720p`/`1080p`) and serves a
+  `HlsRendition` per session (default or an explicit `480p`, `720p` or `1080p`) and serves a
   one-variant `master.m3u8`; `quality_selection`/`hls_variants` describe the
   client choosing a quality up front, not player-driven ABR. fMP4/CMAF output is
   already supported via the `fmp4` flag.
-- **Not present:** `upgrade`, `CHANGELOG.md`, nightly workflow, RC prerelease
-  marking.
+- **Deferred** — nightly builds.
 
 ---
 
@@ -72,7 +65,7 @@ in the previous roadmap, which was stale:
   (15 → 26 → 27), so treat the floor as **macOS 15.0** and the ceiling as
   **macOS 27**. Record the floor in `pyproject.toml` classifiers and the README;
   verify that pywebview and the pinned ffmpeg builds actually support 15.0.
-- **Channel:** PyPI (`openvideo-server`), Trusted Publishing (OIDC), no stored
+- **Channel:** PyPI (`lumabadger-server`), Trusted Publishing (OIDC), no stored
   token. `git+tag` is the secondary channel for pre-release builds.
 - **Distribution:** `uv tool install`; no PyInstaller, `.app`, Docker, or App
   Store. FFmpeg is downloaded and verified at runtime, never redistributed.
@@ -82,6 +75,16 @@ in the previous roadmap, which was stale:
 ---
 
 ## 2. P0 — Blockers for v1.0
+
+### First priority — Honor the streaming quality ceiling
+
+- [x] Enforce explicit HLS ceilings in the session manager. The route already
+      supplies the probed height. Unknown or invalid heights use the encoder.
+- [x] Added seven remux and encode cases. All 485 server tests passed.
+      Measured with FFmpeg and ffprobe on synthetic clips using software
+      encoding. 4K HEVC/AAC → 480p and 1080p H.264/AAC → 720p produced the
+      requested heights. 720p → 1080p copied the source at 720p.
+- [ ] Repeat with VideoToolbox and the physical iOS release candidate.
 
 ### 2.1 Configuration safety
 
@@ -93,37 +96,29 @@ in the previous roadmap, which was stale:
 
 ### 2.2 Finish the release pipeline (`release.yml`)
 
-Publishing must be impossible until the pipeline is proven. Build the full
-guarded workflow and add a manual rehearsal before the first real tag.
+- [x] Require release ancestry and a successful manual TestPyPI rehearsal
+      on the tagged commit. Each rehearsal uses a unique development version.
+- [x] Check annotated tag, distribution versions and changelog. Run formatting,
+      lint, types, unit tests, build and checksums on macOS.
+- [x] Smoke test the built wheel with isolated setup, managed binaries,
+      loopback `/api/v1/server/info` version and server ID, private socket
+      mode and plist rendering. Run again from PyPI on a fresh runner.
+- [x] Use separate OIDC environments for TestPyPI and PyPI, no additional
+      production approval. Attach artifacts, checksums and curated release notes.
+- [x] Document yanking, rollback and release steps in [CONTRIBUTING.md](CONTRIBUTING.md).
+- [ ] Configure both trusted publishers, verify hosted rehearsal and confirm a
+      production tag without matching evidence fails closed. Verify actual
+      release and post-install jobs during rollout. (ops)
 
-- [ ] **Guard:** version computed by hatch-vcs equals the tag (`v0.2.0` →
-      `0.2.0`).
-- [ ] **Guard:** the tagged commit is an ancestor of `master`
-      (`git merge-base --is-ancestor`) or the head of a `release/X.Y.x` branch.
-- [ ] **Guard:** `CHANGELOG.md` has a section for this version.
-- [ ] Re-run the full gate on the tag commit: `ruff format --check`, `ruff check`,
-      `ty`, and the unit suite. Never promote a PR artifact.
-- [ ] `uv build`, then generate `SHA256SUMS` for the wheel and sdist.
-- [ ] **macOS smoke job** on `macos-15`: install the built wheel into a
-      throwaway `UV_TOOL_DIR`; run `--version`, `setup --config $RUNNER_TEMP/
-      config.yaml`, `ffmpeg status`; start `server` on a loopback port; curl
-      `/api/v1/server/info`; confirm the admin socket exists with `0600`;
-      generate the LaunchAgent plist without loading it; stop the server.
-- [ ] Create the GitHub Release with wheel + sdist + `SHA256SUMS`, body taken
-      from the CHANGELOG section, `--prerelease` when the version has a
-      pre-release segment.
-- [ ] Publish to PyPI with OIDC (`id-token: write`, `pypi` environment with
-      required reviewers).
-- [ ] **Post-publish job:** on a clean runner, `uv tool install
-      openvideo-server==<version>` from PyPI, then `--version` and `/health`.
-- [ ] **Rehearsal job (`workflow_dispatch`):** run build + smoke + tests and
-      publish to **TestPyPI**, never PyPI. Require a green rehearsal before any
-      production tag.
-- [ ] Document that a bad release is **yanked**, never deleted, and that
-      `uv tool install openvideo-server==<previous>` is the rollback.
+- [x] Implement the LumaBadger package, isolated runtime and discovery identity.
+- [ ] Confirm public Pages, organization rules and both new Trusted Publisher
+      registrations after transfer. Test a fresh pairing with LumaBadger Player.
 
 ### 2.3 Repository protections `(ops)`
 
+- [x] Review community files, RC1 notes and security policy. Keep private
+      paths out of bug reports and comparison links out of release notes.
+- [ ] Merge the preparation PR into `master` before rehearsing RC1.
 - [ ] Turn on branch protection for `master`: required checks, require a PR,
       allow only squash merges. `(ops)`
 - [ ] Protect `v*` with a ruleset so only maintainers create release tags.
@@ -133,29 +128,17 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.4 Supportability and observability
 
-- [~] **`openvideo-server status --doctor`.** The separate `doctor` command is
-      retired; the diagnostics live behind `status --doctor`, which prints the
-      normal status report and then a fenced block ready to paste into a
-      GitHub issue. It reports: package version and the capability version
-      read from the running server; config path plus validation result;
-      ffmpeg/ffprobe resolution, version, and overrides; database
-      `PRAGMA integrity_check`; cache and transcode directory sizes; admin
-      socket path plus mode; LaunchAgent installed/loaded state and PID; and
-      a read probe of every configured source. The command always exits zero
-      so a broken server still produces a report. Remaining: redact local
-      paths and source names automatically, or print a "this output contains
-      local paths" reminder, before the report is pasted.
-- [~] **Source read probe** shared by `status --doctor` and the admin window:
-      per-source "readable / permission denied / missing" at save time, not at
-      playback. The probe now lives in `openvideo_server/diagnostics.py` and is
-      used by `status --doctor`; the admin window still does not call it when
-      a source is saved.
+- [x] **Shareable diagnostics.** The fenced report in `status --doctor`
+      omits paths, names, identifiers and raw errors. The preceding local
+      status output retains the detailed information.
+- [x] **Source read probe.** Admin saves share the diagnostic probe and
+      report each unavailable folder without rejecting valid settings.
 - [x] **macOS TCC mapping.** A launchd-started binary cannot raise a consent
       prompt for `~/Desktop`, `~/Documents`, `~/Downloads`, or the Photos
       library; reads fail with `EPERM`. Catch `PermissionError` in the browser
       layer and return a specific message naming the binary path and Full Disk
       Access instead of a generic 500. Verify on a fresh account.
-      Done: `openvideo_server/macos/tcc.py` detects protected areas and builds
+      Done: `lumabadger_server/macos/tcc.py` detects protected areas and builds
       the Full Disk Access message, `core/browser.py` raises
       `SourcePermissionError`, and `api/privacy.py` maps it to `403` on the
       source, media, and playback routes. The message names only the server
@@ -180,17 +163,17 @@ guarded workflow and add a manual rehearsal before the first real tag.
 - [x] README quick start for the real PyPI path, ahead of the from-checkout
       instructions:
       ```bash
-      uv tool install "openvideo-server[ui]"
-      openvideo-server setup
-      openvideo-server agent install
+      uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+      lumabadger-server setup
+      lumabadger-server agent install
       ```
       with the `git+tag` form as the alternative for unreleased builds.
       Done: `README.md` and `docs/install.md` lead with the PyPI install and
       keep the `git+tag` and checkout forms as the alternatives.
-- [x] Add `openvideo-server upgrade`: run `uv tool upgrade`, re-run
+- [x] Add `lumabadger-server upgrade`: run `uv tool upgrade`, re-run
       `ffmpeg update` when the pinned version changed, then restart the agent —
       one command, no documentation required.
-      Done: `openvideo_server/upgrade.py` and the `upgrade` command upgrade the
+      Done: `lumabadger_server/upgrade.py` and the `upgrade` command upgrade the
       uv tool, refresh the managed binaries with the new code when the pinned
       build changed, and restart the LaunchAgent when it is installed.
 - [x] Document the three upgrade mechanics: `uv tool upgrade` replaces the shim;
@@ -198,7 +181,7 @@ guarded workflow and add a manual rehearsal before the first real tag.
       new one.
       Done: `docs/install.md` explains the three steps and the README repeats
       the short version.
-- [x] Document pinning and rollback: `openvideo-server==X.Y.Z`, and that the
+- [x] Document pinning and rollback: `lumabadger-server==X.Y.Z`, and that the
       `[ui]` extra must be repeated on reinstall or the window dependencies
       disappear.
       Done: `docs/install.md` covers pinning, rollback, and repeating the extra;
@@ -206,13 +189,13 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.6 Changelog discipline
 
-- [ ] Add `CHANGELOG.md` in **Keep a Changelog** format; the release workflow
+- [x] Add `CHANGELOG.md` in **Keep a Changelog** format; the release workflow
       reads its section for the version. Rationale: commits are a mix of
       Conventional Commits and plain imperatives, mostly pushed directly to
       `master`, so GitHub generated notes would be a flat, inconsistent list.
-- [ ] Document the rule in `CONTRIBUTING.md`: every user-visible change adds a
+- [x] Document the rule in `CONTRIBUTING.md`: every user-visible change adds a
       CHANGELOG entry; breaking changes are called out.
-- [ ] Remove `--generate-notes` from `release.yml` in favor of the changelog
+- [x] Remove `--generate-notes` from `release.yml` in favor of the changelog
       section.
 
 ### 2.7 API and client contract
@@ -247,49 +230,49 @@ guarded workflow and add a manual rehearsal before the first real tag.
 
 ### 2.8 Platform floor
 
-- [ ] Decide and record the minimum macOS (target: 15.0 Sequoia) in
-      `pyproject.toml` classifiers and the README after verifying pywebview and
-      the pinned ffmpeg builds.
+- [x] Document the macOS 15 target. PyPI uses a general macOS classifier.
+      Managed binaries report a 12.0 deployment target.
+- [ ] Confirm the macOS 15 CI run and launch the admin window on the minimum OS.
 
 ---
 
-## 3. P1 — v1.0 polish
+## 3. P1 — Required before public v1.0
 
-Land these after P0, then cut v1.0.
+### Behavior and compatibility
 
-- [~] **Interactive `setup` wizard.** Partially landed. `openvideo-server setup`
-      now ends with "Would you like me to help you configure some basic
-      settings?" and, on `y`, prompts for the server name (hostname default),
-      bind address, port, local network discovery (default on), and a first
-      media source folder that can be dragged into the terminal; the folder is
-      validated as an existing absolute directory before it is saved. The
-      answers are written through the shared `write_config` path in
-      `config.py` (which keeps the `.bak` copy) and revalidated with
-      `AppConfig`. The wizard is skipped when stdin is not a TTY. Remaining:
-      a `--yes`/`--non-interactive` flag (and keeping current behavior when
-      not a TTY) so CI, the release smoke job, and launchd installs stay
-      deterministic; reuse of the source read probe so an unreadable folder
-      is rejected at prompt time; and support for more than one source folder.
-      A fresh default config still has **zero sources**, so this remains the
-      difference between install-and-run and install-and-hand-edit-YAML.
-- [ ] **Release candidate support.** Tag `vX.Y.0-rc.N` on `master`; the release
-      workflow marks it prerelease and PyPI receives a pre-release that users
-      opt into with `--prerelease=allow`. Document the RC install line.
-- [ ] **Subtitles in convert-and-download artifacts.** Sidecar files found by
-      `discover_sidecar_subtitles()` are advertised during playback but the
-      conversion mux never adds them. Extend `build_conversion_arguments()` to
-      mux matching sidecars as a default subtitle track (e.g. `-i <sidecar>` +
-      `mov_text` for MP4/M4V), expose selected tracks on the job response, and
-      keep audio-only profiles subtitle-free. Update `docs/api.md`, the download
-      operations in `contracts/openapi.yaml`, `DOWNLOAD_CLIENT.md`, and
-      `capability_version` together.
-- [ ] **Request rate limiting.** Add a bounded per-source (device or client IP)
-      token-bucket middleware returning `429` with `Retry-After`, configurable in
-      `config.yaml`. Cover at least auth/pairing and download creation. This is
-      separate from the existing per-source pairing failed-attempt lockout.
-      Decide the v1.0 default (recommended: on with modest limits) and document
-      it; if the demo does not need general throttling, record that decision.
-- [ ] Docs refresh for the v1.0 flow (install, upgrade, configuration, API).
+- [x] Page history before filesystem access. Verified 201 rows and out-of-range pages.
+- [x] Document revocation, rename and device scope in `docs/access.md`.
+- [x] Support advertised URL prefixes in iOS and document proxy configuration.
+- [ ] Exercise prefixed playback, subtitles, downloads and history badges on device.
+- [ ] Publish the tested client/server versions, capability flags and known
+      limitations. Keep contract changes synchronized per `contracts/README.md`.
+
+### Release candidate testing on Apple Silicon
+
+- [x] Local synthetic smoke covered MP4 ranges, MKV copy, DTS, AVI, WMV,
+      FLAC, Opus, sidecar subtitles, corrupt media and conversion through
+      acknowledgement with both hardware and software fallback.
+
+- [ ] Install the built wheel on a clean Mac, configure a source, install the
+      LaunchAgent and reboot. Verify pairing, admin access, protected-folder
+      diagnostics and managed FFmpeg download failure recovery. Test upgrade between LumaBadger builds. Verify settings, pairings
+      and overrides survive. OpenVideo state is outside this installation.
+- [ ] Use real media outside the offline unit suite. Exercise MP4 Direct Play,
+      MKV remux, DTS audio conversion, AVI/WMV with odd dimensions, FLAC,
+      Opus, embedded and sidecar subtitles, corrupt input and long videos.
+      Verify early playlist startup, seeking, software fallback and cleanup.
+- [ ] With iOS, interrupt a conversion, restart the server, exhaust the disk
+      buffer and expire an artifact during a transfer. Verify accurate job
+      states, capability recovery and safe handling of active streams.
+      Record results against the exact server build and TestFlight build.
+
+### Setup and publication
+
+- [x] Add multi-folder setup, read checks and unattended smoke tests.
+- [x] Handle RC tags as prereleases and document installation in `docs/install.md`.
+- [x] Document existing limits and public proxy throttling in `docs/access.md`.
+- [ ] Verify throttling and the release workflow in hosted environments.
+
 
 ### 3.1 App Store review demo server
 
@@ -347,7 +330,23 @@ terminates at the tunnel edge.
 
 ## 4. P2 — Post-1.0
 
-Out of scope for v1.0. Listed so they are not lost.
+- [ ] Reassess configurable general rate limiting middleware after v1.0.
+
+Keep v1.0 filesystem-first. Revisit these independently after release.
+
+- [ ] Evaluate persistent server IDs with migration for bookmarks and downloads.
+- [ ] Evaluate shared profiles, cross-device history, offline progress reconciliation
+      and batch progress lookups with iOS. Keep v1.0 history device-scoped.
+- [ ] Assess identifier-store growth as files move and sources change.
+- [ ] Consider richer playback diagnostics and optional track selection.
+- [ ] **Subtitles in convert-and-download artifacts.** Sidecar files found by
+      `discover_sidecar_subtitles()` are advertised during playback but the
+      conversion mux never adds them. Extend `build_conversion_arguments()` to
+      mux matching sidecars as a default subtitle track (e.g. `-i <sidecar>` +
+      `mov_text` for MP4/M4V), expose selected tracks on the job response, and
+      keep audio-only profiles subtitle-free. Update `docs/api.md`, the download
+      operations in `contracts/openapi.yaml`, `DOWNLOAD_CLIENT.md`, and
+      `capability_version` together.
 
 - [ ] **Adaptive bitrate (ABR).** Today a session encodes one rendition chosen
       up front. True ABR needs a concurrent ladder (one ffmpeg with
@@ -369,7 +368,10 @@ Out of scope for v1.0. Listed so they are not lost.
 
 ## 5. iOS client handoff
 
-All client-side requiremetns have been handed off at this time.
+The iOS roadmap owns download isolation by server, HTTP response validation,
+offline codec checks, resume behavior and history pagination in the UI.
+Verify these against the release candidate. Do not change server media IDs
+to compensate for client storage keys.
 
 The handoff source of truth is `contracts/openapi.yaml`. Download behavior is
 defined by its download operations: job creation (202 for a new job, 200 for a
@@ -400,12 +402,12 @@ guidance, not the contract.
 ## 7. Per-release ritual
 
 - [ ] `master` is green and pushed; `git status` clean.
-- [ ] CHANGELOG has the new section; breaking changes called out.
+- [ ] Check the release section and breaking changes. RC1 notes are in `[1.0.0rc1]`.
 - [ ] Version bump is implied by the tag only — nothing to edit by hand.
 - [ ] Manual smoke run on a Mac with real ffmpeg: pair a device and play one file end to end.
 - [ ] Green release rehearsal (TestPyPI) for the same commit.
 - [ ] Create a signed tag `vX.Y.Z` (or `-rc.N`) on `master` and push it.
-- [ ] Watch the release workflow: guards, gate, smoke, Release, PyPI,
+- [ ] Watch the release workflow: guards, gate, smoke, PyPI, Release,
       post-publish install.
 - [ ] Install from PyPI on a clean Mac (or fresh `UV_TOOL_DIR`), run `setup`,
       `agent install`, open the admin window, pair a device, stream one file.

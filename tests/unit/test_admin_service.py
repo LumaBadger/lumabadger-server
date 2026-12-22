@@ -7,17 +7,17 @@ from pathlib import Path
 import yaml
 from fastapi.testclient import TestClient
 
-from openvideo_server.admin.restart import (
+from lumabadger_server.admin.restart import (
     BACKGROUND_MODE,
     LAUNCH_AGENT_MODE,
     UNAVAILABLE_MODE,
     RestartCapability,
 )
-from openvideo_server.admin.service import create_admin_app
-from openvideo_server.config import load_config
-from openvideo_server.core.security import PairingManager
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import (
+from lumabadger_server.admin.service import create_admin_app
+from lumabadger_server.config import load_config
+from lumabadger_server.core.security import PairingManager
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import (
     DownloadJob,
     create_download_job,
     create_paired_device,
@@ -37,7 +37,7 @@ def _make_app(
     config_path = tmp_path / "config.yaml"
     config_path.write_text("server:\n  name: Test Server\n", encoding="utf-8")
     config = load_config(config_path)
-    database_path = tmp_path / "openvideo.db"
+    database_path = tmp_path / "lumabadger.db"
     asyncio.run(initialize_database(database_path))
     cache_directories = [
         tmp_path / "cache" / "thumbnails",
@@ -190,7 +190,7 @@ def test_settings_write_persists_advertised_urls(tmp_path: Path) -> None:
     values = load_config(config_path).model_dump(mode="json")
     values["network"]["advertised_urls"] = [
         "https://media.example.com:8443/",
-        "http://vpn.example.net/openvideo/",
+        "http://vpn.example.net/lumabadger/",
     ]
 
     with TestClient(app) as client:
@@ -199,7 +199,7 @@ def test_settings_write_persists_advertised_urls(tmp_path: Path) -> None:
     assert response.status_code == 200
     expected = [
         "https://media.example.com:8443",
-        "http://vpn.example.net/openvideo",
+        "http://vpn.example.net/lumabadger",
     ]
     assert response.json()["values"]["network"]["advertised_urls"] == expected
     assert load_config(config_path).network.advertised_urls == expected
@@ -471,3 +471,26 @@ def test_restart_hands_a_background_server_to_the_cli_helper(tmp_path: Path) -> 
     assert status.json()["restart_mode"] == BACKGROUND_MODE
     assert response.status_code == 202
     assert spawned == [config_path]
+
+
+def test_settings_save_warns_without_rejecting_unavailable_sources(
+    tmp_path: Path,
+) -> None:
+    app, config_path, _, _ = _make_app(tmp_path)
+    original = config_path.read_bytes()
+    values = load_config(config_path).model_dump(mode="json")
+    values["sources"] = [
+        {"id": "ok", "name": "Local", "path": str(tmp_path)},
+        {"id": "usb", "name": "External", "path": str(tmp_path / "offline")},
+        {"id": "file", "name": "Single", "path": str(config_path)},
+    ]
+    with TestClient(app) as client:
+        response = client.put("/admin/api/settings", json=values)
+    assert response.status_code == 200
+    assert response.json()["restart_required"]
+    assert response.json()["source_warnings"] == [
+        "External (usb): missing",
+        "Single (file): not a directory",
+    ]
+    assert len(load_config(config_path).sources) == 3
+    assert config_path.with_suffix(".yaml.bak").read_bytes() == original

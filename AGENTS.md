@@ -1,6 +1,6 @@
-# AGENTS.md — Guidelines for AI Coding Agents (`openvideo-server`)
+# AGENTS.md — Guidelines for AI Coding Agents (`lumabadger-server`)
 
-This repository houses the server component of **OpenVideo**, an open-source, lightweight personal media server tailored for macOS (Apple Silicon). It exposes a sandboxed virtual file browser, on-demand FFmpeg/VideoToolbox streaming, and SQLite-backed state tracking via a FastAPI asynchronous REST API.
+This repository houses the server component of **LumaBadger**, an open-source, lightweight personal media server tailored for macOS (Apple Silicon). It exposes a sandboxed virtual file browser, on-demand FFmpeg/VideoToolbox streaming, and SQLite-backed state tracking via a FastAPI asynchronous REST API.
 
 ---
 
@@ -14,7 +14,7 @@ This repository houses the server component of **OpenVideo**, an open-source, li
 6. **Client Responsibility Boundary:** If an issue is explicitly a client concern (for example AVPlayer configuration, UI behavior, request construction, or client capability declarations), do not change server behavior to compensate. Report the issue and state the specific change required in the client instead.
 7. **Single Owner of State:** Only the server process writes `config.yaml`, the SQLite database, and the caches. The native admin window is a presentation client that calls the server; it must never open the database or write configuration itself.
 8. **Private Admin Transport:** Administration is exposed on a Unix domain socket under Application Support with `0600` permissions. Never add an admin HTTP listener on TCP, never serve admin HTML from the public API, and never weaken the socket permissions to make access easier.
-9. **Runtime Paths Live in `runtime.py`:** Resolve Application Support paths, the admin socket, and the LaunchAgent plist through `openvideo_server.runtime` (honoring `OPENVIDEO_HOME`). Do not hardcode `~/Library/...` paths in new modules.
+9. **Runtime Paths Live in `runtime.py`:** Resolve Application Support paths, the admin socket, and the LaunchAgent plist through `lumabadger_server.runtime` (honoring `LUMABADGER_HOME`). Do not hardcode `~/Library/...` paths in new modules.
 10. **Optional GUI Dependencies Stay Optional:** `pywebview` lives in the `ui` extra. Import it lazily with `importlib.import_module` inside entry points so the base install, `ruff`, `ty`, and `pytest` work without it.
 
 ---
@@ -53,45 +53,45 @@ uv run ty check
 uv run pytest tests/unit -v
 
 # Run the local development server
-uv run openvideo-server --config config.yaml
+uv run lumabadger-server --config config.yaml
 
 # Background server lifecycle (PID file under Application Support)
-uv run openvideo-server --config config.yaml server --background
-uv run openvideo-server server stop
-uv run openvideo-server server restart
+uv run lumabadger-server --config config.yaml server --background
+uv run lumabadger-server server stop
+uv run lumabadger-server server restart
 
 # Exercise the installed runtime
-uv run openvideo-server setup
-uv run openvideo-server ffmpeg status
-uv run openvideo-server agent install
-uv run openvideo-server admin
-uv run openvideo-server agent restart
-uv run openvideo-server status
-uv run openvideo-server pair
-uv run openvideo-server --version
-uv run openvideo-server upgrade
+uv run lumabadger-server setup
+uv run lumabadger-server ffmpeg status
+uv run lumabadger-server agent install
+uv run lumabadger-server admin
+uv run lumabadger-server agent restart
+uv run lumabadger-server status
+uv run lumabadger-server pair
+uv run lumabadger-server --version
+uv run lumabadger-server upgrade
 ```
 
 `--version` prints the installed package version, configuration path, and
-managed FFmpeg version. `openvideo_server.__version__` comes from the ignored,
-hatch-vcs-generated `openvideo_server/_version.py`; never hardcode it. The
+managed FFmpeg version. `lumabadger_server.__version__` comes from the ignored,
+hatch-vcs-generated `lumabadger_server/_version.py`; never hardcode it. The
 package version is not `CAPABILITY_VERSION` in `api/routes_server.py`: clients
 gate features on the capability version, while humans and `uv tool upgrade` use
 the package version.
 
-Set `OPENVIDEO_PACKAGING_TEST=1` to run the opt-in wheel test, which builds the
+Set `LUMABADGER_PACKAGING_TEST=1` to run the opt-in wheel test, which builds the
 wheel, installs it into a temporary `uv tool` directory, and exercises the
 console script:
 
 ```bash
-OPENVIDEO_PACKAGING_TEST=1 uv run pytest tests/packaging -v
+LUMABADGER_PACKAGING_TEST=1 uv run pytest tests/packaging -v
 ```
 
 3. Directory Layout & Module Responsibilities
 
 Agents must place new files in the appropriate layer according to this structure:
 
-openvideo-server/
+lumabadger-server/
 ├── pyproject.toml               # Dependencies, Ruff, and pytest configs
 ├── AGENTS.md                    # This instruction file
 ├── README.md                    # Product summary and documentation link
@@ -99,7 +99,7 @@ openvideo-server/
 ├── zensical.toml                # Zensical site configuration
 ├── contracts/                   # Canonical OpenAPI, TypeScript mirror, changelog
 ├── docs/                        # User-facing documentation site
-├── openvideo_server/
+├── lumabadger_server/
 │   ├── __init__.py
 │   ├── main.py                  # FastAPI app factory, lifespan, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
@@ -145,7 +145,7 @@ openvideo-server/
 │   │   ├── migrations.py        # Raw SQL DDL scripts and table initialization
 │   │   └── repository.py        # Raw SQL query methods (devices, playback history)
 │   └── discovery/
-│       └── bonjour.py           # Zeroconf advertisement (_openvideo._tcp.local)
+│       └── bonjour.py           # Zeroconf advertisement (_lumabadger._tcp.local)
 └── tests/
     ├── conftest.py              # Shared fixtures (temp dirs, in-memory DB, mock FFmpeg)
     ├── unit/                    # Unit tests (Mocked subprocesses, pure functions)
@@ -185,7 +185,7 @@ async with db.execute(
 - Always use await asyncio.create_subprocess_exec(*args, stdout=..., stderr=...).
 - Capture stderr on failure and log the tail of the FFmpeg output for debugging.
 - Use h264_videotoolbox when hardware acceleration is enabled; fall back to software libx264 if unavailable.
-- Always isolate HLS segments into unique per-session directories (~/Library/Application Support/OpenVideo/transcode//). Clean up these directories when sessions terminate.
+- Always isolate HLS segments into unique per-session directories (~/Library/Application Support/LumaBadger/transcode//). Clean up these directories when sessions terminate.
 - Write the HLS media playlist as an EVENT playlist (`-hls_playlist_type event`) and publish it as soon as the first segment exists. On-demand sessions must never wait for `#EXT-X-ENDLIST` before answering a playlist request; that reintroduces the "Preparing stream" hang on long files. `HlsSessionManager.wait_for_playlist_start` handles this with `PLAYLIST_START_TIMEOUT_SECONDS`, and the API answers `503` plus `Retry-After` when the encoder is slower than the timeout.
 - Keep the transcode filter chain ending in `crop=trunc(iw/2)*2:trunc(ih/2)*2`. Legacy AVI and WMV sources routinely have odd dimensions, and H.264 encoders reject them without the crop.
 - `h264_videotoolbox` can exist but fail to start (for example `Cannot create compression session`). Keep the `HARDWARE_STARTUP_WAIT_SECONDS` retry that restarts the session with the software encoder.
@@ -230,7 +230,7 @@ async with db.execute(
 - Keep `runner` injectable in launch-agent helpers so tests never touch the real `launchctl`.
 - Managed binaries are pinned by URL and SHA-256 per architecture. Never download an unpinned "latest" build, and never skip checksum verification.
 - The server refreshes the managed binaries on startup when the installed build predates the pinned one. Only the managed copies are ever replaced: a `binaries.ffmpeg` or `binaries.ffprobe` override is never touched, and a server that is not using the managed copy is left alone.
-- `openvideo-server upgrade` only works for a `uv` tool installation. It refuses with an install hint otherwise, refreshes the binaries through the *new* shim so the new pinned version applies, and restarts the LaunchAgent only when the plist exists.
+- `lumabadger-server upgrade` only works for a `uv` tool installation. It refuses with an install hint otherwise, refreshes the binaries through the *new* shim so the new pinned version applies, and restarts the LaunchAgent only when the plist exists.
 
 4.7. Server Identity and Advertised Endpoints
 

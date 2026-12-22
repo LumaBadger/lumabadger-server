@@ -4,12 +4,12 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import pytest
 
-from openvideo_server.discovery import bonjour as bonjour_module
-from openvideo_server.discovery.bonjour import (
+from lumabadger_server.discovery import bonjour as bonjour_module
+from lumabadger_server.discovery.bonjour import (
     SERVICE_TYPE,
     BonjourAdvertiser,
     build_txt_records,
@@ -73,7 +73,10 @@ def test_server_id_is_stable_and_sensitive_to_name_and_host() -> None:
     assert first == server_id_for("Living Room Mac", hostname="studio.local")
     assert first != server_id_for("Office Mac", hostname="studio.local")
     assert first != server_id_for("Living Room Mac", hostname="other.local")
-    assert UUID(first)
+    assert SERVICE_TYPE == "_lumabadger._tcp.local."
+    assert UUID(first) == uuid5(
+        NAMESPACE_URL, "lumabadger:Living Room Mac:studio.local"
+    )
 
 
 def test_build_txt_records_marks_pairing_requirement() -> None:
@@ -100,10 +103,10 @@ def test_build_txt_records_marks_pairing_requirement() -> None:
 def test_normalize_service_name_replaces_whitespace_and_dots_with_hyphens() -> None:
     assert normalize_service_name("Living Room Mac") == "Living-Room-Mac"
     assert normalize_service_name("  Living   Room  ") == "Living-Room"
-    assert normalize_service_name("OpenVideo") == "OpenVideo"
+    assert normalize_service_name("LumaBadger") == "LumaBadger"
     assert normalize_service_name("Jesses-Mac-mini.local") == "Jesses-Mac-mini-local"
     assert normalize_service_name("My..Server") == "My-Server"
-    assert normalize_service_name("   ") == "OpenVideo-Server"
+    assert normalize_service_name("   ") == "LumaBadger-Server"
 
 
 def test_advertiser_uses_dotted_server_name_without_dots_in_service_label() -> None:
@@ -281,7 +284,7 @@ async def test_start_replaces_legacy_dotted_advertisement(
 @pytest.mark.asyncio
 async def test_start_is_a_noop_when_zeroconf_is_unavailable() -> None:
     advertiser = BonjourAdvertiser(
-        name="OpenVideo",
+        name="LumaBadger",
         port=8080,
         requires_auth=True,
     )
@@ -309,11 +312,11 @@ async def test_start_registers_and_stop_unregisters_service() -> None:
 
     with (
         patch(
-            "openvideo_server.discovery.bonjour.local_hostname",
+            "lumabadger_server.discovery.bonjour.local_hostname",
             return_value="test-host.local.",
         ),
         patch(
-            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            "lumabadger_server.discovery.bonjour.local_ipv4_addresses",
             return_value=["192.0.2.10"],
         ),
         patch("importlib.import_module", return_value=fake_module) as importer,
@@ -465,11 +468,11 @@ async def test_start_surfaces_announcement_failure(tmp_path: Path) -> None:
 
     with (
         patch(
-            "openvideo_server.discovery.bonjour.local_hostname",
+            "lumabadger_server.discovery.bonjour.local_hostname",
             return_value="test-host.local.",
         ),
         patch(
-            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            "lumabadger_server.discovery.bonjour.local_ipv4_addresses",
             return_value=["192.0.2.10"],
         ),
         patch("importlib.import_module", return_value=fake_module),
@@ -525,11 +528,11 @@ async def test_start_persists_actual_name_after_collision_rename(
 
     with (
         patch(
-            "openvideo_server.discovery.bonjour.local_hostname",
+            "lumabadger_server.discovery.bonjour.local_hostname",
             return_value="test-host.local.",
         ),
         patch(
-            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            "lumabadger_server.discovery.bonjour.local_ipv4_addresses",
             return_value=["192.0.2.10"],
         ),
         patch("importlib.import_module", return_value=fake_module),
@@ -573,17 +576,17 @@ async def test_start_warns_when_no_physical_address_is_available(
 
     with (
         patch(
-            "openvideo_server.discovery.bonjour.local_hostname",
+            "lumabadger_server.discovery.bonjour.local_hostname",
             return_value="test-host.local.",
         ),
         patch(
-            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            "lumabadger_server.discovery.bonjour.local_ipv4_addresses",
             return_value=[],
         ),
         patch("importlib.import_module", return_value=fake_module),
         caplog.at_level(
             logging.WARNING,
-            logger="openvideo_server.discovery.bonjour",
+            logger="lumabadger_server.discovery.bonjour",
         ),
     ):
         await advertiser.start()
@@ -625,11 +628,11 @@ async def test_stop_continues_when_unregister_fails(
 
     with (
         patch(
-            "openvideo_server.discovery.bonjour.local_hostname",
+            "lumabadger_server.discovery.bonjour.local_hostname",
             return_value="test-host.local.",
         ),
         patch(
-            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            "lumabadger_server.discovery.bonjour.local_ipv4_addresses",
             return_value=["192.0.2.10"],
         ),
         patch("importlib.import_module", return_value=fake_module),
@@ -639,7 +642,7 @@ async def test_stop_continues_when_unregister_fails(
     responder = UnregisterFailingZeroconf.instances[0]
     with caplog.at_level(
         logging.WARNING,
-        logger="openvideo_server.discovery.bonjour",
+        logger="lumabadger_server.discovery.bonjour",
     ):
         await advertiser.stop()
 
@@ -674,11 +677,11 @@ async def test_stop_continues_when_responder_close_fails(
 
     with (
         patch(
-            "openvideo_server.discovery.bonjour.local_hostname",
+            "lumabadger_server.discovery.bonjour.local_hostname",
             return_value="test-host.local.",
         ),
         patch(
-            "openvideo_server.discovery.bonjour.local_ipv4_addresses",
+            "lumabadger_server.discovery.bonjour.local_ipv4_addresses",
             return_value=["192.0.2.10"],
         ),
         patch("importlib.import_module", return_value=fake_module),
@@ -688,7 +691,7 @@ async def test_stop_continues_when_responder_close_fails(
     responder = CloseFailingZeroconf.instances[0]
     with caplog.at_level(
         logging.WARNING,
-        logger="openvideo_server.discovery.bonjour",
+        logger="lumabadger_server.discovery.bonjour",
     ):
         await advertiser.stop()
 

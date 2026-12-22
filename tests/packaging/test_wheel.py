@@ -4,14 +4,15 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
 pytestmark = [
     pytest.mark.packaging,
     pytest.mark.skipif(
-        os.environ.get("OPENVIDEO_PACKAGING_TEST") != "1",
-        reason="set OPENVIDEO_PACKAGING_TEST=1 to build and install the wheel",
+        os.environ.get("LUMABADGER_PACKAGING_TEST") != "1",
+        reason="set LUMABADGER_PACKAGING_TEST=1 to build and install the wheel",
     ),
 ]
 
@@ -45,19 +46,22 @@ def test_wheel_installs_console_script(tmp_path: Path) -> None:
     env = os.environ | {
         "UV_TOOL_DIR": str(tmp_path / "tools"),
         "UV_TOOL_BIN_DIR": str(tmp_path / "bin"),
-        "OPENVIDEO_HOME": str(tmp_path / "home"),
+        "LUMABADGER_HOME": str(tmp_path / "home"),
     }
 
     _run([uv, "build", "--wheel", "--out-dir", str(dist)], env=env)
-    wheel = next(dist.glob("openvideo_server-*.whl"))
+    wheel = next(dist.glob("lumabadger_server-*.whl"))
+    with ZipFile(wheel) as archive:
+        icon = archive.read("lumabadger_server/admin/icon.png")
+        assert icon == (PROJECT_ROOT / "docs/assets/icon.png").read_bytes()
     _run([uv, "tool", "install", "--force", str(wheel)], env=env)
 
-    executable = tmp_path / "bin" / "openvideo-server"
+    executable = tmp_path / "bin" / "lumabadger-server"
     help_result = _run([str(executable), "--help"], env=env)
     assert "Usage:" in help_result.stdout
 
     version_result = _run([str(executable), "--version"], env=env)
     lines = version_result.stdout.splitlines()
-    assert lines[0].startswith("openvideo-server ")
+    assert lines[0].startswith("lumabadger-server ")
     assert lines[1].startswith("Configuration: ")
     assert lines[2].startswith("ffmpeg: ")

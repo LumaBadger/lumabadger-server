@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server.config import DownloadConfig
-from openvideo_server.core.download_manager import (
+from lumabadger_server.config import DownloadConfig
+from lumabadger_server.core.download_manager import (
     DEVICE_LIMIT,
     QUEUE_FULL,
     DownloadManager,
@@ -15,10 +15,10 @@ from openvideo_server.core.download_manager import (
     DownloadRequestError,
     _redact_source_path,
 )
-from openvideo_server.media.downloads import resolve_download_profile
-from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import create_paired_device
+from lumabadger_server.media.downloads import resolve_download_profile
+from lumabadger_server.media.probe import MediaProbeResult, MediaStreamInfo
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import create_paired_device
 
 DEVICE_ID = "device-1"
 
@@ -306,5 +306,54 @@ async def test_cancel_removes_artifact_and_marks_job(tmp_path: Path) -> None:
         assert canceled is not None
         assert canceled.status == "canceled"
         assert not Path(ready.output_path).exists()
+    finally:
+        await manager.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encode", "success"), [(True, True), (True, False), (False, False)]
+)
+async def test_retry_only_video_encode_once(
+    tmp_path: Path, encode: bool, success: bool
+) -> None:
+    from dataclasses import replace
+
+    from lumabadger_server.media.downloads import DownloadProfile
+
+    attempts: list[str] = []
+
+    async def runner(
+        executable: str,
+        job_id: str,
+        profile: DownloadProfile,
+        source: Path,
+        output: Path,
+        manager: DownloadManager,
+        encoder: str,
+    ) -> tuple[int, str]:
+        attempts.append(encoder)
+        assert not output.exists()
+        output.write_bytes(encoder.encode())
+        if success and len(attempts) == 2:
+            return 0, ""
+        return 1, "Cannot create compression session"
+
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"source")
+    request = _request(source)
+    if encode:
+        request = replace(
+            request, profile=resolve_download_profile(_probe(), quality="480p")
+        )
+    manager = await _manager(tmp_path, config=DownloadConfig(), runner=runner)
+    try:
+        result = await manager.request_job(request)
+        job = await _wait_for_status(
+            manager, result.job.id, "ready" if success else "failed"
+        )
+        assert attempts == ["h264_videotoolbox"] + (["libx264"] if encode else [])
+        if success:
+            assert job.output_path and Path(job.output_path).read_bytes() == b"libx264"
     finally:
         await manager.close()

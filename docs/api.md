@@ -1,5 +1,7 @@
 # API (v1 REST)
 
+Contract 11.5.1 updates branding and source paths. The HTTP API and capability version 6 are unchanged. Discover servers via `_lumabadger._tcp` and pair again.
+
 All path parameters refer to opaque IDs to prevent path leakage.
 
 Media, browsing, thumbnail, streaming, subtitle, playback, download, and history
@@ -9,9 +11,9 @@ routes always require a bearer token. See
 [Access & Security](access.md) for the pairing flow.
 
 The canonical machine-readable contract is
-[`contracts/openapi.yaml`](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/openapi.yaml);
+[`contracts/openapi.yaml`](https://github.com/LumaBadger/lumabadger-server/blob/master/contracts/openapi.yaml);
 contract history is in
-[`contracts/CHANGELOG.md`](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/CHANGELOG.md).
+[`contracts/CHANGELOG.md`](https://github.com/LumaBadger/lumabadger-server/blob/master/contracts/CHANGELOG.md).
 This page is the human-readable companion. If they disagree, the OpenAPI
 document wins.
 
@@ -59,7 +61,10 @@ All three browse endpoints accept `limit` (default `200`, maximum `1000`) and
 maximum, and the response reports the effective `limit` and `offset` alongside
 `total` and `has_more`.
 
-`GET /api/v1/history` returns every stored row for the caller. If a media file
+`GET /api/v1/history` pages the calling device’s rows using zero-based
+`offset` and `limit` (default 200, range 1–1000). Follow `has_more` and advance
+by the number of returned items. The server counts all matching rows in
+`total` and checks file availability only for the selected page. If a media file
 is currently unavailable, its row is still returned with `available: false`,
 `name: null`, and `kind: "other"`; `total` and `offset` include those rows.
 
@@ -137,7 +142,12 @@ dots are removed, and duplicates are collapsed. Send lowercase values without a
 leading dot. A value that is empty after trimming is rejected with `422`.
 
 An optional `quality` of `480p`, `720p`, or `1080p` selects the bounded HLS
-rendition; `null` keeps automatic/default rendition selection. The old `low`,
+rendition. For HLS video, the server copies compatible streams only when
+the source height is known to fit the explicit ceiling. Larger or unknown
+heights use the scaling filter without upscaling. A 720p source remains
+720p when 1080p is requested. This ceiling does not force Direct Play into
+HLS. Omit client capabilities when requesting a bounded HLS stream.
+Passing `null` keeps automatic rendition selection. The old `low`,
 `medium`, and `high` values are rejected and are not aliases.
 
 Direct Play is selected only when the container and every audio/video codec are
@@ -236,7 +246,7 @@ streaming. Acknowledging and deleting return no content. Clients should poll
 
 See [Configuration](configuration.md#download) for the download limits. The
 canonical download contract is the download operations in the
-[OpenAPI document](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/openapi.yaml):
+[OpenAPI document](https://github.com/LumaBadger/lumabadger-server/blob/master/contracts/openapi.yaml):
 `POST /api/v1/downloads` (202 for a new job, 200 for a reused active one),
 `GET /api/v1/downloads/{job_id}` for polling, `GET /api/v1/downloads/{job_id}/file`
 for the artifact, `POST /api/v1/downloads/{job_id}/acknowledge`, and

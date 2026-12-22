@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem with OpenVideo Server.
+description: Report a reproducible problem with LumaBadger Server.
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -11,9 +11,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: OpenVideo Server version
-      description: Paste the output of `openvideo-server --version`.
-      placeholder: openvideo-server 0.2.0
+      label: LumaBadger Server version
+      description: Copy only the first line of `lumabadger-server --version`. Later lines can include private paths.
+      placeholder: lumabadger-server 1.0.0rc1
     validations:
       required: true
   - type: input
@@ -52,7 +52,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Paste redacted output from `openvideo-server status --doctor` if available, otherwise `openvideo-server status`.
+      description: Paste only the fenced report from `lumabadger-server status --doctor`. The preceding status output can include local paths.
       render: text
   - type: checkboxes
     id: checklist

@@ -8,10 +8,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from openvideo_server.api import routes_server
-from openvideo_server.config import AppConfig, NetworkConfig, ServerConfig
-from openvideo_server.discovery.bonjour import BonjourAdvertiser, server_id_for
-from openvideo_server.main import create_app
+from lumabadger_server.api import routes_server
+from lumabadger_server.config import AppConfig, NetworkConfig, ServerConfig
+from lumabadger_server.discovery.bonjour import BonjourAdvertiser, server_id_for
+from lumabadger_server.main import create_app
 
 LOOPBACK_CLIENT = ("127.0.0.1", 40000)
 
@@ -118,7 +118,7 @@ async def test_endpoints_lists_external_bonjour_and_lan(
                 local_discovery=True,
                 advertised_urls=[
                     "https://media.example.com:8443",
-                    "https://media.ddns.net/openvideo",
+                    "https://media.ddns.net/lumabadger",
                 ],
             ),
         ),
@@ -138,7 +138,7 @@ async def test_endpoints_lists_external_bonjour_and_lan(
                 "label": "media.example.com",
             },
             {
-                "url": "https://media.ddns.net/openvideo",
+                "url": "https://media.ddns.net/lumabadger",
                 "kind": "external",
                 "label": "media.ddns.net",
             },

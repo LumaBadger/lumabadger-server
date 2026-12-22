@@ -1,4 +1,4 @@
-"""Tests for the one-command upgrade of an installed OpenVideo Server."""
+"""Tests for the one-command upgrade of an installed LumaBadger Server."""
 
 import subprocess
 import sys
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server import upgrade
-from openvideo_server.macos.launch_agent import LaunchAgentError
+from lumabadger_server import upgrade
+from lumabadger_server.macos.launch_agent import LaunchAgentError
 
 UV_PATH = "/usr/local/bin/uv"
 
@@ -50,7 +50,7 @@ class FakeRunner:
         if command[1:3] == ["tool", "list"]:
             index = min(self._list_calls, len(self.versions) - 1)
             self._list_calls += 1
-            return _completed(stdout=f"openvideo-server v{self.versions[index]}\n")
+            return _completed(stdout=f"lumabadger-server v{self.versions[index]}\n")
         if command[1:3] == ["tool", "upgrade"]:
             return self.upgrade_result or _completed(stdout="Upgraded\n")
         return self.refresh_result or _completed(
@@ -60,7 +60,7 @@ class FakeRunner:
 
 @pytest.fixture
 def installed_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Pretend OpenVideo is installed as a uv tool."""
+    """Pretend LumaBadger is installed as a uv tool."""
     bin_directory = tmp_path / "bin"
     bin_directory.mkdir()
     shim = bin_directory / upgrade.TOOL_NAME
@@ -80,7 +80,7 @@ async def test_upgrade_reports_the_new_version_and_restarts_the_agent(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    plist_path = tmp_path / "com.openvideo.server.plist"
+    plist_path = tmp_path / "com.lumabadger.server.plist"
     plist_path.write_text("<plist/>", encoding="utf-8")
     monkeypatch.setattr(upgrade.runtime, "launch_agent_plist_path", lambda: plist_path)
     restarts: list[bool] = []
@@ -98,10 +98,10 @@ async def test_upgrade_reports_the_new_version_and_restarts_the_agent(
     assert outcome.new_version == "0.9.0"
     assert outcome.agent_restarted is True
     assert restarts == [True]
-    assert [UV_PATH, "tool", "upgrade", "openvideo-server"] in runner.commands
+    assert [UV_PATH, "tool", "upgrade", "lumabadger-server"] in runner.commands
     assert [str(installed_tool), "ffmpeg", "ensure-current"] in runner.commands
     assert any(
-        "Upgraded openvideo-server 0.8.0 to 0.9.0" in message
+        "Upgraded lumabadger-server 0.8.0 to 0.9.0" in message
         for message in outcome.messages
     )
 
@@ -146,7 +146,7 @@ async def test_upgrade_refuses_when_the_tool_is_not_installed_as_a_uv_tool(
         await upgrade.upgrade_installed_tool(runner=runner)
 
     assert "not installed as a uv tool" in str(failure.value)
-    assert 'uv tool install "openvideo-server[ui]"' in str(failure.value)
+    assert 'uv tool install "lumabadger-server[ui]"' in str(failure.value)
     assert not any(command[1:3] == ["tool", "upgrade"] for command in runner.commands)
 
 
@@ -169,7 +169,7 @@ async def test_upgrade_reports_a_failed_agent_restart(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    plist_path = tmp_path / "com.openvideo.server.plist"
+    plist_path = tmp_path / "com.lumabadger.server.plist"
     plist_path.write_text("<plist/>", encoding="utf-8")
     monkeypatch.setattr(upgrade.runtime, "launch_agent_plist_path", lambda: plist_path)
     runner = FakeRunner(bin_directory=installed_tool.parent)

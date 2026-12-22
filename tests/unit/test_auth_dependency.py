@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
-from openvideo_server.api import dependencies
+from lumabadger_server.api import dependencies
 
 
 @pytest.mark.asyncio

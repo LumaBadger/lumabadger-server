@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from openvideo_server.config import (
+from lumabadger_server.config import (
     AppConfig,
     ConfigError,
     DownloadConfig,
@@ -25,7 +25,7 @@ from openvideo_server.config import (
         ("Jesses-Mac-mini.local", "Jesses-Mac-mini"),
         ("  Jesses-Mac-mini.local  ", "Jesses-Mac-mini"),
         ("Living Room", "Living Room"),
-        ("OpenVideo.Server.local", "OpenVideo"),
+        ("LumaBadger.Server.local", "LumaBadger"),
     ],
 )
 def test_server_config_uses_the_name_before_the_first_dot(
@@ -269,20 +269,22 @@ def test_network_config_accepts_absolute_advertised_urls() -> None:
     config = NetworkConfig(
         advertised_urls=[
             "https://media.example.com:8443/",
-            "http://vpn.example.net/openvideo/",
+            "http://vpn.example.net/lumabadger/",
         ]
     )
 
     assert config.advertised_urls == [
         "https://media.example.com:8443",
-        "http://vpn.example.net/openvideo",
+        "http://vpn.example.net/lumabadger",
     ]
 
 
 def test_network_config_normalizes_advertised_urls() -> None:
-    config = NetworkConfig(advertised_urls=["HTTPS://Media.Example.com:443/OpenVideo/"])
+    config = NetworkConfig(
+        advertised_urls=["HTTPS://Media.Example.com:443/LumaBadger/"]
+    )
 
-    assert config.advertised_urls == ["https://media.example.com/OpenVideo"]
+    assert config.advertised_urls == ["https://media.example.com/LumaBadger"]
 
 
 @pytest.mark.parametrize(

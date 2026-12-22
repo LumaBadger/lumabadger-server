@@ -1,13 +1,15 @@
-# OpenVideo Server
+![LumaBadger](assets/lumabadger.png)
+
+# LumaBadger Server
 
 An open-source, lightweight personal media streaming server designed as a modern
 alternative to Air Video HD. Tailored specifically for macOS (Apple Silicon
-first), OpenVideo Server indexes local media directories on demand, orchestrates
+first), LumaBadger Server indexes local media directories on demand, orchestrates
 FFmpeg/VideoToolbox transcoding, serves HLS and Direct Play streams, extracts
 thumbnails, and maintains playback state for client apps.
 
 !!! warning "macOS on Apple Silicon only"
-    OpenVideo Server supports macOS on Apple Silicon (`arm64`). The managed
+    LumaBadger Server supports macOS on Apple Silicon (`arm64`). The managed
     FFmpeg builds are pinned for that architecture; Intel Macs, Linux, and
     Windows are not supported.
 
@@ -41,23 +43,25 @@ thumbnails, and maintains playback state for client apps.
 5. **Thumbnail generator.** Captures a keyframe near 10% of the duration and
    caches a scaled JPEG.
 6. **Subtitle processor.** Extracts embedded or sidecar subtitles as WebVTT.
-7. **Discovery service.** Advertises `_openvideo._tcp.local` over Bonjour.
+7. **Discovery service.** Advertises `_lumabadger._tcp.local` over Bonjour.
 
 ## Quick start
 
+After RC1 is published, install it as shown below. For a source checkout or a fresh start from OpenVideo, see [Installation](install.md).
+
 ```bash
-uv tool install "openvideo-server[ui]"
-openvideo-server setup
-openvideo-server agent install
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+lumabadger-server setup
+lumabadger-server agent install
 ```
 
 `setup` ends by offering a short wizard for the server name, bind address and
-port, local network discovery, and your first media source folder.
+port, local network discovery, and one or more readable media folders.
 
 Then pair a client from the server host:
 
 ```bash
-openvideo-server pair
+lumabadger-server pair
 ```
 
 See [Installation](install.md) for the full flow, [Configuration](configuration.md)
@@ -76,7 +80,7 @@ for `config.yaml`, and [API](api.md) for the REST contract.
 
 ## Support
 
-If OpenVideo Server is useful to you, you can support its development:
+If LumaBadger Server is useful to you, you can support its development:
 
 <a href="https://www.buymeacoffee.com/JesseAlmanrode" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a>
 

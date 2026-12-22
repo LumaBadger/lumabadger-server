@@ -3,12 +3,12 @@ requires = ["hatchling", "hatch-vcs>=0.4"]
 build-backend = "hatchling.build"
 
 [project]
-name = "openvideo-server"
+name = "lumabadger-server"
 dynamic = ["version"]
-description = "A lightweight personal media streaming server"
+description = "LumaBadger Server for personal media streaming on Apple Silicon"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "TRADEMARK.md"]
 requires-python = ">=3.12"
 classifiers = [
     "Environment :: Console",
@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [project.scripts]
-openvideo-server = "openvideo_server.cli:main"
+lumabadger-server = "lumabadger_server.cli:main"
 
 [project.optional-dependencies]
 ui = [
@@ -43,11 +43,11 @@ ui = [
 ]
 
 [project.urls]
-Homepage = "https://isaiah1112.github.io/openvideo-server/"
-Documentation = "https://isaiah1112.github.io/openvideo-server/"
-Repository = "https://github.com/isaiah1112/openvideo-server"
-Issues = "https://github.com/isaiah1112/openvideo-server/issues"
-Changelog = "https://github.com/isaiah1112/openvideo-server/releases"
+Homepage = "https://lumabadger.github.io/lumabadger-server/"
+Documentation = "https://lumabadger.github.io/lumabadger-server/"
+Repository = "https://github.com/LumaBadger/lumabadger-server"
+Issues = "https://github.com/LumaBadger/lumabadger-server/issues"
+Changelog = "https://github.com/LumaBadger/lumabadger-server/releases"
 
 [dependency-groups]
 dev = [
@@ -58,15 +58,18 @@ dev = [
     "httpx>=0.27",
 ]
 
+[tool.hatch.build.targets.sdist]
+exclude = ["/info"]
+
 [tool.hatch.build.targets.wheel]
-packages = ["openvideo_server"]
+packages = ["lumabadger_server"]
 
 [tool.hatch.version]
 source = "vcs"
-fallback-version = "0.9.4"
+fallback-version = "1.0.0rc1"
 
 [tool.hatch.build.hooks.vcs]
-version-file = "openvideo_server/_version.py"
+version-file = "lumabadger_server/_version.py"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -84,4 +87,4 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
-"openvideo_server/admin/ui.py" = ["E501"]
+"lumabadger_server/admin/ui.py" = ["E501"]

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server.admin import restart
-from openvideo_server.admin.restart import (
+from lumabadger_server.admin import restart
+from lumabadger_server.admin.restart import (
     BACKGROUND_MODE,
     LAUNCH_AGENT_MODE,
     UNAVAILABLE_MODE,
@@ -14,7 +14,7 @@ from openvideo_server.admin.restart import (
     detect_restart_capability,
 )
 
-SERVER_COMMAND = "python -m openvideo_server.cli --config config.yaml server"
+SERVER_COMMAND = "python -m lumabadger_server.cli --config config.yaml server"
 
 
 def test_launch_agent_is_detected_when_launchd_runs_this_process(
@@ -96,7 +96,7 @@ def test_a_stale_pid_file_does_not_enable_the_restart(tmp_path: Path) -> None:
     assert capability.mode == UNAVAILABLE_MODE
 
 
-def test_the_pid_file_must_name_a_running_openvideo_process(tmp_path: Path) -> None:
+def test_the_pid_file_must_name_a_running_lumabadger_process(tmp_path: Path) -> None:
     pid_path = tmp_path / "server.pid"
     pid_path.write_text("4242\n", encoding="utf-8")
 
@@ -154,7 +154,7 @@ def test_the_background_restart_command_uses_the_cli(tmp_path: Path) -> None:
 
     command = background_restart_command(config_path)
 
-    assert command[1:3] == ["-m", "openvideo_server.cli"]
+    assert command[1:3] == ["-m", "lumabadger_server.cli"]
     assert command[3] == "--config"
     assert command[4] == str(config_path.resolve())
     assert command[5:] == ["server", "restart"]

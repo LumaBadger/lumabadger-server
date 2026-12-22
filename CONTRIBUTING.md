@@ -1,4 +1,4 @@
-# Contributing to OpenVideo Server
+# Contributing to LumaBadger Server
 
 Thanks for helping. This project targets macOS on Apple Silicon; the server
 depends on `ffmpeg`/`ffprobe` and VideoToolbox at runtime, so keep that platform
@@ -11,11 +11,11 @@ Requirements: Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
 ```bash
 uv venv
 uv sync
-uv run openvideo-server --config config.yaml
+uv run lumabadger-server --config config.yaml
 ```
 
 `config.yaml` is ignored by Git. Start from `example.yaml` or let
-`openvideo-server setup` write a default file.
+`lumabadger-server setup` write a default file.
 
 ## Before opening a pull request
 
@@ -76,6 +76,11 @@ Bug fixes should include a regression test that fails before the fix.
 - Document configuration changes in `docs/configuration.md` and keep the admin
   window hints in sync.
 
+## Code of conduct
+
+Be respectful and constructive. Participation in this project is governed by
+the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Reporting security issues
 
 Do not open a public issue. Follow [SECURITY.md](SECURITY.md) and use GitHub's
@@ -86,3 +91,67 @@ private vulnerability reporting.
 Contributions are accepted under the Apache License, Version 2.0 (see
 [LICENSE](LICENSE)); no separate CLA is required. By contributing you confirm
 you have the right to submit the work under that license.
+
+## Server release checklist
+
+Every user-visible change needs an entry under **Unreleased** in
+[CHANGELOG.md](CHANGELOG.md). Call out breaking changes and migration steps.
+Before rehearsal, move the release entries under one heading such as
+`## [1.0.0rc1] - YYYY-MM-DD` for `v1.0.0-rc.1` or `## [1.0.0] - YYYY-MM-DD`
+for `v1.0.0`. Leave a fresh Unreleased heading. Do not edit the generated
+package version.
+
+### One-time hosted setup
+
+- Require pull requests and green CI on `master`, allow squash merges, protect
+  `v*` against deletion or movement and restrict tag creation to maintainers.
+  Enable private vulnerability reporting and verify the Pages deployment.
+- Require Lockfile, Workflow lint, Lint, Types and all six Unit tests jobs
+  after they pass on GitHub. Leave path-filtered Docs and release-only jobs
+  out of the required PR checks.
+- Configure trusted publishers for `release.yml` separately on TestPyPI
+  (GitHub environment `testpypi`) and PyPI (`pypi`). Restrict the former to
+  protected release branches and the latter to protected version tags.
+  Production requires a successful rehearsal on the exact commit. No separate
+  environment approval or stored registry token is needed.
+- Verify both environments and the rules before creating real tags. A local
+  wheel test cannot establish that the registries accept the workflow identity.
+
+### Rebrand cutover
+
+The maintainer must verify both GitHub repositories, Pages and protected
+branches after transfer. Configure GitHub OIDC under owner `LumaBadger`,
+repository `lumabadger-server`, workflow `release.yml`, project
+`lumabadger-server` on each registry. Restrict `testpypi` to `master` for RC1
+and `pypi` to protected `v*` tags. Review obsolete publisher authorizations.
+Keep historical OpenVideo artifacts available. Do not publish a replacement
+under the old package name.
+
+### RC1 on master
+
+Merge the preparation PR from `release/1.0.0-rc.1` into `master` first.
+Record the merged SHA after CI passes and run **Release** on `master`.
+Check the successful TestPyPI run's SHA against the commit you intend to tag.
+The annotated `v1.0.0-rc.1` tag on that SHA publishes `1.0.0rc1` to PyPI
+and uses the `[1.0.0rc1]` section of [CHANGELOG.md](CHANGELOG.md).
+Check the clean installation before tagging the matching iOS candidate.
+
+### Each release
+
+1. Merge the changelog and fixes. Run **Release** manually on the intended
+   `master` commit or the head of a `release/X.Y.x` maintenance branch.
+   The workflow uses a unique development version based on run ID and attempt
+   and publishes only to TestPyPI. A changed commit needs another rehearsal.
+2. Verify the tested SHA, then create a signed annotated tag on that commit
+   and push only that tag. The production run checks ancestry, the successful
+   dispatch, the actual hatch-vcs filenames and the matching changelog heading.
+3. Check the macOS wheel smoke result, PyPI upload, GitHub release assets,
+   SHA256SUMS and the fresh PyPI installation job. The smoke test uses its own
+   runtime directory and loopback port 18751. It checks the installed version,
+   managed tools, server identity and socket permissions and renders a plist
+   without loading it. Announce only after the final check succeeds.
+4. If a release is broken, yank it with a reason on PyPI. Never delete or move
+   a published tag. Document the prior working version, direct users to
+   [rollback instructions](docs/install.md#pinning-and-rollback), and release
+   a new patch. If only post-publication verification failed, check the
+   published artifacts and rerun the failed job before attempting any upload.

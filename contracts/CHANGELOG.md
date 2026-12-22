@@ -5,6 +5,12 @@ While the major is 0, MINOR bumps may contain breaking changes to request
 and response shapes. PATCH is always backward-compatible. Version 1.0.0 was
 the initial contract; 2.0.0 is the first breaking revision.
 
+## 11.5.1 - 2026-12-22
+
+PATCH (documentation). Update the API title and source references for LumaBadger.
+All 34 operations and 30 schemas are unchanged. Capability version stays at 6.
+Discovery now uses `_lumabadger._tcp` and the fresh installation requires new pairing.
+
 ## 11.5.0 - 2026-12-17
 
 MINOR (behavior): report macOS privacy denials and encoder stderr in errors.
@@ -343,7 +349,7 @@ BREAKING: every non-2xx response now uses one error envelope.
 
 ## 1.0.0 - 2026-12-03
 
-Initial canonical contract for OpenVideo Server `0.0.1.dev114+gb4237f1aa`.
+Initial canonical contract for LumaBadger Server `0.0.1.dev114+gb4237f1aa`.
 
 ### Decisions
 

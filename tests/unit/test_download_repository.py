@@ -8,8 +8,8 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import (
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import (
     DownloadJob,
     acknowledge_download_job,
     count_pending_download_jobs,

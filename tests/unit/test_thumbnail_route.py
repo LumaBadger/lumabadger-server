@@ -10,9 +10,9 @@ import pytest
 from fastapi import FastAPI
 from support import authed_client_for
 
-from openvideo_server.config import AppConfig, CacheConfig, NetworkConfig, SourceConfig
-from openvideo_server.main import create_app
-from openvideo_server.media.probe import MediaProbeResult, ProbeError
+from lumabadger_server.config import AppConfig, CacheConfig, NetworkConfig, SourceConfig
+from lumabadger_server.main import create_app
+from lumabadger_server.media.probe import MediaProbeResult, ProbeError
 
 
 class _FakeProcess:
@@ -49,7 +49,7 @@ async def test_thumbnail_route_returns_cached_jpeg_and_uses_configured_dimension
     probe = AsyncMock(return_value=MediaProbeResult(duration_seconds=12.0, streams=[]))
     with (
         patch("asyncio.create_subprocess_exec", create_process),
-        patch("openvideo_server.api.routes_media.probe_media", probe),
+        patch("lumabadger_server.api.routes_media.probe_media", probe),
     ):
         async with _client_for(app) as client:
             first = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
@@ -94,7 +94,7 @@ async def test_thumbnail_route_accepts_size_query_without_extension(
             "asyncio.create_subprocess_exec",
             AsyncMock(side_effect=fake_create_process),
         ),
-        patch("openvideo_server.api.routes_media.probe_media", probe),
+        patch("lumabadger_server.api.routes_media.probe_media", probe),
     ):
         async with _client_for(app) as client:
             response = await client.get(
@@ -132,7 +132,7 @@ async def test_thumbnail_route_serves_audio_artwork_without_seeking(
     probe = AsyncMock()
     with (
         patch("asyncio.create_subprocess_exec", create_process),
-        patch("openvideo_server.api.routes_media.probe_media", probe),
+        patch("lumabadger_server.api.routes_media.probe_media", probe),
     ):
         async with _client_for(app) as client:
             response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
@@ -221,7 +221,7 @@ async def test_thumbnail_route_generates_wmv_thumbnail(tmp_path: Path) -> None:
     probe = AsyncMock(return_value=MediaProbeResult(duration_seconds=60.0, streams=[]))
     with (
         patch("asyncio.create_subprocess_exec", create_process),
-        patch("openvideo_server.api.routes_media.probe_media", probe),
+        patch("lumabadger_server.api.routes_media.probe_media", probe),
     ):
         async with _client_for(app) as client:
             response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")
@@ -260,7 +260,7 @@ async def test_thumbnail_route_still_renders_when_probe_fails(
     probe = AsyncMock(side_effect=ProbeError("unreadable"))
     with (
         patch("asyncio.create_subprocess_exec", create_process),
-        patch("openvideo_server.api.routes_media.probe_media", probe),
+        patch("lumabadger_server.api.routes_media.probe_media", probe),
     ):
         async with _client_for(app) as client:
             response = await client.get(f"/api/v1/thumbnails/{media_id}.jpg")

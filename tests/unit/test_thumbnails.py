@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from openvideo_server.media import thumbnails
-from openvideo_server.media.thumbnails import (
+from lumabadger_server.media import thumbnails
+from lumabadger_server.media.thumbnails import (
     ThumbnailError,
     get_or_create_thumbnail,
 )
@@ -151,7 +151,7 @@ async def test_audio_thumbnail_reports_generic_generation_failure(
                 audio=True,
             )
 
-    assert list((tmp_path / "cache").rglob(".openvideo-*")) == []
+    assert list((tmp_path / "cache").rglob(".lumabadger-*")) == []
 
 
 @pytest.mark.asyncio
@@ -253,7 +253,7 @@ async def test_thumbnail_times_out_and_stops_ffmpeg(
             )
 
     assert process.killed
-    assert list((tmp_path / "cache").rglob(".openvideo-*")) == []
+    assert list((tmp_path / "cache").rglob(".lumabadger-*")) == []
 
 
 @pytest.mark.asyncio
@@ -280,7 +280,7 @@ async def test_thumbnail_reports_ffmpeg_failure_and_cleans_temporary_file(
     assert "decoder error" in caplog.text
     assert "<media>" in caplog.text
     assert str(media_path) not in caplog.text
-    assert list((tmp_path / "cache").rglob(".openvideo-*")) == []
+    assert list((tmp_path / "cache").rglob(".lumabadger-*")) == []
 
 
 @pytest.mark.asyncio

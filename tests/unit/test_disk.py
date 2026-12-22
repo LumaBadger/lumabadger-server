@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from openvideo_server.storage import disk
+from lumabadger_server.storage import disk
 
 
 @pytest.mark.parametrize(("free", "expected"), [(101, True), (100, False)])

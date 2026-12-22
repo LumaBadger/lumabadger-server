@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 import yaml
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
-from openvideo_server.main import create_app
+from lumabadger_server.config import AppConfig, NetworkConfig, SourceConfig
+from lumabadger_server.main import create_app
 
 _HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 _CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml"

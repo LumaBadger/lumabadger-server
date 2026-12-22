@@ -9,10 +9,10 @@ import pytest
 from fastapi import FastAPI
 from support import authed_client_for
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
-from openvideo_server.core.browser import Browser, SourcePermissionError
-from openvideo_server.macos import tcc
-from openvideo_server.main import create_app
+from lumabadger_server.config import AppConfig, NetworkConfig, SourceConfig
+from lumabadger_server.core.browser import Browser, SourcePermissionError
+from lumabadger_server.macos import tcc
+from lumabadger_server.main import create_app
 
 
 def _source(path: Path) -> SourceConfig:
@@ -64,10 +64,10 @@ def test_permission_denial_message_names_binary_and_full_disk_access(
 
     message = tcc.describe_permission_denial(
         denied_path,
-        binary_path="/usr/local/bin/openvideo-server",
+        binary_path="/usr/local/bin/lumabadger-server",
     )
 
-    assert "/usr/local/bin/openvideo-server" in message
+    assert "/usr/local/bin/lumabadger-server" in message
     assert "Full Disk Access" in message
     assert "Documents" in message
     assert str(denied_path) not in message
@@ -80,7 +80,7 @@ def test_permission_denial_message_covers_photos_library(
     monkeypatch.setenv("HOME", str(tmp_path))
     library = tmp_path / "Pictures" / "Photos Library.photoslibrary"
 
-    message = tcc.describe_permission_denial(library, binary_path="/bin/openvideo")
+    message = tcc.describe_permission_denial(library, binary_path="/bin/lumabadger")
 
     assert "Photos library" in message
     assert "Full Disk Access" in message

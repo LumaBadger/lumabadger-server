@@ -5,10 +5,10 @@ import re
 import pytest
 from pydantic import BaseModel
 
-from openvideo_server.admin import ui
-from openvideo_server.admin.bridge import AdminBridge
-from openvideo_server.admin.ui import ADMIN_HTML
-from openvideo_server.config import AppConfig
+from lumabadger_server.admin import ui
+from lumabadger_server.admin.bridge import AdminBridge
+from lumabadger_server.admin.ui import ADMIN_HTML
+from lumabadger_server.config import AppConfig
 
 
 def test_every_html_call_exists_on_the_bridge() -> None:
@@ -50,7 +50,7 @@ def test_admin_ui_reports_missing_dependency(monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(ui.AdminUiUnavailable) as excinfo:
         ui.run_admin_ui()
 
-    assert 'uv tool install "openvideo-server[ui]"' in str(excinfo.value)
+    assert 'uv tool install "lumabadger-server[ui]"' in str(excinfo.value)
 
 
 class _FakeWindow:

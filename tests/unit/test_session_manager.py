@@ -10,9 +10,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-import openvideo_server.core.session_manager as session_manager_module
-from openvideo_server.config import PlaybackConfig
-from openvideo_server.core.session_manager import (
+import lumabadger_server.core.session_manager as session_manager_module
+from lumabadger_server.config import PlaybackConfig
+from lumabadger_server.core.session_manager import (
     HlsSession,
     HlsSessionManager,
     SessionNotFoundError,
@@ -159,7 +159,7 @@ async def test_hls_ffmpeg_arguments_log_redacts_media_path(
     with (
         caplog.at_level(
             logging.DEBUG,
-            logger="openvideo_server.core.session_manager",
+            logger="lumabadger_server.core.session_manager",
         ),
         patch(
             "asyncio.create_subprocess_exec",
@@ -247,7 +247,7 @@ async def test_idle_cleanup_survives_unexpected_cleanup_errors(
 
     with caplog.at_level(
         logging.WARNING,
-        logger="openvideo_server.core.session_manager",
+        logger="lumabadger_server.core.session_manager",
     ):
         cleanup_task = asyncio.create_task(manager._idle_cleanup_loop())
         await asyncio.wait_for(continued.wait(), timeout=1)
@@ -306,7 +306,7 @@ async def test_hls_session_rejects_start_when_disk_is_low(
     )
     with (
         patch(
-            "openvideo_server.core.session_manager.disk_space_available",
+            "lumabadger_server.core.session_manager.disk_space_available",
             return_value=False,
         ),
         pytest.raises(TranscodeError, match="disk space"),
@@ -474,6 +474,50 @@ async def test_hls_session_falls_back_when_hardware_encoder_fails(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("height", "quality", "copy_video"),
+    [
+        (2160, "480p", False),
+        (1080, "720p", False),
+        (720, "1080p", True),
+        (720, "720p", True),
+        (None, "720p", False),
+        (0, "480p", False),
+        (2160, None, True),
+    ],
+)
+async def test_hls_remux_respects_height_ceiling(
+    tmp_path: Path, height: int | None, quality: str | None, copy_video: bool
+) -> None:
+    manager = HlsSessionManager(
+        PlaybackConfig(hardware_acceleration=False), tmp_path / "transcode"
+    )
+    with patch("asyncio.create_subprocess_exec", return_value=_FakeProcess()) as spawn:
+        session = await manager.start_session(
+            tmp_path / "movie.mkv",
+            remux=True,
+            quality=quality,
+            height=height,
+            source_video_codec="hevc" if height == 2160 else "h264",
+            source_audio_codec="aac",
+        )
+        try:
+            args = spawn.call_args.args
+            assert session.remux is copy_video
+            if copy_video:
+                assert args[args.index("-c") + 1] == "copy"
+                assert "-vf" not in args
+            else:
+                assert quality is not None
+                assert args[args.index("-c:v") + 1] == "libx264"
+                assert (
+                    f"scale=-2:min(ih\\,{quality[:-1]})" in args[args.index("-vf") + 1]
+                )
+        finally:
+            await manager.close_all()
+
+
+@pytest.mark.asyncio
 async def test_hevc_remux_tags_hvc1_and_declares_codecs(tmp_path: Path) -> None:
     commands: list[tuple[str, ...]] = []
 
@@ -578,7 +622,7 @@ async def test_closing_running_session_does_not_log_transcode_failure(
         session = await manager.start_session(tmp_path / "movie.mp4")
         with caplog.at_level(
             logging.ERROR,
-            logger="openvideo_server.core.session_manager",
+            logger="lumabadger_server.core.session_manager",
         ):
             await manager.close_session(session.id)
 
@@ -739,7 +783,7 @@ async def test_hls_session_does_not_serve_partial_output_after_failure(
     with (
         caplog.at_level(
             logging.ERROR,
-            logger="openvideo_server.core.session_manager",
+            logger="lumabadger_server.core.session_manager",
         ),
         patch(
             "asyncio.create_subprocess_exec",
@@ -905,7 +949,7 @@ async def test_session_logs_parameters_command_and_completion(
         PlaybackConfig(hardware_acceleration=False),
         tmp_path / "transcode",
     )
-    with caplog.at_level(logging.INFO, logger="openvideo_server.core.session_manager"):
+    with caplog.at_level(logging.INFO, logger="lumabadger_server.core.session_manager"):
         with patch(
             "asyncio.create_subprocess_exec",
             AsyncMock(side_effect=fake_create_process),

@@ -1,4 +1,4 @@
-# Contract Deviations and Ambiguities — API v11.5.0
+# Contract Deviations and Ambiguities — API v11.5.1
 
 ## D1 — Playback response is a discriminated `oneOf` union
 
@@ -6,12 +6,12 @@
 - Problem: The 201 response is a `oneOf` with an explicit `mode` discriminator. This is valid OpenAPI and unambiguous on the wire, but it is not representable as one synthesized Swift `Codable` struct. A client must inspect `mode` before choosing the concrete shape.
 - Evidence: `mode` is `const: direct` or `const: hls`, and the response mapping names both schemas. The client therefore decodes a private mode envelope and then decodes the matching public response model.
 - Proposed spec change: None required for correctness. If generated-client ergonomics matter to the server team, publish one response object with `mode` plus optional mode-specific fields, or keep the union and treat the envelope as an expected client responsibility.
-- Client impact: `Packages/OpenVideoKit/Sources/OpenVideoNetwork/OpenVideoAPIClient.swift:6` and `:214` handle the envelope and expose `PlaybackSession`. No server-side fix is needed for this item.
+- Client impact: `Packages/LumaBadgerKit/Sources/LumaBadgerNetwork/LumaBadgerAPIClient.swift:6` and `:214` handle the envelope and expose `PlaybackSession`. No server-side fix is needed for this item.
 
 ## D3 — Direct-download capability name is not enumerated
 
 - Spec location: `contracts/openapi.yaml:1786` (`ServerInfo.capabilities` description): "The direct `download` capability (Original-file download) is always advertised."
-- Problem: The contract never enumerates the capability strings. The prose names the always-advertised direct-download capability `download`, while the client's typed enum uses `downloads` (`Packages/OpenVideoKit/Sources/OpenVideoNetwork/ServerDTOs.swift:50`). The two names cannot be reconciled from the spec alone, and the spec does not list the full capability vocabulary, so the client cannot verify that it recognizes every advertised string.
+- Problem: The contract never enumerates the capability strings. The prose names the always-advertised direct-download capability `download`, while the client's typed enum uses `downloads` (`Packages/LumaBadgerKit/Sources/LumaBadgerNetwork/ServerDTOs.swift:50`). The two names cannot be reconciled from the spec alone, and the spec does not list the full capability vocabulary, so the client cannot verify that it recognizes every advertised string.
 - Evidence: `ServerInfo.capabilities` is `type: array` of `type: string` with no `enum` and no example; the only capability names the contract spells out are `download_jobs`, `download_quality_renditions`, `download`, `source_browsing`, `quality_selection`, and the HLS/transcoding names used in earlier versions.
 - Proposed spec change: publish the complete capability vocabulary as an `enum` (or an `example` list) on `ServerInfo.capabilities`, including the exact direct-download string.
 - Client impact: none today. The client never gates the original-file download path on a capability, so the `download`/`downloads` difference cannot change behavior; the enum case is currently unused (`ServerCapability.downloads`).

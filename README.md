@@ -1,12 +1,24 @@
-# OpenVideo Server (`openvideo-server`)
+![LumaBadger](docs/assets/lumabadger.png)
+
+# LumaBadger Server (`lumabadger-server`)
 
 An open-source, lightweight personal media streaming server designed as a modern
 alternative to Air Video HD. Tailored specifically for macOS (Apple Silicon
-first), OpenVideo Server indexes local media directories on demand, orchestrates
+first), LumaBadger Server indexes local media directories on demand, orchestrates
 FFmpeg/VideoToolbox transcoding, serves HLS and Direct Play streams, extracts
 thumbnails, and maintains playback state for client apps.
 
-**Full documentation:** <https://isaiah1112.github.io/openvideo-server/>
+**Full documentation:** <https://lumabadger.github.io/lumabadger-server/> · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+
+[![CI](https://github.com/LumaBadger/lumabadger-server/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/LumaBadger/lumabadger-server/actions/workflows/ci.yml)
+[![Docs](https://github.com/LumaBadger/lumabadger-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://lumabadger.github.io/lumabadger-server/)
+[![PyPI](https://img.shields.io/pypi/v/lumabadger-server.svg)](https://pypi.org/project/lumabadger-server/)
+[![Python](https://img.shields.io/pypi/pyversions/lumabadger-server.svg)](https://pypi.org/project/lumabadger-server/)
+[![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-blue.svg)](#requirements)
+[![License](https://img.shields.io/github/license/LumaBadger/lumabadger-server.svg)](LICENSE)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow.svg)](https://www.buymeacoffee.com/JesseAlmanrode)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/LumaBadger/lumabadger-server?utm_source=readme&utm_medium=badge)
 
 ## Philosophy
 
@@ -26,41 +38,53 @@ thumbnails, and maintains playback state for client apps.
 - **FastAPI REST API** with OpenAPI docs and async byte-range streaming.
 - **Sandboxed virtual file browser** over configured source folders.
 - **`ffprobe` metadata**, cached per file size and modification time.
+- **HLS quality ceilings.** Choose 480p, 720p or 1080p without upscaling.
 - **Direct Play, remux, or HLS** with `h264_videotoolbox` and `libx264` fallback.
 - **Thumbnails** captured near 10% of the duration and cached as JPEG.
 - **Subtitles** extracted or read from sidecars as WebVTT.
-- **Bonjour discovery** on `_openvideo._tcp.local`.
+- **Bonjour discovery** on `_lumabadger._tcp.local`.
 - **Per-device offline conversion jobs** with deduplication and expiry.
 
 ## Requirements
 
-macOS on Apple Silicon (`arm64`) only. The managed FFmpeg builds are pinned for
+The v1.0 target is macOS 15 through 27 on Apple Silicon (`arm64`) only. The managed FFmpeg builds are pinned for
 that architecture; Intel Macs, Linux, and Windows are not supported.
 
-OpenVideo is distributed as a `uv` tool rather than a bundled `.app`, so no
+LumaBadger is distributed as a `uv` tool rather than a bundled `.app`, so no
 notarization step is required.
 
 ## Install
 
+**RC1 is a fresh installation.** Stop any OpenVideo server using the same
+port before starting LumaBadger. Leave its data in place. LumaBadger uses
+`~/Library/Application Support/LumaBadger`, `LUMABADGER_HOME` and the
+`com.lumabadger.server` agent. Add your folders again and pair
+[LumaBadger Player](https://github.com/LumaBadger/lumabadger-ios) with a new PIN.
+Configuration, history, downloads and pairings are not imported.
+
+Use the checkout instructions below until RC1 is published. After publication:
+
 ```bash
-uv tool install "openvideo-server[ui]"
-openvideo-server setup
-openvideo-server agent install
-openvideo-server pair
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+lumabadger-server setup
+lumabadger-server agent install
+lumabadger-server pair
 ```
 
 The `[ui]` extra pulls in the window dependencies the local admin window needs
 (macOS only). To install a specific release from its Git tag instead:
 
 ```bash
-uv tool install --from "openvideo-server[ui] @ git+https://github.com/isaiah1112/openvideo-server@v0.8.0" openvideo-server
+uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.1" lumabadger-server
 ```
 
 From a checkout rather than a release:
 
 ```bash
-uv tool install --from "/path/to/openvideo-server[ui]" openvideo-server
+uv tool install --from "/path/to/lumabadger-server[ui]" lumabadger-server
 ```
+
+Interactive setup accepts multiple readable folders. Press Return at the next folder prompt to finish. Use `lumabadger-server setup --non-interactive` for automation.
 
 `setup` creates the Application Support directories, downloads the pinned
 `ffmpeg` and `ffprobe` builds, and writes a default `config.yaml`.
@@ -72,20 +96,21 @@ versions are rejected rather than interpreted as the current format.
 Check state without opening the admin window:
 
 ```bash
-openvideo-server status
-openvideo-server status --doctor
-openvideo-server --version
+lumabadger-server status
+lumabadger-server status --doctor
+lumabadger-server --version
 ```
 
 `status --doctor` adds a diagnostics report — versions, configuration state,
 binary and database checks, storage sizes, admin socket, LaunchAgent state,
 and a read probe of every source — formatted as a block you can paste into a
-GitHub issue.
+GitHub issue. Share only that fenced block. It uses source numbers and
+omits paths and source names. Normal status output can contain personal details.
 
 ## Upgrade
 
 ```bash
-openvideo-server upgrade
+lumabadger-server upgrade
 ```
 
 One command: it upgrades the installed package, refreshes the pinned media
@@ -99,41 +124,41 @@ To stay on a specific release, pin it — and repeat the extra on every
 reinstall, or the window dependencies disappear:
 
 ```bash
-uv tool install --reinstall "openvideo-server[ui]==0.8.0"
-openvideo-server agent restart
+uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+lumabadger-server agent restart
 ```
 
 ## CLI at a glance
 
 | Command | Purpose |
 |---|---|
-| `openvideo-server server [--background]` | Run in the foreground or detach |
-| `openvideo-server server stop\|restart` | Manage the background process |
-| `openvideo-server status [--doctor]` | Configuration, reachability, database, and agent state; `--doctor` adds a paste-ready report |
-| `openvideo-server setup` | Create Application Support, binaries, and default config |
-| `openvideo-server pair` | Issue a pairing PIN from the server host |
-| `openvideo-server ffmpeg status\|install\|update` | Manage the pinned media binaries |
-| `openvideo-server upgrade` | Upgrade the package, refresh the media binaries, and restart the LaunchAgent |
-| `openvideo-server agent install\|uninstall\|restart` | Manage the LaunchAgent |
-| `openvideo-server admin` | Open the local admin window (needs the `ui` extra) |
+| `lumabadger-server server [--background]` | Run in the foreground or detach |
+| `lumabadger-server server stop\|restart` | Manage the background process |
+| `lumabadger-server status [--doctor]` | Configuration, reachability, database, and agent state; `--doctor` adds a paste-ready report |
+| `lumabadger-server setup` | Create Application Support, binaries, and default config |
+| `lumabadger-server pair` | Issue a pairing PIN from the server host |
+| `lumabadger-server ffmpeg status\|install\|update` | Manage the pinned media binaries |
+| `lumabadger-server upgrade` | Upgrade the package, refresh the media binaries, and restart the LaunchAgent |
+| `lumabadger-server agent install\|uninstall\|restart` | Manage the LaunchAgent |
+| `lumabadger-server admin` | Open the local admin window (needs the `ui` extra) |
 
 ## Documentation
 
 | Page | Contents |
 |---|---|
-| [Installation](https://isaiah1112.github.io/openvideo-server/install/) | Install, run, update, and develop |
-| [Architecture](https://isaiah1112.github.io/openvideo-server/architecture/) | Components, runtime layout, database schema |
-| [Configuration](https://isaiah1112.github.io/openvideo-server/configuration/) | `config.yaml` sample and full reference |
-| [API](https://isaiah1112.github.io/openvideo-server/api/) | REST endpoints, playback sessions, downloads |
+| [Installation](https://lumabadger.github.io/lumabadger-server/install/) | Install, run, update, and develop |
+| [Architecture](https://lumabadger.github.io/lumabadger-server/architecture/) | Components, runtime layout, database schema |
+| [Configuration](https://lumabadger.github.io/lumabadger-server/configuration/) | `config.yaml` sample and full reference |
+| [API](https://lumabadger.github.io/lumabadger-server/api/) | REST endpoints, playback sessions, downloads |
 | [Download API contract](contracts/openapi.yaml) | Canonical download operations: job creation, polling, artifact, acknowledge, and cancel |
-| [Access & Security](https://isaiah1112.github.io/openvideo-server/access/) | Pairing, admin window, TLS and remote access |
+| [Access & Security](https://lumabadger.github.io/lumabadger-server/access/) | Pairing, admin window, TLS and remote access |
 
 ## Development
 
 ```bash
 uv venv
 uv sync
-uv run openvideo-server --config config.yaml
+uv run lumabadger-server --config config.yaml
 
 uv run ruff format .
 uv run ruff check --fix .

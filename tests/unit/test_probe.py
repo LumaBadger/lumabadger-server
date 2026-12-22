@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from openvideo_server.media import probe
-from openvideo_server.media.probe import MediaProbeResult, ProbeError, probe_media
+from lumabadger_server.media import probe
+from lumabadger_server.media.probe import MediaProbeResult, ProbeError, probe_media
 
 
 class _FakeProcess:

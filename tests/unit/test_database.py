@@ -5,15 +5,15 @@ from pathlib import Path
 import aiosqlite
 import pytest
 
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.migrations import INITIAL_SCHEMA
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.migrations import INITIAL_SCHEMA
 
 
 @pytest.mark.asyncio
 async def test_initialize_database_creates_schema_and_is_idempotent(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "database" / "openvideo.db"
+    database_path = tmp_path / "database" / "lumabadger.db"
 
     await initialize_database(database_path)
     await initialize_database(database_path)
@@ -41,7 +41,7 @@ async def test_initialize_database_creates_schema_and_is_idempotent(
 async def test_initialize_database_renames_legacy_download_bytes_column(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "openvideo.db"
+    database_path = tmp_path / "lumabadger.db"
     legacy_schema = INITIAL_SCHEMA.replace("size_bytes INTEGER", "bytes INTEGER")
     assert "bytes INTEGER" in legacy_schema
 
@@ -101,7 +101,7 @@ async def test_initialize_database_renames_legacy_download_bytes_column(
 async def test_initialize_database_enforces_foreign_key_relationships(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "openvideo.db"
+    database_path = tmp_path / "lumabadger.db"
     await initialize_database(database_path)
 
     async with connect_database(database_path) as database:

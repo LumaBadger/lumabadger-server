@@ -6,8 +6,8 @@ from typing import Any, cast
 
 import pytest
 
-from openvideo_server.admin.bridge import AdminBridge
-from openvideo_server.admin.client import AdminClient, AdminError
+from lumabadger_server.admin.bridge import AdminBridge
+from lumabadger_server.admin.client import AdminClient, AdminError
 
 
 class _FakeResponse:
@@ -54,16 +54,16 @@ def _client(
     recorder: dict[str, Any] = {}
     response = _FakeResponse(status, payload)
     client = AdminClient(
-        "/tmp/openvideo-admin-test.sock",
+        "/tmp/lumabadger-admin-test.sock",
         connection_factory=lambda: _FakeConnection(response, recorder),
     )
     return client, recorder
 
 
 def test_status_returns_parsed_json() -> None:
-    client, recorder = _client(200, {"name": "OpenVideo", "port": 8080})
+    client, recorder = _client(200, {"name": "LumaBadger", "port": 8080})
 
-    assert client.status() == {"name": "OpenVideo", "port": 8080}
+    assert client.status() == {"name": "LumaBadger", "port": 8080}
     assert recorder["method"] == "GET"
     assert recorder["url"] == "/admin/api/status"
     assert recorder["body"] is None
@@ -116,7 +116,7 @@ def test_connection_failure_is_wrapped() -> None:
         raise OSError("socket missing")
 
     client = AdminClient(
-        "/tmp/openvideo-admin-test.sock",
+        "/tmp/lumabadger-admin-test.sock",
         connection_factory=explode,
     )
 
@@ -128,12 +128,12 @@ def test_connection_failure_is_wrapped() -> None:
 
 
 def test_bridge_wraps_success() -> None:
-    client, _ = _client(200, {"name": "OpenVideo", "port": 8080})
+    client, _ = _client(200, {"name": "LumaBadger", "port": 8080})
     bridge = AdminBridge(client)
 
     assert bridge.get_status() == {
         "ok": True,
-        "data": {"name": "OpenVideo", "port": 8080},
+        "data": {"name": "LumaBadger", "port": 8080},
     }
 
 

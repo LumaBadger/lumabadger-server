@@ -8,16 +8,16 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from openvideo_server import __version__
-from openvideo_server.api.routes_server import (
+from lumabadger_server import __version__
+from lumabadger_server.api.routes_server import (
     CAPABILITY_VERSION,
     NATIVE_AUDIO_CODECS,
     NATIVE_AUDIO_CONTAINERS,
 )
-from openvideo_server.config import AppConfig, NetworkConfig, ServerConfig
-from openvideo_server.core.conversion_readiness import ConversionReadiness
-from openvideo_server.discovery.bonjour import server_id_for
-from openvideo_server.main import create_app
+from lumabadger_server.config import AppConfig, NetworkConfig, ServerConfig
+from lumabadger_server.core.conversion_readiness import ConversionReadiness
+from lumabadger_server.discovery.bonjour import server_id_for
+from lumabadger_server.main import create_app
 
 READY = ConversionReadiness(
     ffmpeg_available=True,

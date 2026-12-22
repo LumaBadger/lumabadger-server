@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-import openvideo_server.core.browser as browser_module
-from openvideo_server.config import SourceConfig
-from openvideo_server.core.browser import (
+import lumabadger_server.core.browser as browser_module
+from lumabadger_server.config import SourceConfig
+from lumabadger_server.core.browser import (
     DEFAULT_BROWSE_LIMIT,
     MAXIMUM_BROWSE_LIMIT,
     Browser,
