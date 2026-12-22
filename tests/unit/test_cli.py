@@ -8,6 +8,7 @@ import signal
 import sys
 import urllib.error
 import urllib.request
+from email.message import Message
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -954,10 +955,50 @@ class _FakeUrlResponse:
         return False
 
 
+@pytest.mark.parametrize("matches", [True, False])
+def test_pair_bound_to_lan_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, matches: bool
+) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
+    cli.runtime.admin_socket_path().touch()
+    config = tmp_path / "config.yaml"
+    config.write_text("server:\n  bind_address: 192.0.2.1\n")
+    active = config if matches else tmp_path / "other.yaml"
+    monkeypatch.setattr(
+        cli.AdminClient, "status", lambda self: {"config_path": str(active)}
+    )
+    monkeypatch.setattr(cli.time, "time", lambda: 1000)
+
+    def create_pin(self: cli.AdminClient) -> dict[str, object]:
+        assert matches
+        return {"pin": "012345", "expires_at": 1300.5}
+
+    def denied(request: urllib.request.Request, timeout: float) -> None:
+        assert not matches
+        body = io.BytesIO(b'{"error":{"message":"Loopback required"}}')
+        raise urllib.error.HTTPError(
+            request.full_url, 403, "Forbidden", Message(), body
+        )
+
+    monkeypatch.setattr(cli.AdminClient, "create_pin", create_pin)
+    monkeypatch.setattr(cli.urllib.request, "urlopen", denied)
+    result = click.testing.CliRunner().invoke(
+        cli.main, ["--config", str(config), "pair"]
+    )
+    if matches:
+        assert result.exit_code == 0, result.output
+        assert "Pairing PIN: 012345" in result.output
+        assert "Valid for 300 seconds." in result.output
+    else:
+        assert result.exit_code == 1
+        assert "Loopback required" in result.output
+
+
 def test_pair_requests_a_pin_from_the_running_server(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
     config_file = tmp_path / "config.yaml"
     config_file.write_text(
         "server:\n  name: CLI Test\n  port: 8123\n  bind_address: 0.0.0.0\n",
@@ -999,6 +1040,7 @@ def test_pair_reports_an_unreachable_server(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
     config_file = tmp_path / "config.yaml"
     config_file.write_text(
         "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",

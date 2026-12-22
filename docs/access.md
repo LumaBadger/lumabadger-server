@@ -5,6 +5,12 @@ Pairing is mandatory, and the admin surface never listens on TCP.
 
 ## Pairing
 
+Run `lumabadger-server pair` on the Mac to issue a PIN. The command uses the
+admin socket when it serves the selected configuration, so it also works
+when the server listens only on a specific LAN address. If the socket is
+unavailable or belongs to another configuration, the HTTP fallback requires
+a loopback connection.
+
 Source browsing, media metadata, thumbnails, streaming, HLS, subtitles, and
 playback-history routes require a bearer token. Pairing is mandatory: request a
 six-digit PIN from the server host itself via `POST /api/v1/auth/pin`, then
