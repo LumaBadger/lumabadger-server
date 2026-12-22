@@ -6,6 +6,7 @@ line contains a secret. The source read probe lives here so the admin window
 can reuse it when it checks a source.
 """
 
+import json
 import os
 import platform
 import sqlite3
@@ -167,6 +168,33 @@ def _database_lines() -> list[str]:
     return lines
 
 
+def _identifier_store_lines() -> list[str]:
+    """Report aggregate metadata only, never stored paths or identifiers."""
+    lines: list[str] = []
+    try:
+        with runtime.identifier_store_path().open(encoding="utf-8") as store:
+            lines.append(f"Size: {human_size(os.fstat(store.fileno()).st_size)}")
+            payload = json.load(store)
+    except FileNotFoundError:
+        return ["State: missing"]
+    except OSError:
+        return [*lines, "State: unreadable"]
+    except (ValueError, RecursionError):
+        return [*lines, "State: invalid JSON"]
+
+    if not isinstance(payload, dict) or not isinstance(
+        payload.get("identifiers"), dict
+    ):
+        return [*lines, "State: invalid format"]
+    version = payload.get("version")
+    return [
+        *lines,
+        "State: readable",
+        f"Format version: {version if type(version) is int else 'unknown'}",
+        f"Entries: {len(payload['identifiers'])}",
+    ]
+
+
 def _storage_lines() -> list[str]:
     cache = runtime.cache_directory()
     transcode = runtime.transcode_directory()
@@ -234,6 +262,7 @@ def build_report(
         ),
         ReportSection("Media binaries", tuple(_binary_lines(config))),
         ReportSection("Database", tuple(_database_lines())),
+        ReportSection("media_identifiers.json", tuple(_identifier_store_lines())),
         ReportSection("Storage", tuple(_storage_lines())),
         ReportSection("Admin socket", tuple(_admin_socket_lines())),
         ReportSection("LaunchAgent", tuple(_launch_agent_lines())),

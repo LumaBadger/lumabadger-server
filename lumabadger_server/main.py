@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from lumabadger_server import __version__
+from lumabadger_server import __version__, runtime
 from lumabadger_server.admin.server import AdminServer
 from lumabadger_server.admin.service import create_admin_app
 from lumabadger_server.api.dependencies import DeviceAuthCache, create_auth_dependency
@@ -439,7 +439,7 @@ def _identifier_store_path(database_path: str | Path) -> Path | None:
     raw_path = str(database_path)
     if raw_path == ":memory:" or raw_path.startswith("file:"):
         return None
-    return Path(raw_path).expanduser().parent / "media_identifiers.json"
+    return runtime.identifier_store_path(Path(raw_path).expanduser())
 
 
 async def _purge_caches(config: AppConfig, roots: list[Path]) -> None:

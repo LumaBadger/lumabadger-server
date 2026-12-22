@@ -784,6 +784,9 @@ def test_status_doctor_prints_a_report_for_a_github_issue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config_file = tmp_path / "config.yaml"
+    (tmp_path / "media_identifiers.json").write_text(
+        '{"version":1,"identifiers":{"private-id":{"path":"private.mov"}}}'
+    )
     config_file.write_text(
         "server:\n  name: CLI Test\n  port: 8123\n  bind_address: 127.0.0.1\n"
         "sources:\n  - id: films\n    name: Films\n    path: /tmp\n",
@@ -824,6 +827,10 @@ def test_status_doctor_prints_a_report_for_a_github_issue(
     assert "Capability version: 6" in result.output
     assert "Read: readable" in result.output
     report = result.output.split("```text", 1)[1]
+    assert "== media_identifiers.json ==" in report
+    assert "Format version: 1" in report
+    assert "Entries: 1" in report
+    assert "private-id" not in report and "private.mov" not in report
     assert "Source 1" in report
     assert "CLI Test" not in report
     assert "films" not in report.casefold()

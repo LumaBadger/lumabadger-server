@@ -85,6 +85,7 @@ On macOS, LumaBadger isolates runtime, cache, and operational state inside
 ├── config/
 │   └── config.yaml          # Static server definitions, configured sources, port
 ├── database/
+│   ├── media_identifiers.json # Persistent opaque IDs for browsing across restarts
 │   └── lumabadger.db         # SQLite: pairing keys, playback history, resume positions
 ├── bin/
 │   ├── ffmpeg               # Pinned, checksum-verified helper binaries
@@ -95,7 +96,6 @@ On macOS, LumaBadger isolates runtime, cache, and operational state inside
 │   └── downloads/           # Offline conversion artifacts with expiry tracking
 ├── transcode/
 │   └── <session-uuid>/      # Isolated temp folders for HLS playlists and segments
-├── media_identifiers.json   # Persistent opaque IDs for browsing across restarts
 ├── logs/
 │   ├── server.log           # Rotating application log (5 MiB, five backups)
 │   └── server.error.log     # LaunchAgent/bootstrap stderr: startup crashes only

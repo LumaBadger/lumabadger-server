@@ -255,6 +255,7 @@ feature negotiation.
 by a diagnostics block ready to paste into a GitHub issue. It covers the
 package and capability versions, the configuration and its validation
 result, ffmpeg and ffprobe availability, the database integrity check,
+the state, size, format version and entry count of `media_identifiers.json`,
 cache and transcode directory sizes, the admin socket and its mode, the
 LaunchAgent state, and a read probe of every configured source
 (`readable`, `permission denied`, `missing`, or `not a directory`). The

@@ -16,7 +16,10 @@ def test_application_support_directory_honors_override(
     assert runtime.default_config_path() == tmp_path / "config" / "config.yaml"
     assert runtime.binary_directory() == tmp_path / "bin"
     assert runtime.admin_socket_path() == tmp_path / "admin.sock"
-    assert runtime.identifier_store_path() == tmp_path / "media_identifiers.json"
+    assert (
+        runtime.identifier_store_path()
+        == tmp_path / "database" / "media_identifiers.json"
+    )
     assert runtime.server_pid_path() == tmp_path / "server.pid"
 
 
