@@ -1,6 +1,6 @@
 # Access & Security
 
-OpenVideo is built for a trusted home network and does not terminate TLS itself.
+LumaBadger is built for a trusted home network and does not terminate TLS itself.
 Pairing is mandatory, and the admin surface never listens on TCP.
 
 ## Pairing
@@ -20,7 +20,7 @@ five failed guesses, the requesting client address is locked out for five
 minutes; other clients are unaffected. Both responses include the server's
 `server_id`, so clients can associate the PIN and token with the intended server.
 
-From the server host, `openvideo-server pair` requests the same PIN and prints
+From the server host, `lumabadger-server pair` requests the same PIN and prints
 it, so the admin window is not required. Only the token's SHA-256 digest is
 persisted.
 
@@ -33,12 +33,12 @@ affected entries immediately.
 Pairing is mandatory and cannot be disabled by configuration.
 `/api/v1/server/info` remains public and reports that pairing is required and
 whether a PIN is available. Request a PIN on the server host with
-`POST /api/v1/auth/pin` or `openvideo-server pair`.
+`POST /api/v1/auth/pin` or `lumabadger-server pair`.
 
 ## Discovery
 
 When `network.local_discovery` is enabled and the `zeroconf` dependency is
-available, the server advertises `_openvideo._tcp.local` via Bonjour with
+available, the server advertises `_lumabadger._tcp.local` via Bonjour with
 `server_id`, `version`, and `requires_auth` TXT records. Bonjour and the
 `GET /api/v1/server/endpoints` route only publish addresses from physical
 interfaces (Ethernet, Wi-Fi, Thunderbolt, USB). Virtual adapters such as VMware
@@ -48,9 +48,9 @@ list a reachable virtual or proxy address in `network.advertised_urls` instead.
 ## Administration
 
 The server process is the only writer of configuration, the database, and the
-caches. Administration is a presentation client: `openvideo-server admin` opens a
+caches. Administration is a presentation client: `lumabadger-server admin` opens a
 small native window (pywebview) whose JavaScript bridge calls the server over a
-private Unix socket at `~/Library/Application Support/OpenVideo/admin.sock`. The
+private Unix socket at `~/Library/Application Support/LumaBadger/admin.sock`. The
 socket is created with `0600` permissions and is never exposed on TCP, so there
 is no admin web surface reachable from the LAN and no CSRF or DNS-rebinding
 exposure. Closing the window exits the admin process; the server keeps running.
@@ -86,7 +86,7 @@ extra.
 
 ## Remote access and TLS
 
-OpenVideo Server serves plain HTTP and does not terminate TLS itself. For remote
+LumaBadger Server serves plain HTTP and does not terminate TLS itself. For remote
 access, terminate TLS at a reverse proxy (Caddy, nginx, or a similar tool) or
 connect over a private VPN overlay such as Tailscale.
 
@@ -119,7 +119,7 @@ on this server. Revoking the device removes its history. Renaming the Mac
 or server changes `server_id`. Pair again and download fresh copies for
 linked playback. Existing iOS files remain playable locally.
 
-For a proxy at `https://media.example.com/openvideo`, advertise that complete
+For a proxy at `https://media.example.com/lumabadger`, advertise that complete
 base URL in `network.advertised_urls`. Strip the prefix once upstream and
 forward authorization, range requests and partial responses. Verify pairing,
 browse, Direct Play, HLS playlists and segments, subtitles and downloads.

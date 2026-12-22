@@ -58,10 +58,10 @@ def test_validate_distribution_for_event(
             Path("CHANGELOG.md").write_text("## [Unreleased]\n")
             main()
         Path("CHANGELOG.md").write_text("## [1.0.0]\nRelease notes")
-    (dist / f"openvideo_server-{version}.tar.gz").touch()
+    (dist / f"lumabadger_server-{version}.tar.gz").touch()
     with pytest.raises(ValueError, match="Missing"):
         main()
-    (dist / f"openvideo_server-{version}-py3-none-any.whl").touch()
+    (dist / f"lumabadger_server-{version}-py3-none-any.whl").touch()
     main()
     assert Path("output").read_text() == f"version={version}\n"
     assert Path("release-notes.md").exists() != rehearsal

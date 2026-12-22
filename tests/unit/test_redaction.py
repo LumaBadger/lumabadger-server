@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from openvideo_server.redaction import redact_path
+from lumabadger_server.redaction import redact_path
 
 
 def test_redact_path_replaces_every_occurrence() -> None:

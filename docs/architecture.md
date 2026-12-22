@@ -14,7 +14,7 @@ and child processes executing `ffmpeg` and `ffprobe`.
                          HTTP/JSON API  |  HLS / Byte-Range Stream
                                         v
 +--------------------------------------------------------------------------+
-| OpenVideo Server (FastAPI / Uvicorn Runtime)                             |
+| LumaBadger Server (FastAPI / Uvicorn Runtime)                             |
 |                                                                          |
 |  +--------------------+   +--------------------+   +------------------+  |
 |  |   API Layer        |   | Virtual File       |   | Playback         |  |
@@ -35,7 +35,7 @@ and child processes executing `ffmpeg` and `ffprobe`.
 | Configuration & Cache       |               | Local Media Storage        |
 | ~/Library/Application Support|               | /Volumes/Media/...         |
 |   ├── config/config.yaml    |               | /Users/.../Movies          |
-|   ├── database/openvideo.db |               | (Configured Sources)       |
+|   ├── database/lumabadger.db |               | (Configured Sources)       |
 |   ├── cache/thumbnails/     |               +----------------------------+
 |   └── transcode/<session_id>|
 +-----------------------------+
@@ -73,19 +73,19 @@ and child processes executing `ffmpeg` and `ffprobe`.
    external sidecar files, converting text tracks into WebVTT for native iOS
    rendering.
 7. **Discovery service.** Broadcasts local service advertisements via Bonjour
-   (`_openvideo._tcp.local`) using `zeroconf`.
+   (`_lumabadger._tcp.local`) using `zeroconf`.
 
 ## Runtime layout
 
-On macOS, OpenVideo isolates runtime, cache, and operational state inside
-`~/Library/Application Support/OpenVideo/`:
+On macOS, LumaBadger isolates runtime, cache, and operational state inside
+`~/Library/Application Support/LumaBadger/`:
 
 ```text
-~/Library/Application Support/OpenVideo/
+~/Library/Application Support/LumaBadger/
 ├── config/
 │   └── config.yaml          # Static server definitions, configured sources, port
 ├── database/
-│   └── openvideo.db         # SQLite: pairing keys, playback history, resume positions
+│   └── lumabadger.db         # SQLite: pairing keys, playback history, resume positions
 ├── bin/
 │   ├── ffmpeg               # Pinned, checksum-verified helper binaries
 │   └── ffprobe
@@ -134,9 +134,9 @@ CREATE INDEX idx_playback_device ON playback_history(device_id);
 ## Source code layout
 
 ```text
-openvideo-server/
+lumabadger-server/
 ├── pyproject.toml               # Dependencies, Ruff, and pytest configs
-├── openvideo_server/
+├── lumabadger_server/
 │   ├── main.py                  # FastAPI app factory, lifespan, and routing
 │   ├── config.py                # Pydantic Settings & YAML configuration loader
 │   ├── cli.py                   # click command surface

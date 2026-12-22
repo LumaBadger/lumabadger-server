@@ -7,9 +7,9 @@ from pathlib import Path
 import httpx
 from fastapi import FastAPI
 
-from openvideo_server.core.security import hash_client_token
-from openvideo_server.storage.db import connect_database
-from openvideo_server.storage.repository import (
+from lumabadger_server.core.security import hash_client_token
+from lumabadger_server.storage.db import connect_database
+from lumabadger_server.storage.repository import (
     create_paired_device,
     get_device_by_token_hash,
 )

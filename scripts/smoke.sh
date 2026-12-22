@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Exercise only the isolated uv tool, including its installed Python modules.
 set -euo pipefail
-root=$(mktemp -d /tmp/ov-release.XXXXXXXX)
-export OPENVIDEO_HOME="$root/home" UV_TOOL_DIR="$root/tools" UV_TOOL_BIN_DIR="$root/bin"
+root=$(mktemp -d /tmp/lumabadger-release.XXXXXXXX)
+export LUMABADGER_HOME="$root/home" UV_TOOL_DIR="$root/tools" UV_TOOL_BIN_DIR="$root/bin"
 uv tool install --python 3.12 "$1"
 cd "$root"
-cli="$UV_TOOL_BIN_DIR/openvideo-server"
-python="$UV_TOOL_DIR/openvideo-server/bin/python"
-"$cli" --version | grep -Fx "openvideo-server $2"
+cli="$UV_TOOL_BIN_DIR/lumabadger-server"
+python="$UV_TOOL_DIR/lumabadger-server/bin/python"
+"$cli" --version | grep -Fx "lumabadger-server $2"
 "$cli" setup --non-interactive </dev/null
 "$cli" ffmpeg status
 "$python" - "$cli" <<'PY'
 import sys
 from pathlib import Path
-from openvideo_server import runtime
-from openvideo_server.macos.launch_agent import build_launch_agent_plist
+from lumabadger_server import runtime
+from lumabadger_server.macos.launch_agent import build_launch_agent_plist
 
 config = runtime.default_config_path()
 assert config.is_file()
@@ -41,9 +41,9 @@ import json
 import stat
 import sys
 from pathlib import Path
-from openvideo_server import runtime
-from openvideo_server.config import AppConfig
-from openvideo_server.discovery.bonjour import server_id_for
+from lumabadger_server import runtime
+from lumabadger_server.config import AppConfig
+from lumabadger_server.discovery.bonjour import server_id_for
 
 info = json.loads(Path("info.json").read_text())
 assert info["version"] == sys.argv[1], info

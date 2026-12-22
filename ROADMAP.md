@@ -1,6 +1,6 @@
 # ROADMAP — Path to v1.0
 
-How OpenVideo Server reaches a shippable **v1.0**. This file is the single
+How LumaBadger Server reaches a shippable **v1.0**. This file is the single
 prioritized checklist; `README.md` stays user-facing, `AGENTS.md` stays the
 rules for coding agents, and `docs/` stays the published documentation.
 
@@ -17,15 +17,15 @@ Legend: `[ ]` todo · `[x]` done · `[~]` decided, not implemented ·
 
 ## 0. Verified current state
 
-RC1 review on 2026-12-21. All 519 unit tests, the packaging test, Ruff, ty and workflow lint passed locally.
-The server and iOS copies of OpenAPI v11.5.0 and the TypeScript schemas matched.
+RC1 identity review on 2026-12-22. All 519 unit tests, the packaging test, Ruff, ty and workflow lint passed locally.
+The server and iOS copies of OpenAPI v11.5.1 and the TypeScript schemas matched.
 Local software encoding and an isolated wheel install passed. Physical-device and hosted checks remain open.
 
 - **License and metadata (done).** `LICENSE` (Apache-2.0), `NOTICE`, PEP 639
   `license`/`license-files` in `pyproject.toml`, `SECURITY.md`, and issue
   templates exist. README declares Apple Silicon only.
 - **Dynamic versioning (done).** `hatch-vcs` with `dynamic = ["version"]`,
-  `fallback-version = "0.9.4"`, generated `openvideo_server/_version.py`,
+  `fallback-version = "1.0.0rc1"`, generated `lumabadger_server/_version.py`,
   `--version` output, and the opt-in wheel packaging test.
 - **PR CI (done).** `.github/workflows/ci.yml` runs lockfile check, `actionlint`,
   `ruff`, `ty`, a Linux unit matrix for 3.12–3.15, and macOS 3.12/3.15 on
@@ -65,7 +65,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
   (15 → 26 → 27), so treat the floor as **macOS 15.0** and the ceiling as
   **macOS 27**. Record the floor in `pyproject.toml` classifiers and the README;
   verify that pywebview and the pinned ffmpeg builds actually support 15.0.
-- **Channel:** PyPI (`openvideo-server`), Trusted Publishing (OIDC), no stored
+- **Channel:** PyPI (`lumabadger-server`), Trusted Publishing (OIDC), no stored
   token. `git+tag` is the secondary channel for pre-release builds.
 - **Distribution:** `uv tool install`; no PyInstaller, `.app`, Docker, or App
   Store. FFmpeg is downloaded and verified at runtime, never redistributed.
@@ -110,6 +110,10 @@ Local software encoding and an isolated wheel install passed. Physical-device an
       production tag without matching evidence fails closed. Verify actual
       release and post-install jobs during rollout. (ops)
 
+- [x] Implement the LumaBadger package, isolated runtime and discovery identity.
+- [ ] Confirm public Pages, organization rules and both new Trusted Publisher
+      registrations after transfer. Test a fresh pairing with LumaBadger Player.
+
 ### 2.3 Repository protections `(ops)`
 
 - [x] Review community files, RC1 notes and security policy. Keep private
@@ -134,7 +138,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
       library; reads fail with `EPERM`. Catch `PermissionError` in the browser
       layer and return a specific message naming the binary path and Full Disk
       Access instead of a generic 500. Verify on a fresh account.
-      Done: `openvideo_server/macos/tcc.py` detects protected areas and builds
+      Done: `lumabadger_server/macos/tcc.py` detects protected areas and builds
       the Full Disk Access message, `core/browser.py` raises
       `SourcePermissionError`, and `api/privacy.py` maps it to `403` on the
       source, media, and playback routes. The message names only the server
@@ -159,17 +163,17 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 - [x] README quick start for the real PyPI path, ahead of the from-checkout
       instructions:
       ```bash
-      uv tool install "openvideo-server[ui]"
-      openvideo-server setup
-      openvideo-server agent install
+      uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+      lumabadger-server setup
+      lumabadger-server agent install
       ```
       with the `git+tag` form as the alternative for unreleased builds.
       Done: `README.md` and `docs/install.md` lead with the PyPI install and
       keep the `git+tag` and checkout forms as the alternatives.
-- [x] Add `openvideo-server upgrade`: run `uv tool upgrade`, re-run
+- [x] Add `lumabadger-server upgrade`: run `uv tool upgrade`, re-run
       `ffmpeg update` when the pinned version changed, then restart the agent —
       one command, no documentation required.
-      Done: `openvideo_server/upgrade.py` and the `upgrade` command upgrade the
+      Done: `lumabadger_server/upgrade.py` and the `upgrade` command upgrade the
       uv tool, refresh the managed binaries with the new code when the pinned
       build changed, and restart the LaunchAgent when it is installed.
 - [x] Document the three upgrade mechanics: `uv tool upgrade` replaces the shim;
@@ -177,7 +181,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
       new one.
       Done: `docs/install.md` explains the three steps and the README repeats
       the short version.
-- [x] Document pinning and rollback: `openvideo-server==X.Y.Z`, and that the
+- [x] Document pinning and rollback: `lumabadger-server==X.Y.Z`, and that the
       `[ui]` extra must be repeated on reinstall or the window dependencies
       disappear.
       Done: `docs/install.md` covers pinning, rollback, and repeating the extra;
@@ -251,8 +255,8 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 - [ ] Install the built wheel on a clean Mac, configure a source, install the
       LaunchAgent and reboot. Verify pairing, admin access, protected-folder
-      diagnostics and managed FFmpeg download failure recovery. Upgrade from
-      the previous release and confirm settings, pairings and overrides survive.
+      diagnostics and managed FFmpeg download failure recovery. Test upgrade between LumaBadger builds. Verify settings, pairings
+      and overrides survive. OpenVideo state is outside this installation.
 - [ ] Use real media outside the offline unit suite. Exercise MP4 Direct Play,
       MKV remux, DTS audio conversion, AVI/WMV with odd dimensions, FLAC,
       Opus, embedded and sidecar subtitles, corrupt input and long videos.

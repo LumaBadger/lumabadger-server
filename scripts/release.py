@@ -33,7 +33,7 @@ def release_notes(changelog: str, version: str) -> str:
 
 def check_build(dist: Path, version: str) -> None:
     for suffix in ("-py3-none-any.whl", ".tar.gz"):
-        expected = dist / f"openvideo_server-{version}{suffix}"
+        expected = dist / f"lumabadger_server-{version}{suffix}"
         if not expected.is_file():
             raise ValueError(f"Missing expected distribution {expected.name}")
     if len([p for p in dist.iterdir() if not p.name.startswith(".")]) != 2:

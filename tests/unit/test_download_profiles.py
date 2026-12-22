@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server.media.downloads import (
+from lumabadger_server.media.downloads import (
     DownloadError,
     build_conversion_arguments,
     parse_progress_line,
     resolve_download_profile,
     source_fingerprint,
 )
-from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
+from lumabadger_server.media.probe import MediaProbeResult, MediaStreamInfo
 
 
 def _probe(

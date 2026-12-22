@@ -1,7 +1,7 @@
-# OpenVideo Server example configuration.
+# LumaBadger Server example configuration.
 #
 # Copy this file to `config.yaml` (or any path) and pass it at startup:
-#   uv run openvideo-server --config example.config
+#   uv run lumabadger-server --config example.config
 #
 # This is YAML. Every field is optional and falls back to the default shown
 # below. Unknown keys are rejected (the config models forbid extra fields).
@@ -20,7 +20,7 @@ server:
   bind_address: "0.0.0.0"
 
 network:
-  # Advertise the server on the LAN as `_openvideo._tcp.local` via Bonjour/
+  # Advertise the server on the LAN as `_lumabadger._tcp.local` via Bonjour/
   # zeroconf (requires the optional `zeroconf` dependency). Purely discovery;
   # it does not affect whether clients can connect.
   local_discovery: true

@@ -1,6 +1,6 @@
 # API Contract
 
-This directory owns the public HTTP contract for OpenVideo Server. The local
+This directory owns the public HTTP contract for LumaBadger Server. The local
 admin application runs on a private Unix domain socket and is intentionally not
 part of this contract.
 

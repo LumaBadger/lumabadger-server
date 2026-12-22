@@ -12,11 +12,11 @@ import pytest
 from fastapi import FastAPI
 from support import TEST_DEVICE_ID, authed_client_for, ensure_test_device
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
-from openvideo_server.core.browser import EntryKind
-from openvideo_server.main import create_app
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import upsert_playback_progress
+from lumabadger_server.config import AppConfig, NetworkConfig, SourceConfig
+from lumabadger_server.core.browser import EntryKind
+from lumabadger_server.main import create_app
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import upsert_playback_progress
 
 
 @pytest.mark.asyncio

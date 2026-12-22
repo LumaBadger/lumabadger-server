@@ -2,12 +2,12 @@
 
 `config.yaml` is parsed by `pydantic` and validated strictly: unknown keys and
 out-of-range values are rejected at startup, so a typo fails loudly instead of
-being silently ignored. `openvideo-server setup` writes a default file to
-`~/Library/Application Support/OpenVideo/config/config.yaml`; `OPENVIDEO_HOME`
+being silently ignored. `lumabadger-server setup` writes a default file to
+`~/Library/Application Support/LumaBadger/config/config.yaml`; `LUMABADGER_HOME`
 relocates the Application Support root, and `--config <path>` on any command
 points at a different file.
 
-`openvideo-server setup` can write the common settings for you: at the end of
+`lumabadger-server setup` can write the common settings for you: at the end of
 the command it offers a short wizard for the server name, bind address and
 port, local network discovery, and one or more readable media folders. Press Return to finish adding folders. Use `setup --non-interactive` to skip prompts. It edits the
 same `config.yaml`, so the admin window can still change everything later.
@@ -18,7 +18,7 @@ and version `1` files are migrated in memory. Loading does not rewrite the
 file. A config with a version newer than the server supports is rejected.
 
 Settings are read once at startup. After editing the file by hand or saving from
-the admin window, restart the server (`openvideo-server agent restart` for the
+the admin window, restart the server (`lumabadger-server agent restart` for the
 LaunchAgent) to apply them. The admin window writes a `.bak` copy of the previous
 file and shows a banner while the file on disk differs from the running
 configuration. When the server can restart itself (the LaunchAgent, or a
@@ -95,7 +95,7 @@ logging:
 
 | Key | Type | Default | Purpose |
 |---|---|---|---|
-| `name` | string | `OpenVideo Server` | Name shown to clients. Anything after the first dot is ignored, and whitespace becomes hyphens in the Bonjour instance name. It is also an input to the stable `server_id`. |
+| `name` | string | `LumaBadger Server` | Name shown to clients. Anything after the first dot is ignored, and whitespace becomes hyphens in the Bonjour instance name. It is also an input to the stable `server_id`. |
 | `port` | integer, 1-65535 | `8080` | TCP port for the REST API, HLS playlists, and segments. |
 | `bind_address` | string | `0.0.0.0` | Interface passed to uvicorn. `0.0.0.0` listens on every interface; `127.0.0.1` restricts the listener to this Mac. Reachability is still governed by `network.*`. |
 
@@ -103,7 +103,7 @@ logging:
 
 | Key | Type | Default | Purpose |
 |---|---|---|---|
-| `local_discovery` | boolean | `true` | Advertise `_openvideo._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
+| `local_discovery` | boolean | `true` | Advertise `_lumabadger._tcp.local` over Bonjour with `server_id`, `version`, and `requires_auth` TXT records so clients can find the server. |
 | `remote_access_enabled` | boolean | `true` | When `false`, direct requests from other devices receive `403`. This does not change which network interfaces the server listens on; `bind_address` controls that. |
 | `trusted_proxies` | list of IPs/CIDRs | `[]` | Reverse proxies allowed to supply the client address through `X-Forwarded-For`/`X-Real-IP`. Only these peers have their headers trusted, and loopback-only actions (PIN issuance) use the forwarded address. Catch-all ranges such as `0.0.0.0/0` and `::/0` are rejected. |
 | `advertised_urls` | list of absolute URLs | `[]` | Client-facing base URLs for a reverse proxy, Tailscale, or DDNS, returned to paired clients by `GET /api/v1/server/endpoints`. Each must be `http`/`https` with a host and no credentials, query, or fragment; a path prefix is allowed and a trailing slash is stripped. Exact duplicates after normalization are rejected. The server never checks reachability. Use it to advertise a virtual or VPN interface address that automatic LAN discovery intentionally skips. |
@@ -176,16 +176,16 @@ inside a configured source. The `/api/v1/sources` response reports
 | `ffprobe` | string or null | `null` | Absolute path to an `ffprobe` binary. |
 
 Each binary is resolved in this order: the `binaries.*` override, the managed
-copy in `~/Library/Application Support/OpenVideo/bin/`, then `PATH`. Use
-`openvideo-server ffmpeg status`, `openvideo-server ffmpeg install --force`, or
-`openvideo-server ffmpeg update` to inspect or refresh the managed copies.
+copy in `~/Library/Application Support/LumaBadger/bin/`, then `PATH`. Use
+`lumabadger-server ffmpeg status`, `lumabadger-server ffmpeg install --force`, or
+`lumabadger-server ffmpeg update` to inspect or refresh the managed copies.
 The server also refreshes the managed copies on startup when the installed
 build predates the pinned one. An override is never replaced by that refresh.
 
 Managed builds are published for macOS on Apple Silicon only. On any other
 platform (Intel macOS, Linux, or Windows) there is no managed build to
 download: install `ffmpeg` and `ffprobe` on `PATH`, or set `binaries.ffmpeg`
-and `binaries.ffprobe` to your own copies. `openvideo-server ffmpeg status`
+and `binaries.ffprobe` to your own copies. `lumabadger-server ffmpeg status`
 reports the platform note when no managed build applies.
 
 The managed downloads are pinned to one build per architecture. When that
@@ -201,10 +201,10 @@ managed download.
 |---|---|---|---|
 | `level` | string | `INFO` | Log level for the application and Uvicorn loggers. Accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` (case-insensitive). Use `DEBUG` for probe results, ffmpeg command lines, cache hits, and per-request routing detail. |
 
-Server logs are written to `~/Library/Application Support/OpenVideo/logs/server.log`.
+Server logs are written to `~/Library/Application Support/LumaBadger/logs/server.log`.
 The file rotates at 5 MiB and keeps five backups. A foreground run on a terminal
 also prints the same records. The `--log-level` command-line option overrides
-this value for the current invocation, and the `OPENVIDEO_LOG_LEVEL` environment
+this value for the current invocation, and the `LUMABADGER_LOG_LEVEL` environment
 variable is used when neither is set. The level applies to the
-`openvideo_server` logger and Uvicorn's error and access loggers, so startup,
+`lumabadger_server` logger and Uvicorn's error and access loggers, so startup,
 shutdown, and request logs share one destination.

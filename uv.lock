@@ -306,7 +306,7 @@ wheels = [
 ]
 
 [[package]]
-name = "openvideo-server"
+name = "lumabadger-server"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

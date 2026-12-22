@@ -16,10 +16,10 @@ import pytest
 import yaml
 from fastapi import FastAPI
 
-from openvideo_server import __version__, cli, upgrade
-from openvideo_server.media import binaries
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import (
+from lumabadger_server import __version__, cli, upgrade
+from lumabadger_server.media import binaries
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import (
     create_paired_device,
     upsert_playback_progress,
 )
@@ -74,7 +74,7 @@ def test_configure_logging_writes_a_rotating_file(
     monkeypatch.setattr(cli.sys, "stderr", io.StringIO())
     log_file = tmp_path / "logs" / "server.log"
     root = logging.getLogger()
-    logger_names = ("openvideo_server", "uvicorn", "uvicorn.error", "uvicorn.access")
+    logger_names = ("lumabadger_server", "uvicorn", "uvicorn.error", "uvicorn.access")
     previous_levels = {name: logging.getLogger(name).level for name in logger_names}
     previous_root_level = root.level
 
@@ -90,10 +90,10 @@ def test_configure_logging_writes_a_rotating_file(
         assert isinstance(handlers[0], RotatingFileHandler)
         assert handlers[0].maxBytes == 5 * 1024 * 1024
         assert handlers[0].backupCount == 5
-        assert logging.getLogger("openvideo_server").level == logging.DEBUG
+        assert logging.getLogger("lumabadger_server").level == logging.DEBUG
         assert logging.getLogger("uvicorn.access").level == logging.DEBUG
 
-        logging.getLogger("openvideo_server").debug("diagnostic probe")
+        logging.getLogger("lumabadger_server").debug("diagnostic probe")
         handlers[0].flush()
         assert "diagnostic probe" in log_file.read_text(encoding="utf-8")
     finally:
@@ -127,7 +127,7 @@ def test_version_reports_package_config_and_ffmpeg(
 
     assert result.exit_code == 0, result.output
     assert result.output.splitlines() == [
-        f"openvideo-server {__version__}",
+        f"lumabadger-server {__version__}",
         f"Configuration: {config_file} (present)",
         f"ffmpeg: 9.1 at {tmp_path / 'ffmpeg'}",
     ]
@@ -338,7 +338,7 @@ def test_install_agent_alias_still_installs_the_launch_agent(
 ) -> None:
     config_file = tmp_path / "config.yaml"
     config_file.write_text("server:\n  port: 8123\n", encoding="utf-8")
-    plist_path = tmp_path / "com.openvideo.server.plist"
+    plist_path = tmp_path / "com.lumabadger.server.plist"
     calls: list[tuple[Path, Path | None]] = []
 
     def fake_install(
@@ -404,7 +404,7 @@ def test_server_background_starts_a_detached_process(
     assert command == [
         sys.executable,
         "-m",
-        "openvideo_server.cli",
+        "lumabadger_server.cli",
         "--config",
         str(config_file.resolve()),
         "server",
@@ -461,7 +461,7 @@ def test_server_stop_terminates_the_recorded_process(
 
     def fake_command(pid: int) -> str | None:
         if running:
-            return "python -m openvideo_server.cli server"
+            return "python -m lumabadger_server.cli server"
         return None
 
     def fake_kill(pid: int, signal_number: int) -> None:
@@ -477,7 +477,7 @@ def test_server_stop_terminates_the_recorded_process(
     assert result.exit_code == 0, result.output
     assert signals == [(4321, signal.SIGTERM)]
     assert not pid_path.exists()
-    assert "Stopped the background OpenVideo server (pid 4321)." in result.output
+    assert "Stopped the background LumaBadger server (pid 4321)." in result.output
 
 
 def test_server_stop_removes_a_stale_pid_file(
@@ -522,7 +522,7 @@ def test_server_stop_refuses_to_kill_an_unrelated_process(
     result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
 
     assert result.exit_code == 1
-    assert "is not an OpenVideo server" in result.output
+    assert "is not a LumaBadger server" in result.output
 
 
 def test_server_stop_refuses_when_the_process_table_cannot_be_read(
@@ -594,7 +594,7 @@ def test_server_stop_reports_when_nothing_is_running(
     result = click.testing.CliRunner().invoke(cli.main, ["server", "stop"])
 
     assert result.exit_code == 0, result.output
-    assert "No background OpenVideo server is running." in result.output
+    assert "No background LumaBadger server is running." in result.output
 
 
 def test_server_restart_stops_then_starts_the_background_server(
@@ -651,7 +651,7 @@ def test_status_reports_running_server_and_database(
         "  - id: extras\n    name: Extras\n    path: /tmp\n    enabled: false\n",
         encoding="utf-8",
     )
-    database_path = tmp_path / "openvideo.db"
+    database_path = tmp_path / "lumabadger.db"
     asyncio.run(initialize_database(database_path))
     asyncio.run(_seed_database(database_path))
     monkeypatch.setattr(cli.runtime, "database_path", lambda: database_path)
@@ -666,7 +666,7 @@ def test_status_reports_running_server_and_database(
     monkeypatch.setattr(
         cli,
         "_server_process_command",
-        lambda pid: "python -m openvideo_server.cli server",
+        lambda pid: "python -m lumabadger_server.cli server",
     )
     probed: list[str] = []
 
@@ -711,7 +711,7 @@ def test_status_reports_stopped_server(
     monkeypatch.setattr(
         cli.runtime,
         "database_path",
-        lambda: tmp_path / "openvideo.db",
+        lambda: tmp_path / "lumabadger.db",
     )
     monkeypatch.setattr(
         cli.runtime,
@@ -754,7 +754,7 @@ def test_status_rejects_invalid_configuration(
     monkeypatch.setattr(
         cli.runtime,
         "database_path",
-        lambda: tmp_path / "openvideo.db",
+        lambda: tmp_path / "lumabadger.db",
     )
     monkeypatch.setattr(
         cli.runtime,
@@ -1019,7 +1019,7 @@ def test_pair_reports_an_unreachable_server(
     )
 
     assert result.exit_code == 1
-    assert "Could not reach the OpenVideo server" in result.output
+    assert "Could not reach the LumaBadger server" in result.output
     assert "Connection refused" in result.output
 
 
@@ -1031,7 +1031,7 @@ def test_upgrade_prints_the_outcome(
         previous_version="0.8.0",
         new_version="0.9.0",
         agent_restarted=True,
-        messages=["Upgraded openvideo-server 0.8.0 to 0.9.0"],
+        messages=["Upgraded lumabadger-server 0.8.0 to 0.9.0"],
     )
 
     async def fake_upgrade(**kwargs: object) -> upgrade.UpgradeOutcome:
@@ -1042,7 +1042,7 @@ def test_upgrade_prints_the_outcome(
     result = click.testing.CliRunner().invoke(cli.main, ["upgrade"])
 
     assert result.exit_code == 0, result.output
-    assert "Upgraded openvideo-server 0.8.0 to 0.9.0" in result.output
+    assert "Upgraded lumabadger-server 0.8.0 to 0.9.0" in result.output
 
 
 def test_upgrade_reports_a_failure(
@@ -1050,7 +1050,7 @@ def test_upgrade_reports_a_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def _fail(**kwargs: object) -> upgrade.UpgradeOutcome:
-        raise upgrade.UpgradeError("OpenVideo Server is not installed as a uv tool")
+        raise upgrade.UpgradeError("LumaBadger Server is not installed as a uv tool")
 
     monkeypatch.setattr(cli, "upgrade_installed_tool", _fail)
 

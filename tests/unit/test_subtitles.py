@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from openvideo_server.media.subtitles import (
+from lumabadger_server.media.subtitles import (
     SubtitleError,
     convert_subtitle_to_webvtt,
 )
@@ -78,7 +78,7 @@ async def test_subtitle_conversion_reports_failure_and_cleans_temporary_file(
                 cache_directory=tmp_path / "subtitles",
             )
 
-    assert list((tmp_path / "subtitles").rglob(".openvideo-*")) == []
+    assert list((tmp_path / "subtitles").rglob(".lumabadger-*")) == []
 
 
 @pytest.mark.asyncio

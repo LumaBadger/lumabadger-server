@@ -1,5 +1,7 @@
 # API (v1 REST)
 
+Contract 11.5.1 updates branding and source paths. The HTTP API and capability version 6 are unchanged. Discover servers via `_lumabadger._tcp` and pair again.
+
 All path parameters refer to opaque IDs to prevent path leakage.
 
 Media, browsing, thumbnail, streaming, subtitle, playback, download, and history
@@ -9,9 +11,9 @@ routes always require a bearer token. See
 [Access & Security](access.md) for the pairing flow.
 
 The canonical machine-readable contract is
-[`contracts/openapi.yaml`](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/openapi.yaml);
+[`contracts/openapi.yaml`](https://github.com/LumaBadger/lumabadger-server/blob/master/contracts/openapi.yaml);
 contract history is in
-[`contracts/CHANGELOG.md`](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/CHANGELOG.md).
+[`contracts/CHANGELOG.md`](https://github.com/LumaBadger/lumabadger-server/blob/master/contracts/CHANGELOG.md).
 This page is the human-readable companion. If they disagree, the OpenAPI
 document wins.
 
@@ -244,7 +246,7 @@ streaming. Acknowledging and deleting return no content. Clients should poll
 
 See [Configuration](configuration.md#download) for the download limits. The
 canonical download contract is the download operations in the
-[OpenAPI document](https://github.com/isaiah1112/openvideo-server/blob/master/contracts/openapi.yaml):
+[OpenAPI document](https://github.com/LumaBadger/lumabadger-server/blob/master/contracts/openapi.yaml):
 `POST /api/v1/downloads` (202 for a new job, 200 for a reused active one),
 `GET /api/v1/downloads/{job_id}` for polling, `GET /api/v1/downloads/{job_id}/file`
 for the artifact, `POST /api/v1/downloads/{job_id}/acknowledge`, and

@@ -31,5 +31,5 @@
 - [ ] API contract changes update `contracts/openapi.yaml`, `contracts/types.ts`,
       the contract changelog, and `capability_version` when needed.
 - [ ] No secrets, tokens, PINs, or private media paths are included.
-- [ ] I have read the [contributing guide](https://github.com/isaiah1112/openvideo-server/blob/master/CONTRIBUTING.md) and
-      [code of conduct](https://github.com/isaiah1112/openvideo-server/blob/master/CODE_OF_CONDUCT.md).
+- [ ] I have read the [contributing guide](https://github.com/LumaBadger/lumabadger-server/blob/master/CONTRIBUTING.md) and
+      [code of conduct](https://github.com/LumaBadger/lumabadger-server/blob/master/CODE_OF_CONDUCT.md).

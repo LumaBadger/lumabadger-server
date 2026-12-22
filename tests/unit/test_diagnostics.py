@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server import diagnostics
-from openvideo_server.config import AppConfig
-from openvideo_server.media import binaries
+from lumabadger_server import diagnostics
+from lumabadger_server.config import AppConfig
+from lumabadger_server.media import binaries
 
 
 def test_human_size_formats_bytes_kilobytes_and_megabytes() -> None:
@@ -50,11 +50,11 @@ def test_probe_source_reports_permission_denied(
 
 
 def test_database_integrity_reports_a_missing_database(tmp_path: Path) -> None:
-    assert diagnostics.database_integrity(tmp_path / "openvideo.db") == "missing"
+    assert diagnostics.database_integrity(tmp_path / "lumabadger.db") == "missing"
 
 
 def test_database_integrity_reports_ok_for_a_healthy_database(tmp_path: Path) -> None:
-    database_path = tmp_path / "openvideo.db"
+    database_path = tmp_path / "lumabadger.db"
     connection = sqlite3.connect(database_path)
     connection.execute("CREATE TABLE example (id INTEGER PRIMARY KEY)")
     connection.commit()

@@ -10,16 +10,16 @@ import pytest
 from fastapi import FastAPI
 from support import TEST_DEVICE_ID, authed_client_for, ensure_test_device
 
-from openvideo_server.config import (
+from lumabadger_server.config import (
     AppConfig,
     DownloadConfig,
     NetworkConfig,
     SourceConfig,
 )
-from openvideo_server.main import create_app
-from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import DownloadJob, create_download_job
+from lumabadger_server.main import create_app
+from lumabadger_server.media.probe import MediaProbeResult, MediaStreamInfo
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import DownloadJob, create_download_job
 
 
 def _probe_result() -> MediaProbeResult:
@@ -61,14 +61,14 @@ async def test_download_route_lifecycle(
     (source_path / "clip.mkv").write_bytes(b"source-bytes")
     app = _app(tmp_path, source_path)
     monkeypatch.setattr(
-        "openvideo_server.api.routes_downloads.probe_media", _fake_probe
+        "lumabadger_server.api.routes_downloads.probe_media", _fake_probe
     )
     monkeypatch.setattr(
-        "openvideo_server.core.download_manager._executable_available",
+        "lumabadger_server.core.download_manager._executable_available",
         lambda _: True,
     )
     monkeypatch.setattr(
-        "openvideo_server.core.download_manager.disk_space_available",
+        "lumabadger_server.core.download_manager.disk_space_available",
         lambda *_: True,
     )
     app.state.download_manager._runner = _fake_runner
@@ -148,7 +148,7 @@ async def test_download_route_rejects_unconvertible_and_unknown_media(
     (source_path / "cover.jpg").write_bytes(b"image")
     app = _app(tmp_path, source_path)
     monkeypatch.setattr(
-        "openvideo_server.api.routes_downloads.probe_media", _fake_probe
+        "lumabadger_server.api.routes_downloads.probe_media", _fake_probe
     )
     image_id = app.state.browser.browse_source("films").entries[0].id
 
@@ -183,14 +183,14 @@ async def test_download_route_preserves_domain_error_code(
         download=DownloadConfig(max_active_jobs_per_device=1),
     )
     monkeypatch.setattr(
-        "openvideo_server.api.routes_downloads.probe_media", _fake_probe
+        "lumabadger_server.api.routes_downloads.probe_media", _fake_probe
     )
     monkeypatch.setattr(
-        "openvideo_server.core.download_manager._executable_available",
+        "lumabadger_server.core.download_manager._executable_available",
         lambda _: True,
     )
     monkeypatch.setattr(
-        "openvideo_server.core.download_manager.disk_space_available",
+        "lumabadger_server.core.download_manager.disk_space_available",
         lambda *_: True,
     )
     gate = asyncio.Event()
@@ -358,14 +358,14 @@ async def test_download_route_accepts_only_explicit_renditions(
         download=DownloadConfig(max_active_jobs_per_device=10),
     )
     monkeypatch.setattr(
-        "openvideo_server.api.routes_downloads.probe_media", _fake_probe
+        "lumabadger_server.api.routes_downloads.probe_media", _fake_probe
     )
     monkeypatch.setattr(
-        "openvideo_server.core.download_manager._executable_available",
+        "lumabadger_server.core.download_manager._executable_available",
         lambda _: True,
     )
     monkeypatch.setattr(
-        "openvideo_server.core.download_manager.disk_space_available",
+        "lumabadger_server.core.download_manager.disk_space_available",
         lambda *_: True,
     )
     app.state.download_manager._runner = _fake_runner

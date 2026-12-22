@@ -110,4 +110,4 @@ jobs:
       - name: Install from PyPI and probe the running server
         env:
           VERSION: ${{ needs.release.outputs.version }}
-        run: bash scripts/smoke.sh "openvideo-server==$VERSION" "$VERSION"
+        run: bash scripts/smoke.sh "lumabadger-server==$VERSION" "$VERSION"

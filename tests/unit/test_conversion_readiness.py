@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from openvideo_server.core import conversion_readiness
-from openvideo_server.core.conversion_readiness import (
+from lumabadger_server.core import conversion_readiness
+from lumabadger_server.core.conversion_readiness import (
     ConversionReadiness,
     probe_conversion_readiness,
 )

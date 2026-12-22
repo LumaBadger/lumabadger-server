@@ -11,16 +11,16 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from openvideo_server.config import (
+from lumabadger_server.config import (
     AppConfig,
     NetworkConfig,
     PairingConfig,
     SourceConfig,
 )
-from openvideo_server.core.security import hash_client_token
-from openvideo_server.discovery.bonjour import server_id_for
-from openvideo_server.main import create_app
-from openvideo_server.storage.db import connect_database
+from lumabadger_server.core.security import hash_client_token
+from lumabadger_server.discovery.bonjour import server_id_for
+from lumabadger_server.main import create_app
+from lumabadger_server.storage.db import connect_database
 
 LOOPBACK_CLIENT = ("127.0.0.1", 40000)
 REMOTE_CLIENT = ("203.0.113.5", 40000)
@@ -161,7 +161,7 @@ async def test_issue_pin_returns_six_digit_pin_and_reports_availability(
         "expires_in_seconds",
     }
     assert body["server_id"] == info.json()["server_id"]
-    assert body["server_id"] == server_id_for("OpenVideo Server")
+    assert body["server_id"] == server_id_for("LumaBadger Server")
     assert len(body["pin"]) == 6
     assert body["pin"].isdigit()
     assert 0 < body["expires_in_seconds"] <= 300
@@ -175,7 +175,7 @@ async def test_issuing_pin_is_logged_without_the_pin(
 ) -> None:
     app, _ = _make_app(tmp_path)
 
-    with caplog.at_level(logging.INFO, logger="openvideo_server.api.routes_auth"):
+    with caplog.at_level(logging.INFO, logger="lumabadger_server.api.routes_auth"):
         async with _client_for(app) as client:
             response = await client.post("/api/v1/auth/pin")
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server.media import binaries
+from lumabadger_server.media import binaries
 
 
 def _archive(name: str, content: bytes) -> bytes:

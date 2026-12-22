@@ -7,6 +7,12 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
 
 ## [1.0.0rc1] - 2026-12-21
 
+### New installation required
+
+- OpenVideo Server is now LumaBadger Server. Install `lumabadger-server`
+  separately and run setup. Storage, Bonjour and pairing identities are new.
+  Old releases and local files remain separate. Use LumaBadger Player.
+
 ### Added
 
 - Show a warning for each unavailable source after saving admin settings.
@@ -30,5 +36,5 @@ PEP 440 package version. API revisions are tracked in [the contract changelog](c
   bypass scaling. Smaller sources keep their original resolution.
 - Keep the local `info/` virtual environment out of source distributions.
 
-[Unreleased]: https://github.com/isaiah1112/openvideo-server/compare/v1.0.0-rc.1...HEAD
-[1.0.0rc1]: https://github.com/isaiah1112/openvideo-server/compare/v0.9.4...v1.0.0-rc.1
+[Unreleased]: https://github.com/LumaBadger/lumabadger-server/compare/v1.0.0-rc.1...HEAD
+[1.0.0rc1]: https://github.com/LumaBadger/lumabadger-server/compare/v0.9.4...v1.0.0-rc.1

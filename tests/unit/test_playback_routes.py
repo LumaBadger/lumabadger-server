@@ -14,8 +14,8 @@ import pytest
 from fastapi import FastAPI
 from support import authed_client_for
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
-from openvideo_server.main import create_app
+from lumabadger_server.config import AppConfig, NetworkConfig, SourceConfig
+from lumabadger_server.main import create_app
 
 
 class _FakeProcess:
@@ -90,7 +90,7 @@ async def test_playback_routes_start_serve_and_delete_hls_session(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.DEBUG, logger="openvideo_server.api.routes_playback")
+    caplog.set_level(logging.DEBUG, logger="lumabadger_server.api.routes_playback")
     source_path = tmp_path / "media"
     source_path.mkdir()
     (source_path / "clip.mp4").write_bytes(b"media")

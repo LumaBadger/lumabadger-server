@@ -6,8 +6,8 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from openvideo_server import setup_wizard
-from openvideo_server.config import AppConfig, load_config
+from lumabadger_server import setup_wizard
+from lumabadger_server.config import AppConfig, load_config
 
 
 def _write_config(path: Path) -> Path:
@@ -42,7 +42,7 @@ def test_default_server_name_falls_back_when_the_hostname_is_blank(
 ) -> None:
     monkeypatch.setattr(setup_wizard.socket, "gethostname", lambda: "   ")
 
-    assert setup_wizard.default_server_name() == "OpenVideo Server"
+    assert setup_wizard.default_server_name() == "LumaBadger Server"
 
 
 def test_unescape_dragged_path_handles_escaped_spaces_and_quotes() -> None:
@@ -116,7 +116,7 @@ def test_apply_basic_settings_adds_the_media_source(tmp_path: Path) -> None:
     updated = setup_wizard.apply_basic_settings(
         AppConfig(),
         setup_wizard.BasicSettings(
-            server_name="OpenVideo",
+            server_name="LumaBadger",
             bind_address="0.0.0.0",
             port=8080,
             local_discovery=True,
@@ -146,7 +146,7 @@ def test_apply_basic_settings_keeps_source_ids_unique(tmp_path: Path) -> None:
     updated = setup_wizard.apply_basic_settings(
         config,
         setup_wizard.BasicSettings(
-            server_name="OpenVideo",
+            server_name="LumaBadger",
             bind_address="0.0.0.0",
             port=8080,
             local_discovery=True,
@@ -167,7 +167,7 @@ def test_offer_basic_setup_skips_when_the_terminal_is_not_interactive(
     )
 
     assert setup_wizard.offer_basic_setup(config_path) is False
-    assert load_config(config_path).server.name == "OpenVideo Server"
+    assert load_config(config_path).server.name == "LumaBadger Server"
 
 
 def test_offer_basic_setup_declines_when_the_user_says_no(
@@ -189,7 +189,7 @@ def test_offer_basic_setup_declines_when_the_user_says_no(
     assert "Would you like me to help you configure some basic settings?" in (
         result.output
     )
-    assert load_config(config_path).server.name == "OpenVideo Server"
+    assert load_config(config_path).server.name == "LumaBadger Server"
 
 
 def test_offer_basic_setup_writes_the_answers(

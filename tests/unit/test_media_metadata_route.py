@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI
 from support import authed_client_for
 
-from openvideo_server.config import AppConfig, NetworkConfig, SourceConfig
-from openvideo_server.main import create_app
+from lumabadger_server.config import AppConfig, NetworkConfig, SourceConfig
+from lumabadger_server.main import create_app
 
 _PROBE_OUTPUT = b"""
 {

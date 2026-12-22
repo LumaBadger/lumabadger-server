@@ -1,4 +1,4 @@
-# Contributing to OpenVideo Server
+# Contributing to LumaBadger Server
 
 Thanks for helping. This project targets macOS on Apple Silicon; the server
 depends on `ffmpeg`/`ffprobe` and VideoToolbox at runtime, so keep that platform
@@ -11,11 +11,11 @@ Requirements: Python 3.12+ and [`uv`](https://docs.astral.sh/uv/).
 ```bash
 uv venv
 uv sync
-uv run openvideo-server --config config.yaml
+uv run lumabadger-server --config config.yaml
 ```
 
 `config.yaml` is ignored by Git. Start from `example.yaml` or let
-`openvideo-server setup` write a default file.
+`lumabadger-server setup` write a default file.
 
 ## Before opening a pull request
 
@@ -116,6 +116,16 @@ package version.
   environment approval or stored registry token is needed.
 - Verify both environments and the rules before creating real tags. A local
   wheel test cannot establish that the registries accept the workflow identity.
+
+### Rebrand cutover
+
+The maintainer must verify both GitHub repositories, Pages and protected
+branches after transfer. Configure GitHub OIDC under owner `LumaBadger`,
+repository `lumabadger-server`, workflow `release.yml`, project
+`lumabadger-server` on each registry. Restrict `testpypi` to `master` for RC1
+and `pypi` to protected `v*` tags. Review obsolete publisher authorizations.
+Keep historical OpenVideo artifacts available. Do not publish a replacement
+under the old package name.
 
 ### RC1 on master
 

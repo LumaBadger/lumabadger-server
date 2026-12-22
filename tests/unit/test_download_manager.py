@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from openvideo_server.config import DownloadConfig
-from openvideo_server.core.download_manager import (
+from lumabadger_server.config import DownloadConfig
+from lumabadger_server.core.download_manager import (
     DEVICE_LIMIT,
     QUEUE_FULL,
     DownloadManager,
@@ -15,10 +15,10 @@ from openvideo_server.core.download_manager import (
     DownloadRequestError,
     _redact_source_path,
 )
-from openvideo_server.media.downloads import resolve_download_profile
-from openvideo_server.media.probe import MediaProbeResult, MediaStreamInfo
-from openvideo_server.storage.db import connect_database, initialize_database
-from openvideo_server.storage.repository import create_paired_device
+from lumabadger_server.media.downloads import resolve_download_profile
+from lumabadger_server.media.probe import MediaProbeResult, MediaStreamInfo
+from lumabadger_server.storage.db import connect_database, initialize_database
+from lumabadger_server.storage.repository import create_paired_device
 
 DEVICE_ID = "device-1"
 
@@ -319,7 +319,7 @@ async def test_retry_only_video_encode_once(
 ) -> None:
     from dataclasses import replace
 
-    from openvideo_server.media.downloads import DownloadProfile
+    from lumabadger_server.media.downloads import DownloadProfile
 
     attempts: list[str] = []
 

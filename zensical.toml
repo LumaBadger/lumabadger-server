@@ -1,9 +1,9 @@
 [project]
-site_name = "OpenVideo Server"
+site_name = "LumaBadger Server"
 site_description = "A lightweight, macOS-native personal media streaming server."
-site_url = "https://isaiah1112.github.io/openvideo-server/"
-repo_url = "https://github.com/isaiah1112/openvideo-server"
-repo_name = "isaiah1112/openvideo-server"
+site_url = "https://lumabadger.github.io/lumabadger-server/"
+repo_url = "https://github.com/LumaBadger/lumabadger-server"
+repo_name = "LumaBadger/lumabadger-server"
 edit_uri = "edit/master/docs/"
 copyright = "Licensed under the Apache License, Version 2.0"
 exclude_docs = "requirements.txt"
@@ -19,6 +19,8 @@ nav = [
 ]
 
 [project.theme]
+logo = "assets/icon.png"
+favicon = "assets/icon.png"
 language = "en"
 features = [
   "navigation.sections",

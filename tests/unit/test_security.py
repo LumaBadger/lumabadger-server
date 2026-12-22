@@ -2,7 +2,7 @@
 
 import pytest
 
-from openvideo_server.core.security import (
+from lumabadger_server.core.security import (
     PairingLockedOutError,
     PairingManager,
     generate_client_token,
