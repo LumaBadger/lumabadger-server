@@ -18,4 +18,5 @@ data separately. Clear history while connected to the relevant server.
 Local network access enables discovery. Saving an image to Photos requires
 your permission. Apple handles voluntary purchases through StoreKit.
 
-For questions or concerns, see [Support](support.md).
+For privacy questions or concerns, email
+[privacy@lumabadger.org](mailto:privacy@lumabadger.org). For technical help, see [Support](support.md).

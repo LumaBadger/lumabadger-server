@@ -1,8 +1,10 @@
 # LumaBadger Player support
 
-Email [support@lumabadger.org](mailto:support@lumabadger.org) for help with
-LumaBadger Player or questions about privacy. Please leave out pairing PINs,
-access tokens, private addresses and media names.
+- For help with LumaBadger Player or Server, email [support@lumabadger.org](mailto:support@lumabadger.org).
+- For questions about the [privacy policy](privacy.md), email [privacy@lumabadger.org](mailto:privacy@lumabadger.org).
+- To report a security vulnerability privately, email [security@lumabadger.org](mailto:security@lumabadger.org).
+
+Please leave out pairing PINs, access tokens, private addresses and media names.
 
 ## Troubleshooting
 
@@ -24,5 +26,6 @@ The player leaves OpenVideo data untouched. Download media again in the new app.
 
 Include the app and server versions, device model, OS version and steps to
 reproduce the issue. You can also [open a public GitHub issue](https://github.com/LumaBadger/lumabadger-ios/issues)
-for non-sensitive bugs. Report vulnerabilities privately using the
-[security policy](https://github.com/LumaBadger/lumabadger-ios/blob/master/SECURITY.md).
+for non-sensitive app bugs. For private vulnerability reporting, see the
+[Player security policy](https://github.com/LumaBadger/lumabadger-ios/blob/master/SECURITY.md)
+or [Server security policy](https://github.com/LumaBadger/lumabadger-server/blob/master/SECURITY.md).

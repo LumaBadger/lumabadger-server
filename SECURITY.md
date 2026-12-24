@@ -20,8 +20,8 @@ When requesting a PIN through a reverse proxy, configure
 
 Do not open a public issue for a suspected vulnerability. Use the repository's
 **Security** tab and choose **Report a vulnerability** to start a private
-GitHub Security Advisory. If private reporting is unavailable, contact the
-maintainer through the repository owner's GitHub profile.
+GitHub Security Advisory. If private reporting is unavailable, email
+[security@lumabadger.org](mailto:security@lumabadger.org).
 
 Please include:
 
