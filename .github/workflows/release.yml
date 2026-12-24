@@ -100,10 +100,10 @@ jobs:
             echo
             echo '| Field | Value |'
             echo '| --- | --- |'
-            printf '| Intended tag | `%s` |\n' "$RELEASE_TAG"
-            printf '| Production version | `%s` |\n' "$PRODUCTION_VERSION"
-            printf '| TestPyPI version | [`%s`](https://test.pypi.org/project/lumabadger-server/%s/) |\n' "$TEST_VERSION" "$TEST_VERSION"
-            printf '| Tested commit | `%s` |\n' "$(git rev-parse HEAD)"
+            printf "| Intended tag | \`%s\` |\n" "$RELEASE_TAG"
+            printf "| Production version | \`%s\` |\n" "$PRODUCTION_VERSION"
+            printf "| TestPyPI version | [\`%s\`](https://test.pypi.org/project/lumabadger-server/%s/) |\n" "$TEST_VERSION" "$TEST_VERSION"
+            printf "| Tested commit | \`%s\` |\n" "$(git rev-parse HEAD)"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish tagged distributions to PyPI
         if: github.event_name == 'push'
