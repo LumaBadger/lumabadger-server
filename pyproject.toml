@@ -43,8 +43,8 @@ ui = [
 ]
 
 [project.urls]
-Homepage = "https://lumabadger.github.io/lumabadger-server/"
-Documentation = "https://lumabadger.github.io/lumabadger-server/"
+Homepage = "https://lumabadger.org/"
+Documentation = "https://lumabadger.org/"
 Repository = "https://github.com/LumaBadger/lumabadger-server"
 Issues = "https://github.com/LumaBadger/lumabadger-server/issues"
 Changelog = "https://github.com/LumaBadger/lumabadger-server/releases"

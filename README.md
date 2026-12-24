@@ -8,10 +8,10 @@ first), LumaBadger Server indexes local media directories on demand, orchestrate
 FFmpeg/VideoToolbox transcoding, serves HLS and Direct Play streams, extracts
 thumbnails, and maintains playback state for client apps.
 
-**Full documentation:** <https://lumabadger.github.io/lumabadger-server/> · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+**Full documentation:** <https://lumabadger.org/> · [Player Support](https://lumabadger.org/support/) · [Privacy](https://lumabadger.org/privacy/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![CI](https://github.com/LumaBadger/lumabadger-server/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/LumaBadger/lumabadger-server/actions/workflows/ci.yml)
-[![Docs](https://github.com/LumaBadger/lumabadger-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://lumabadger.github.io/lumabadger-server/)
+[![Docs](https://github.com/LumaBadger/lumabadger-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://lumabadger.org/)
 [![PyPI](https://img.shields.io/pypi/v/lumabadger-server.svg)](https://pypi.org/project/lumabadger-server/)
 [![Python](https://img.shields.io/pypi/pyversions/lumabadger-server.svg)](https://pypi.org/project/lumabadger-server/)
 [![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-blue.svg)](#requirements)
@@ -146,12 +146,12 @@ lumabadger-server agent restart
 
 | Page | Contents |
 |---|---|
-| [Installation](https://lumabadger.github.io/lumabadger-server/install/) | Install, run, update, and develop |
-| [Architecture](https://lumabadger.github.io/lumabadger-server/architecture/) | Components, runtime layout, database schema |
-| [Configuration](https://lumabadger.github.io/lumabadger-server/configuration/) | `config.yaml` sample and full reference |
-| [API](https://lumabadger.github.io/lumabadger-server/api/) | REST endpoints, playback sessions, downloads |
+| [Installation](https://lumabadger.org/install/) | Install, run, update, and develop |
+| [Architecture](https://lumabadger.org/architecture/) | Components, runtime layout, database schema |
+| [Configuration](https://lumabadger.org/configuration/) | `config.yaml` sample and full reference |
+| [API](https://lumabadger.org/api/) | REST endpoints, playback sessions, downloads |
 | [Download API contract](contracts/openapi.yaml) | Canonical download operations: job creation, polling, artifact, acknowledge, and cancel |
-| [Access & Security](https://lumabadger.github.io/lumabadger-server/access/) | Pairing, admin window, TLS and remote access |
+| [Access & Security](https://lumabadger.org/access/) | Pairing, admin window, TLS and remote access |
 
 ## Development
 

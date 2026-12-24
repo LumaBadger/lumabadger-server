@@ -34,7 +34,12 @@ jobs:
       - run: pip install -r docs/requirements.txt
       - run: zensical build --clean --strict
       - name: Verify build output
-        run: test -s site/index.html
+        run: |
+          test -s site/index.html
+          for page in privacy support; do
+            grep -Fq "https://lumabadger.org/$page/" "site/$page/index.html"
+          done
+          grep -Fq 'mailto:support@lumabadger.org' site/support/index.html
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - if: github.event_name != 'pull_request'
