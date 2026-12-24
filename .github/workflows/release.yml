@@ -64,8 +64,9 @@ jobs:
           python-version: "3.12"
       - name: Allocate unique TestPyPI version
         if: github.event_name == 'workflow_dispatch'
-        run: |
-          printf 'SETUPTOOLS_SCM_PRETEND_VERSION=0.0.0.dev%s%06d\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: uv run --no-project --python 3.12 scripts/release.py --prepare-rehearsal
       - name: Check source and build distributions
         run: |
           uv sync --locked --python 3.12
@@ -87,6 +88,23 @@ jobs:
       - name: Rehearse on TestPyPI
         if: github.event_name == 'workflow_dispatch'
         run: uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/ dist/*.whl dist/*.tar.gz
+      - name: Summarize successful TestPyPI rehearsal
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PRODUCTION_VERSION: ${{ steps.check.outputs.production_version }}
+          TEST_VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          {
+            echo '## TestPyPI rehearsal'
+            echo
+            echo '| Field | Value |'
+            echo '| --- | --- |'
+            printf '| Intended tag | `%s` |\n' "$RELEASE_TAG"
+            printf '| Production version | `%s` |\n' "$PRODUCTION_VERSION"
+            printf '| TestPyPI version | [`%s`](https://test.pypi.org/project/lumabadger-server/%s/) |\n' "$TEST_VERSION" "$TEST_VERSION"
+            printf '| Tested commit | `%s` |\n' "$(git rev-parse HEAD)"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish tagged distributions to PyPI
         if: github.event_name == 'push'
         run: uv publish --trusted-publishing always dist/*.whl dist/*.tar.gz

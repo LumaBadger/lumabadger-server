@@ -165,9 +165,11 @@ Check the clean installation before tagging the matching iOS candidate.
    Merge the changelog and fixes. Run **Release** manually on the intended
    `master` commit or the head of a `release/X.Y.x` maintenance branch.
    Enter the intended production tag as `release_tag`. The workflow validates
-   the matching changelog entry before publishing. It uses a development version
-   based on run ID and attempt
-   and publishes only to TestPyPI. A changed commit needs another rehearsal.
+   the matching changelog entry before building. TestPyPI gets the production
+   version plus `.dev`, the run ID and a six-digit attempt number. For example,
+   run 42, attempt 1 for `v1.0.0-rc.2` produces `1.0.0rc2.dev42000001`.
+   Check the intended tag, production version, TestPyPI link and tested SHA
+   in the job summary. A changed commit needs another rehearsal.
 2. Verify the tested SHA, then create a signed annotated tag on that commit
    and push only that tag. The production run checks ancestry, the successful
    dispatch, the actual hatch-vcs filenames and the matching changelog heading.

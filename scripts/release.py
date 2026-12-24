@@ -2,6 +2,7 @@
 
 import os
 import re
+import sys
 from pathlib import Path
 
 
@@ -40,19 +41,43 @@ def check_build(dist: Path, version: str) -> None:
         raise ValueError("Unexpected extra distribution")
 
 
+def rehearsal_version(tag: str, run_id: int, attempt: int) -> str:
+    """Keep the production prefix and reserve six digits for reruns."""
+    if run_id < 1 or not 1 <= attempt <= 999999:
+        raise ValueError("Invalid workflow run ID or attempt")
+    return f"{package_version(tag)}.dev{run_id}{attempt:06d}"
+
+
+def prepare_rehearsal() -> None:
+    tag = os.environ["RELEASE_TAG"]
+    version = rehearsal_version(
+        tag, int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
+    )
+    release_notes(Path("CHANGELOG.md").read_text(), package_version(tag))
+    with Path(os.environ["GITHUB_ENV"]).open("a") as env:
+        print(f"SETUPTOOLS_SCM_PRETEND_VERSION={version}", file=env)
+
+
 def main() -> None:
     rehearsal = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
     tag = os.environ["RELEASE_TAG" if rehearsal else "GITHUB_REF_NAME"]
     version = package_version(tag)
     notes = release_notes(Path("CHANGELOG.md").read_text(), version)
     if rehearsal:
-        version = os.environ["SETUPTOOLS_SCM_PRETEND_VERSION"]
+        version = rehearsal_version(
+            tag, int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
+        )
     else:
         Path("release-notes.md").write_text(notes + "\n")
     check_build(Path("dist"), version)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
         print(f"version={version}", file=output)
+        if rehearsal:
+            print(f"production_version={package_version(tag)}", file=output)
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--prepare-rehearsal"]:
+        prepare_rehearsal()
+    else:
+        main()

@@ -4,7 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from scripts.release import check_build, main, package_version, release_notes
+from scripts.release import (
+    check_build,
+    main,
+    package_version,
+    prepare_rehearsal,
+    rehearsal_version,
+    release_notes,
+)
 
 
 @pytest.mark.parametrize(
@@ -47,11 +54,13 @@ def test_validate_distribution_for_event(
     monkeypatch.setenv("GITHUB_OUTPUT", "output")
     monkeypatch.setenv("GITHUB_REF_NAME", "master" if rehearsal else "v1.0.0")
     monkeypatch.setenv("RELEASE_TAG", "v1.0.0-rc.2")
-    monkeypatch.setenv("SETUPTOOLS_SCM_PRETEND_VERSION", "0.0.0.dev42")
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setenv("GITHUB_ENV", "env")
     monkeypatch.setenv(
         "GITHUB_EVENT_NAME", "workflow_dispatch" if rehearsal else "push"
     )
-    version = "0.0.0.dev42" if rehearsal else "1.0.0"
+    version = "1.0.0rc2.dev42000001" if rehearsal else "1.0.0"
     dist = Path("dist")
     dist.mkdir()
     with pytest.raises(ValueError, match="CHANGELOG"):
@@ -59,13 +68,31 @@ def test_validate_distribution_for_event(
         main()
     heading = "1.0.0rc2" if rehearsal else "1.0.0"
     Path("CHANGELOG.md").write_text(f"## [{heading}]\nRelease notes")
+    if rehearsal:
+        prepare_rehearsal()
+        assert Path("env").read_text() == f"SETUPTOOLS_SCM_PRETEND_VERSION={version}\n"
     (dist / f"lumabadger_server-{version}.tar.gz").touch()
     with pytest.raises(ValueError, match="Missing"):
         main()
     (dist / f"lumabadger_server-{version}-py3-none-any.whl").touch()
     main()
-    assert Path("output").read_text() == f"version={version}\n"
+    expected = f"version={version}\n"
+    if rehearsal:
+        expected += "production_version=1.0.0rc2\n"
+    assert Path("output").read_text() == expected
     assert Path("release-notes.md").exists() != rehearsal
     (dist / "stale.whl").touch()
     with pytest.raises(ValueError, match="extra"):
         check_build(dist, version)
+
+
+def test_rehearsal_version_preserves_tag_and_distinguishes_attempts() -> None:
+    assert (
+        rehearsal_version("v1.0.0-rc.2", 51645794603, 1)
+        == "1.0.0rc2.dev51645794603000001"
+    )
+    assert rehearsal_version("v1.0.0", 42, 2) == "1.0.0.dev42000002"
+    with pytest.raises(ValueError):
+        rehearsal_version("v1.0.0", 42, 0)
+    with pytest.raises(ValueError):
+        rehearsal_version("v1.0.0-rc.2\nBAD=value", 42, 1)
