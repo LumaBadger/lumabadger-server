@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import signal
 import sqlite3
@@ -21,6 +22,8 @@ import yaml
 from pydantic import ValidationError
 
 from lumabadger_server import __version__, diagnostics, runtime, setup_wizard
+from lumabadger_server.admin.client import AdminClient, AdminError
+from lumabadger_server.admin.service import PinResponse
 from lumabadger_server.config import AppConfig, ConfigError, load_config
 from lumabadger_server.macos.launch_agent import (
     LaunchAgentError,
@@ -205,7 +208,7 @@ def server(ctx: click.Context, background: bool) -> None:
     uvicorn.run(
         create_app(
             config,
-            config_path=config_path,
+            config_path=config_path.absolute(),
             enable_local_discovery=config.network.local_discovery,
             refresh_binaries=True,
         ),
@@ -503,6 +506,46 @@ def _stop_background_server() -> bool:
     return True
 
 
+def _admin_pairing_pin(config_path: Path) -> PairingPin | None:
+    """Use the local socket only when it belongs to the selected server."""
+    client = AdminClient()
+    if not client.socket_path.exists():
+        return None
+    try:
+        status = client.status()
+        active_path = status.get("config_path") if isinstance(status, dict) else None
+    except AdminError:
+        return None
+    if (
+        not isinstance(active_path, str)
+        or not Path(active_path).is_absolute()
+        or Path(active_path).resolve() != config_path.resolve()
+    ):
+        return None
+
+    # Never retry issuance after a lost response. A second PIN invalidates the first.
+    try:
+        response = PinResponse.model_validate(client.create_pin(), strict=True)
+        if not (
+            response.pin.isascii()
+            and response.pin.isdigit()
+            and len(response.pin) == 6
+            and math.isfinite(response.expires_at)
+        ):
+            raise ValueError("Invalid PIN response")
+    except AdminError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except ValueError as exc:
+        raise click.ClickException(
+            "The admin service returned an unexpected pairing response."
+        ) from exc
+    return PairingPin(
+        pin=response.pin,
+        expires_at=int(response.expires_at),
+        expires_in_seconds=max(0, int(response.expires_at) - int(time.time())),
+    )
+
+
 def _request_pairing_pin(url: str, *, timeout_seconds: float = 5.0) -> PairingPin:
     """Request a pairing PIN from the running server."""
     request = urllib.request.Request(url, method="POST")
@@ -550,6 +593,9 @@ def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
         payload = json.loads(exc.read().decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
         return fallback
+    if isinstance(payload, dict) and isinstance(error := payload.get("error"), dict):
+        if isinstance(message := error.get("message"), str):
+            return message
     if isinstance(payload, dict) and isinstance(payload.get("detail"), str):
         return payload["detail"]
     return fallback
@@ -683,7 +729,7 @@ def pair(ctx: click.Context) -> None:
     """Generate a pairing PIN from the running server."""
     config_path = _resolve_config_path(ctx.obj.get("config_path"))
     config = load_config(config_path)
-    result = _request_pairing_pin(
+    result = _admin_pairing_pin(config_path) or _request_pairing_pin(
         _pin_url(config.server.bind_address, config.server.port)
     )
     click.echo(f"Pairing PIN: {result.pin}")

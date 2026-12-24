@@ -8,6 +8,7 @@ import signal
 import sys
 import urllib.error
 import urllib.request
+from email.message import Message
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -783,6 +784,9 @@ def test_status_doctor_prints_a_report_for_a_github_issue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config_file = tmp_path / "config.yaml"
+    (tmp_path / "media_identifiers.json").write_text(
+        '{"version":1,"identifiers":{"private-id":{"path":"private.mov"}}}'
+    )
     config_file.write_text(
         "server:\n  name: CLI Test\n  port: 8123\n  bind_address: 127.0.0.1\n"
         "sources:\n  - id: films\n    name: Films\n    path: /tmp\n",
@@ -823,6 +827,10 @@ def test_status_doctor_prints_a_report_for_a_github_issue(
     assert "Capability version: 6" in result.output
     assert "Read: readable" in result.output
     report = result.output.split("```text", 1)[1]
+    assert "== media_identifiers.json ==" in report
+    assert "Format version: 1" in report
+    assert "Entries: 1" in report
+    assert "private-id" not in report and "private.mov" not in report
     assert "Source 1" in report
     assert "CLI Test" not in report
     assert "films" not in report.casefold()
@@ -954,10 +962,50 @@ class _FakeUrlResponse:
         return False
 
 
+@pytest.mark.parametrize("matches", [True, False])
+def test_pair_bound_to_lan_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, matches: bool
+) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
+    cli.runtime.admin_socket_path().touch()
+    config = tmp_path / "config.yaml"
+    config.write_text("server:\n  bind_address: 192.0.2.1\n")
+    active = config if matches else tmp_path / "other.yaml"
+    monkeypatch.setattr(
+        cli.AdminClient, "status", lambda self: {"config_path": str(active)}
+    )
+    monkeypatch.setattr(cli.time, "time", lambda: 1000)
+
+    def create_pin(self: cli.AdminClient) -> dict[str, object]:
+        assert matches
+        return {"pin": "012345", "expires_at": 1300.5}
+
+    def denied(request: urllib.request.Request, timeout: float) -> None:
+        assert not matches
+        body = io.BytesIO(b'{"error":{"message":"Loopback required"}}')
+        raise urllib.error.HTTPError(
+            request.full_url, 403, "Forbidden", Message(), body
+        )
+
+    monkeypatch.setattr(cli.AdminClient, "create_pin", create_pin)
+    monkeypatch.setattr(cli.urllib.request, "urlopen", denied)
+    result = click.testing.CliRunner().invoke(
+        cli.main, ["--config", str(config), "pair"]
+    )
+    if matches:
+        assert result.exit_code == 0, result.output
+        assert "Pairing PIN: 012345" in result.output
+        assert "Valid for 300 seconds." in result.output
+    else:
+        assert result.exit_code == 1
+        assert "Loopback required" in result.output
+
+
 def test_pair_requests_a_pin_from_the_running_server(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
     config_file = tmp_path / "config.yaml"
     config_file.write_text(
         "server:\n  name: CLI Test\n  port: 8123\n  bind_address: 0.0.0.0\n",
@@ -999,6 +1047,7 @@ def test_pair_reports_an_unreachable_server(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
     config_file = tmp_path / "config.yaml"
     config_file.write_text(
         "server:\n  port: 8123\n  bind_address: 127.0.0.1\n",
@@ -1104,3 +1153,50 @@ def test_ffmpeg_install_explains_a_platform_without_a_managed_build(
 
     assert result.exit_code == 1
     assert "No managed ffmpeg build is available for x86_64 on linux" in result.output
+
+
+@pytest.mark.parametrize(
+    "failure", ["stale", "invalid-status", "lost", "malformed", "invalid-pin"]
+)
+def test_pair_retries_only_before_issuance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
+    cli.runtime.admin_socket_path().touch()
+    config = tmp_path / "alternate.yaml"
+    config.write_text("server:\n  port: 8123\n")
+    calls: list[str] = []
+
+    def status(self: cli.AdminClient) -> object:
+        if failure == "stale":
+            raise cli.AdminError("Connection refused")
+        return None if failure == "invalid-status" else {"config_path": str(config)}
+
+    def issue(self: cli.AdminClient) -> object:
+        calls.append("socket")
+        if failure == "lost":
+            raise cli.AdminError("Connection lost")
+        if failure == "invalid-pin":
+            return {"pin": "bad", "expires_at": 1000}
+        return {}
+
+    def post(request: urllib.request.Request, timeout: float) -> _FakeUrlResponse:
+        calls.append("http")
+        return _FakeUrlResponse(
+            b'{"pin":"123456","expires_at":1200,"expires_in_seconds":200}'
+        )
+
+    monkeypatch.setattr(cli.AdminClient, "status", status)
+    monkeypatch.setattr(cli.AdminClient, "create_pin", issue)
+    monkeypatch.setattr(cli.urllib.request, "urlopen", post)
+    result = click.testing.CliRunner().invoke(
+        cli.main, ["--config", str(config), "pair"]
+    )
+    if failure in {"stale", "invalid-status"}:
+        assert calls == ["http"]
+        assert result.exit_code == 0
+    else:
+        assert calls == ["socket"]
+        assert result.exit_code == 1
+        assert "Error:" in result.output
+        assert "Pairing PIN:" not in result.output

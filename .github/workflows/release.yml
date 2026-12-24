@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Intended production tag (for example v1.0.0-rc.2)"
+        required: true
+        type: string
   push:
     tags: ["v*"]
 
@@ -70,6 +75,8 @@ jobs:
           uv run --python 3.12 --no-sync pytest tests/unit -q
           uv build --python 3.12
       - id: check
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           .venv/bin/python scripts/release.py
           (cd dist && shasum -a 256 ./*.whl ./*.tar.gz > SHA256SUMS)

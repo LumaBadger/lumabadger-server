@@ -118,7 +118,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 
 - [x] Review community files, RC1 notes and security policy. Keep private
       paths out of bug reports and comparison links out of release notes.
-- [ ] Merge the preparation PR into `master` before rehearsing RC1.
+- [x] Merge the preparation PR into `master` before rehearsing RC1.
 - [ ] Turn on branch protection for `master`: required checks, require a PR,
       allow only squash merges. `(ops)`
 - [ ] Protect `v*` with a ruleset so only maintainers create release tags.
@@ -163,7 +163,7 @@ Local software encoding and an isolated wheel install passed. Physical-device an
 - [x] README quick start for the real PyPI path, ahead of the from-checkout
       instructions:
       ```bash
-      uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+      uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
       lumabadger-server setup
       lumabadger-server agent install
       ```
@@ -402,7 +402,7 @@ guidance, not the contract.
 ## 7. Per-release ritual
 
 - [ ] `master` is green and pushed; `git status` clean.
-- [ ] Check the release section and breaking changes. RC1 notes are in `[1.0.0rc1]`.
+- [ ] Check the release section and breaking changes. RC2 notes are in `[1.0.0rc2]`.
 - [ ] Version bump is implied by the tag only — nothing to edit by hand.
 - [ ] Manual smoke run on a Mac with real ffmpeg: pair a device and play one file end to end.
 - [ ] Green release rehearsal (TestPyPI) for the same commit.

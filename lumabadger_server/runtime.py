@@ -91,9 +91,9 @@ def launch_agent_plist_path() -> Path:
     return launch_agents_directory() / f"{LAUNCH_AGENT_LABEL}.plist"
 
 
-def identifier_store_path() -> Path:
-    """Return the sidecar that persists opaque media identifiers."""
-    return application_support_directory() / "media_identifiers.json"
+def identifier_store_path(database: Path | None = None) -> Path:
+    """Return the identifier sidecar next to the active SQLite database."""
+    return (database or database_path()).with_name("media_identifiers.json")
 
 
 def ensure_directory(path: str | Path) -> Path:

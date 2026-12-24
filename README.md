@@ -8,10 +8,10 @@ first), LumaBadger Server indexes local media directories on demand, orchestrate
 FFmpeg/VideoToolbox transcoding, serves HLS and Direct Play streams, extracts
 thumbnails, and maintains playback state for client apps.
 
-**Full documentation:** <https://lumabadger.github.io/lumabadger-server/> · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+**Full documentation:** <https://lumabadger.org/> · [Player Support](https://lumabadger.org/support/) · [Privacy](https://lumabadger.org/privacy/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 [![CI](https://github.com/LumaBadger/lumabadger-server/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/LumaBadger/lumabadger-server/actions/workflows/ci.yml)
-[![Docs](https://github.com/LumaBadger/lumabadger-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://lumabadger.github.io/lumabadger-server/)
+[![Docs](https://github.com/LumaBadger/lumabadger-server/actions/workflows/docs.yml/badge.svg?branch=master)](https://lumabadger.org/)
 [![PyPI](https://img.shields.io/pypi/v/lumabadger-server.svg)](https://pypi.org/project/lumabadger-server/)
 [![Python](https://img.shields.io/pypi/pyversions/lumabadger-server.svg)](https://pypi.org/project/lumabadger-server/)
 [![Platform: macOS arm64](https://img.shields.io/badge/platform-macOS%20arm64-blue.svg)](#requirements)
@@ -55,17 +55,17 @@ notarization step is required.
 
 ## Install
 
-**RC1 is a fresh installation.** Stop any OpenVideo server using the same
+**Migrating from OpenVideo?** Stop any OpenVideo server using the same
 port before starting LumaBadger. Leave its data in place. LumaBadger uses
 `~/Library/Application Support/LumaBadger`, `LUMABADGER_HOME` and the
 `com.lumabadger.server` agent. Add your folders again and pair
 [LumaBadger Player](https://github.com/LumaBadger/lumabadger-ios) with a new PIN.
 Configuration, history, downloads and pairings are not imported.
 
-Use the checkout instructions below until RC1 is published. After publication:
+Use the checkout instructions below until RC2 is published. After publication:
 
 ```bash
-uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server setup
 lumabadger-server agent install
 lumabadger-server pair
@@ -75,7 +75,7 @@ The `[ui]` extra pulls in the window dependencies the local admin window needs
 (macOS only). To install a specific release from its Git tag instead:
 
 ```bash
-uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.1" lumabadger-server
+uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.2" lumabadger-server
 ```
 
 From a checkout rather than a release:
@@ -124,7 +124,7 @@ To stay on a specific release, pin it — and repeat the extra on every
 reinstall, or the window dependencies disappear:
 
 ```bash
-uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server agent restart
 ```
 
@@ -146,12 +146,12 @@ lumabadger-server agent restart
 
 | Page | Contents |
 |---|---|
-| [Installation](https://lumabadger.github.io/lumabadger-server/install/) | Install, run, update, and develop |
-| [Architecture](https://lumabadger.github.io/lumabadger-server/architecture/) | Components, runtime layout, database schema |
-| [Configuration](https://lumabadger.github.io/lumabadger-server/configuration/) | `config.yaml` sample and full reference |
-| [API](https://lumabadger.github.io/lumabadger-server/api/) | REST endpoints, playback sessions, downloads |
+| [Installation](https://lumabadger.org/install/) | Install, run, update, and develop |
+| [Architecture](https://lumabadger.org/architecture/) | Components, runtime layout, database schema |
+| [Configuration](https://lumabadger.org/configuration/) | `config.yaml` sample and full reference |
+| [API](https://lumabadger.org/api/) | REST endpoints, playback sessions, downloads |
 | [Download API contract](contracts/openapi.yaml) | Canonical download operations: job creation, polling, artifact, acknowledge, and cancel |
-| [Access & Security](https://lumabadger.github.io/lumabadger-server/access/) | Pairing, admin window, TLS and remote access |
+| [Access & Security](https://lumabadger.org/access/) | Pairing, admin window, TLS and remote access |
 
 ## Development
 
@@ -176,5 +176,7 @@ zensical serve
 ## License
 
 Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+New contributions require a DCO sign-off (`git commit -s`). See the [contributing guide](CONTRIBUTING.md) for the existing-history exemption.
 FFmpeg is not distributed with this project; setup downloads a separate build
 that remains under its own license.

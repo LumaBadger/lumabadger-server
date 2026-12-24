@@ -100,6 +100,7 @@ def test_build_report_covers_every_section(
         "Configuration",
         "Media binaries",
         "Database",
+        "media_identifiers.json",
         "Storage",
         "Admin socket",
         "LaunchAgent",
@@ -203,3 +204,19 @@ class _StubManager:
             ffmpeg_installed=True,
             ffprobe_installed=True,
         )
+
+
+def test_identifier_store_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
+    store = diagnostics.runtime.identifier_store_path()
+    assert diagnostics._identifier_store_lines() == ["State: missing"]
+    store.parent.mkdir()
+    store.write_text("{")
+    assert diagnostics._identifier_store_lines() == ["Size: 1 B", "State: invalid JSON"]
+    store.write_text('{"identifiers":[]}')
+    assert "State: invalid format" in diagnostics._identifier_store_lines()
+    store.unlink()
+    store.mkdir()
+    assert diagnostics._identifier_store_lines() == ["State: unreadable"]

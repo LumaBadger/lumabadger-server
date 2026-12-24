@@ -162,6 +162,14 @@ def test_refresh_clears_the_stale_restart_banner() -> None:
     assert 'if (bannerKind === "error")' in ADMIN_HTML
 
 
+def test_paired_devices_follows_server_before_settings() -> None:
+    assert re.findall(r"<h2>(.*?)</h2>", ADMIN_HTML)[:3] == [
+        "Server",
+        "Paired devices",
+        "Settings",
+    ]
+
+
 def test_refresh_reloads_the_whole_window() -> None:
     assert "Promise.all([loadStatus(), loadSettings(), loadDevices()])" in ADMIN_HTML
     assert 'el("refresh").addEventListener("click", function (event) {' in ADMIN_HTML

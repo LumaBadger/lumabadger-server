@@ -177,6 +177,22 @@ ADMIN_HTML = """<!doctype html>
   </section>
 
   <section>
+    <h2>Paired devices</h2>
+    <p class="muted">Revoking a device forces it to pair again before it can stream.</p>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Device ID</th><th>Paired</th><th>Last seen</th><th></th></tr>
+      </thead>
+      <tbody id="devices-body"></tbody>
+    </table>
+    <p id="devices-empty" class="muted">No devices are paired.</p>
+    <div class="row" style="margin-top: 12px">
+      <button id="pair" class="primary">Generate pairing PIN</button>
+    </div>
+    <div id="pin"></div>
+  </section>
+
+  <section>
     <h2>Settings</h2>
     <p class="muted">Saving writes config.yaml. The running server keeps its current settings until it restarts.</p>
     <div id="settings-form" class="grid"></div>
@@ -213,22 +229,6 @@ ADMIN_HTML = """<!doctype html>
       <button id="save-advanced" class="primary">Save advanced settings</button>
       <span id="advanced-message" class="muted"></span>
     </div>
-  </section>
-
-  <section>
-    <h2>Paired devices</h2>
-    <p class="muted">Revoking a device forces it to pair again before it can stream.</p>
-    <table>
-      <thead>
-        <tr><th>Name</th><th>Device ID</th><th>Paired</th><th>Last seen</th><th></th></tr>
-      </thead>
-      <tbody id="devices-body"></tbody>
-    </table>
-    <p id="devices-empty" class="muted">No devices are paired.</p>
-    <div class="row" style="margin-top: 12px">
-      <button id="pair" class="primary">Generate pairing PIN</button>
-    </div>
-    <div id="pin"></div>
   </section>
 
   <section>

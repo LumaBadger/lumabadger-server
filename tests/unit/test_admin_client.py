@@ -145,3 +145,11 @@ def test_bridge_wraps_errors() -> None:
         "ok": False,
         "error": "Type RESET to confirm the reset",
     }
+
+
+def test_invalid_json_becomes_admin_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, recorder = _client()
+    monkeypatch.setattr(_FakeResponse, "read", lambda self: b"{")
+    with pytest.raises(AdminError, match="invalid JSON"):
+        client.create_pin()
+    assert recorder["closed"]

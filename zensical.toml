@@ -1,7 +1,7 @@
 [project]
 site_name = "LumaBadger Server"
 site_description = "A lightweight, macOS-native personal media streaming server."
-site_url = "https://lumabadger.github.io/lumabadger-server/"
+site_url = "https://lumabadger.org/"
 repo_url = "https://github.com/LumaBadger/lumabadger-server"
 repo_name = "LumaBadger/lumabadger-server"
 edit_uri = "edit/master/docs/"
@@ -15,6 +15,8 @@ nav = [
   { "Configuration" = "configuration.md" },
   { "API" = "api.md" },
   { "Access & Security" = "access.md" },
+  { "Player Support" = "support.md" },
+  { "Player Privacy Policy" = "privacy.md" },
   { "License" = "license.md" },
 ]
 

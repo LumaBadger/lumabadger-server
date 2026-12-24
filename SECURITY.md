@@ -3,7 +3,7 @@
 ## Supported Versions
 
 Security fixes target the current LumaBadger Server release candidate
-(`1.0.0rc1`), then the latest stable 1.0.x release. Previous OpenVideo
+(`1.0.0rc2`), then the latest stable 1.0.x release. Previous OpenVideo
 packages, including 0.9.4, remain historical releases without support.
 
 ## Deployment assumptions
@@ -20,8 +20,8 @@ When requesting a PIN through a reverse proxy, configure
 
 Do not open a public issue for a suspected vulnerability. Use the repository's
 **Security** tab and choose **Report a vulnerability** to start a private
-GitHub Security Advisory. If private reporting is unavailable, contact the
-maintainer through the repository owner's GitHub profile.
+GitHub Security Advisory. If private reporting is unavailable, email
+[security@lumabadger.org](mailto:security@lumabadger.org).
 
 Please include:
 

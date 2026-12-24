@@ -161,7 +161,8 @@ class DownloadManager:
         for process in list(self._processes.values()):
             _terminate(process)
         for task in tasks:
-            task.cancel()
+            if not task.cancelling():
+                task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
@@ -419,8 +420,13 @@ class DownloadManager:
         process = self._processes.pop(job_id, None)
         if process is not None:
             _terminate(process)
-        task = self._tasks.pop(job_id, None)
-        if task is not None and task is not asyncio.current_task():
+        # The done callback removes it after cleanup. Shutdown must still see it.
+        task = self._tasks.get(job_id)
+        if (
+            task is not None
+            and task is not asyncio.current_task()
+            and not task.cancelling()
+        ):
             task.cancel()
 
     async def _sweeper_loop(self) -> None:

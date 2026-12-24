@@ -45,7 +45,8 @@ def test_validate_distribution_for_event(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_OUTPUT", "output")
-    monkeypatch.setenv("GITHUB_REF_NAME", "v1.0.0")
+    monkeypatch.setenv("GITHUB_REF_NAME", "master" if rehearsal else "v1.0.0")
+    monkeypatch.setenv("RELEASE_TAG", "v1.0.0-rc.2")
     monkeypatch.setenv("SETUPTOOLS_SCM_PRETEND_VERSION", "0.0.0.dev42")
     monkeypatch.setenv(
         "GITHUB_EVENT_NAME", "workflow_dispatch" if rehearsal else "push"
@@ -53,11 +54,11 @@ def test_validate_distribution_for_event(
     version = "0.0.0.dev42" if rehearsal else "1.0.0"
     dist = Path("dist")
     dist.mkdir()
-    if not rehearsal:
-        with pytest.raises(ValueError, match="CHANGELOG"):
-            Path("CHANGELOG.md").write_text("## [Unreleased]\n")
-            main()
-        Path("CHANGELOG.md").write_text("## [1.0.0]\nRelease notes")
+    with pytest.raises(ValueError, match="CHANGELOG"):
+        Path("CHANGELOG.md").write_text("## [Unreleased]\n")
+        main()
+    heading = "1.0.0rc2" if rehearsal else "1.0.0"
+    Path("CHANGELOG.md").write_text(f"## [{heading}]\nRelease notes")
     (dist / f"lumabadger_server-{version}.tar.gz").touch()
     with pytest.raises(ValueError, match="Missing"):
         main()
