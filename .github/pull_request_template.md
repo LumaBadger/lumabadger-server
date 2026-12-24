@@ -25,6 +25,7 @@
 
 ## Checklist
 
+- [ ] All new commits have DCO sign-offs. Existing history is exempt as described in CONTRIBUTING.md.
 - [ ] User-visible changes are listed under **Unreleased** in `CHANGELOG.md`.
 - [ ] Documentation and configuration references are updated where needed.
 - [ ] Admin window hints stay in sync with configuration changes.

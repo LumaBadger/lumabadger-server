@@ -176,5 +176,7 @@ zensical serve
 ## License
 
 Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+New contributions require a DCO sign-off (`git commit -s`). See the [contributing guide](CONTRIBUTING.md) for the existing-history exemption.
 FFmpeg is not distributed with this project; setup downloads a separate build
 that remains under its own license.

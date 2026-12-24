@@ -86,11 +86,33 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
 Do not open a public issue. Follow [SECURITY.md](SECURITY.md) and use GitHub's
 private vulnerability reporting.
 
-## License
+## Developer Certificate of Origin (DCO)
 
-Contributions are accepted under the Apache License, Version 2.0 (see
-[LICENSE](LICENSE)); no separate CLA is required. By contributing you confirm
-you have the right to submit the work under that license.
+Every new contribution commit requires a sign-off under the
+[Developer Certificate of Origin 1.1](https://developercertificate.org/).
+This applies to maintainers and contributors, including documentation changes
+and new RC2 fixes. By signing off, you certify that you have the right to
+submit the contribution under the [Apache License 2.0](LICENSE). No separate
+contributor agreement or copyright assignment is required.
+
+**Existing history is exempt.** The RC2 history through
+`3c15adbb1fab8cdd5868e6cc7a9faede6a69facf` (inclusive) may be merged
+and released as-is. Do not rewrite existing commits to add retroactive
+sign-offs. Review only new commits for compliance.
+
+```bash
+git commit -s -m "Update the installation guide"
+```
+
+Git adds a public trailer using your configured name and email address:
+
+```text
+Signed-off-by: Your Name <you@example.com>
+```
+
+Check the identity before committing. Sign off only for yourself. Reviewers
+should check new commits before merging. Preserve sign-offs when squashing
+and sign off the resulting commit. The full certificate appears below.
 
 ## Server release checklist
 
@@ -139,7 +161,8 @@ Check the clean installation before tagging the matching iOS candidate.
 
 ### Each release
 
-1. Merge the changelog and fixes. Run **Release** manually on the intended
+1. Check new commits against the [DCO policy](#developer-certificate-of-origin-dco).
+   Merge the changelog and fixes. Run **Release** manually on the intended
    `master` commit or the head of a `release/X.Y.x` maintenance branch.
    Enter the intended production tag as `release_tag`. The workflow validates
    the matching changelog entry before publishing. It uses a development version
@@ -158,3 +181,31 @@ Check the clean installation before tagging the matching iOS candidate.
    [rollback instructions](docs/install.md#pinning-and-rollback), and release
    a new patch. If only post-publication verification failed, check the
    published artifacts and rerun the failed job before attempting any upload.
+
+## Developer Certificate of Origin 1.1
+
+```
+By making a contribution to this project, I certify that:
+
+(a) The contribution was created in whole or in part by me and I
+    have the right to submit it under the open source license
+    indicated in the file; or
+
+(b) The contribution is based upon previous work that, to the best
+    of my knowledge, is covered under an appropriate open source
+    license and I have the right under that license to submit that
+    work with modifications, whether created in whole or in part
+    by me, under the same open source license (unless I am
+    permitted to submit under a different license), as indicated
+    in the file; or
+
+(c) The contribution was provided directly to me by some other
+    person who certified (a), (b) or (c) and I have not modified
+    it.
+
+(d) I understand and agree that this project and the contribution
+    are public and that a record of the contribution (including all
+    personal information I submit with it, including my sign-off) is
+    maintained indefinitely and may be redistributed consistent with
+    this project or the open source license(s) involved.
+```
