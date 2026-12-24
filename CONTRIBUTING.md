@@ -97,7 +97,7 @@ you have the right to submit the work under that license.
 Every user-visible change needs an entry under **Unreleased** in
 [CHANGELOG.md](CHANGELOG.md). Call out breaking changes and migration steps.
 Before rehearsal, move the release entries under one heading such as
-`## [1.0.0rc1] - YYYY-MM-DD` for `v1.0.0-rc.1` or `## [1.0.0] - YYYY-MM-DD`
+`## [1.0.0rc2] - YYYY-MM-DD` for `v1.0.0-rc.2` or `## [1.0.0] - YYYY-MM-DD`
 for `v1.0.0`. Leave a fresh Unreleased heading. Do not edit the generated
 package version.
 
@@ -122,25 +122,28 @@ package version.
 The maintainer must verify both GitHub repositories, Pages and protected
 branches after transfer. Configure GitHub OIDC under owner `LumaBadger`,
 repository `lumabadger-server`, workflow `release.yml`, project
-`lumabadger-server` on each registry. Restrict `testpypi` to `master` for RC1
+`lumabadger-server` on each registry. Restrict `testpypi` to `master` for RC2
 and `pypi` to protected `v*` tags. Review obsolete publisher authorizations.
 Keep historical OpenVideo artifacts available. Do not publish a replacement
 under the old package name.
 
-### RC1 on master
+### RC2 on master
 
-Merge the preparation PR from `release/1.0.0-rc.1` into `master` first.
-Record the merged SHA after CI passes and run **Release** on `master`.
+Merge the preparation PR from `release/1.0.0-rc.2` into `master` first.
+Record the merged SHA after CI passes and run **Release** on `master`
+with `release_tag` set to `v1.0.0-rc.2`.
 Check the successful TestPyPI run's SHA against the commit you intend to tag.
-The annotated `v1.0.0-rc.1` tag on that SHA publishes `1.0.0rc1` to PyPI
-and uses the `[1.0.0rc1]` section of [CHANGELOG.md](CHANGELOG.md).
+The annotated `v1.0.0-rc.2` tag on that SHA publishes `1.0.0rc2` to PyPI
+and uses the `[1.0.0rc2]` section of [CHANGELOG.md](CHANGELOG.md).
 Check the clean installation before tagging the matching iOS candidate.
 
 ### Each release
 
 1. Merge the changelog and fixes. Run **Release** manually on the intended
    `master` commit or the head of a `release/X.Y.x` maintenance branch.
-   The workflow uses a unique development version based on run ID and attempt
+   Enter the intended production tag as `release_tag`. The workflow validates
+   the matching changelog entry before publishing. It uses a development version
+   based on run ID and attempt
    and publishes only to TestPyPI. A changed commit needs another rehearsal.
 2. Verify the tested SHA, then create a signed annotated tag on that commit
    and push only that tag. The production run checks ancestry, the successful

@@ -41,11 +41,13 @@ def check_build(dist: Path, version: str) -> None:
 
 
 def main() -> None:
-    if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+    rehearsal = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+    tag = os.environ["RELEASE_TAG" if rehearsal else "GITHUB_REF_NAME"]
+    version = package_version(tag)
+    notes = release_notes(Path("CHANGELOG.md").read_text(), version)
+    if rehearsal:
         version = os.environ["SETUPTOOLS_SCM_PRETEND_VERSION"]
     else:
-        version = package_version(os.environ["GITHUB_REF_NAME"])
-        notes = release_notes(Path("CHANGELOG.md").read_text(), version)
         Path("release-notes.md").write_text(notes + "\n")
     check_build(Path("dist"), version)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
