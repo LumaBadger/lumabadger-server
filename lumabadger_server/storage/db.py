@@ -1,5 +1,6 @@
 """SQLite database initialization."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -31,10 +32,28 @@ async def connect_database(
         resolved_path.parent.mkdir(parents=True, exist_ok=True)
         path = str(resolved_path)
 
-    async with aiosqlite.connect(path, uri=raw_path.startswith("file:")) as database:
+    # aiosqlite starts a thread before its first await. Let open and close
+    # finish even if a conversion is canceled midway through either operation.
+    opening = asyncio.ensure_future(
+        aiosqlite.connect(path, uri=raw_path.startswith("file:"))
+    )
+    try:
+        database = await asyncio.shield(opening)
+    except asyncio.CancelledError:
+        database = await opening
+        await database.close()
+        raise
+    try:
         async with database.execute("PRAGMA foreign_keys = ON"):
             pass
         yield database
+    finally:
+        closing = asyncio.create_task(database.close())
+        try:
+            await asyncio.shield(closing)
+        except asyncio.CancelledError:
+            await closing
+            raise
 
 
 async def _migrate_download_jobs_size_bytes(

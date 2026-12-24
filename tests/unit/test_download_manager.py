@@ -357,3 +357,26 @@ async def test_retry_only_video_encode_once(
             assert job.output_path and Path(job.output_path).read_bytes() == b"libx264"
     finally:
         await manager.close()
+
+
+async def test_shutdown_waits_for_canceled_job_cleanup(tmp_path: Path) -> None:
+    manager = await _manager(tmp_path, config=DownloadConfig())
+    started = asyncio.Event()
+    cleaning = asyncio.Event()
+    finished = asyncio.Event()
+
+    async def job() -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cleaning.set()
+            await asyncio.sleep(0)
+            finished.set()
+
+    manager._tasks["job"] = asyncio.create_task(job())
+    await started.wait()
+    manager._stop_job("job")
+    await cleaning.wait()
+    await manager.close()
+    assert finished.is_set()
