@@ -55,17 +55,17 @@ notarization step is required.
 
 ## Install
 
-**RC1 is a fresh installation.** Stop any OpenVideo server using the same
+**Migrating from OpenVideo?** Stop any OpenVideo server using the same
 port before starting LumaBadger. Leave its data in place. LumaBadger uses
 `~/Library/Application Support/LumaBadger`, `LUMABADGER_HOME` and the
 `com.lumabadger.server` agent. Add your folders again and pair
 [LumaBadger Player](https://github.com/LumaBadger/lumabadger-ios) with a new PIN.
 Configuration, history, downloads and pairings are not imported.
 
-Use the checkout instructions below until RC1 is published. After publication:
+Use the checkout instructions below until RC2 is published. After publication:
 
 ```bash
-uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server setup
 lumabadger-server agent install
 lumabadger-server pair
@@ -75,7 +75,7 @@ The `[ui]` extra pulls in the window dependencies the local admin window needs
 (macOS only). To install a specific release from its Git tag instead:
 
 ```bash
-uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.1" lumabadger-server
+uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.2" lumabadger-server
 ```
 
 From a checkout rather than a release:
@@ -124,7 +124,7 @@ To stay on a specific release, pin it — and repeat the extra on every
 reinstall, or the window dependencies disappear:
 
 ```bash
-uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server agent restart
 ```
 

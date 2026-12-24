@@ -52,10 +52,10 @@ thumbnails, and maintains playback state for client apps.
 
 ## Quick start
 
-After RC1 is published, install it as shown below. For a source checkout or a fresh start from OpenVideo, see [Installation](install.md).
+After RC2 is published, install it as shown below. For a source checkout or a fresh start from OpenVideo, see [Installation](install.md).
 
 ```bash
-uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server setup
 lumabadger-server agent install
 ```

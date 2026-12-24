@@ -3,7 +3,7 @@
 ## Supported Versions
 
 Security fixes target the current LumaBadger Server release candidate
-(`1.0.0rc1`), then the latest stable 1.0.x release. Previous OpenVideo
+(`1.0.0rc2`), then the latest stable 1.0.x release. Previous OpenVideo
 packages, including 0.9.4, remain historical releases without support.
 
 ## Deployment assumptions

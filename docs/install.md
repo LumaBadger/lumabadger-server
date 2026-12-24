@@ -7,17 +7,17 @@ notarization step is required.
 
 ## Install
 
-**RC1 is a fresh installation.** Stop any OpenVideo server using the same
+**Migrating from OpenVideo?** Stop any OpenVideo server using the same
 port before starting LumaBadger. Leave its data in place. LumaBadger uses
 `~/Library/Application Support/LumaBadger`, `LUMABADGER_HOME` and the
 `com.lumabadger.server` agent. Add your folders again and pair
 [LumaBadger Player](https://github.com/LumaBadger/lumabadger-ios) with a new PIN.
 Configuration, history, downloads and pairings are not imported.
 
-Use the checkout instructions below until RC1 is published. After publication:
+Use the checkout instructions below until RC2 is published. After publication:
 
 ```bash
-uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server setup
 lumabadger-server agent install
 ```
@@ -28,7 +28,7 @@ It is macOS-only; leave it off in Linux CI or on a headless server.
 To install a specific release from its Git tag:
 
 ```bash
-uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.1" lumabadger-server
+uv tool install --from "lumabadger-server[ui] @ git+https://github.com/LumaBadger/lumabadger-server@v1.0.0-rc.2" lumabadger-server
 ```
 
 To install from a checkout instead:
@@ -187,7 +187,7 @@ version to leave the candidate channel.
 Pin a release to stay on it:
 
 ```bash
-uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --reinstall --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 lumabadger-server agent restart
 ```
 
@@ -215,7 +215,7 @@ macOS-only; do not install it in Linux CI or on a headless server. From PyPI
 the extra belongs to the package request itself:
 
 ```bash
-uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc1"
+uv tool install --prerelease=allow "lumabadger-server[ui]==1.0.0rc2"
 ```
 
 From a checkout it belongs to the `--from` requirement:
@@ -239,7 +239,7 @@ logged-in macOS GUI session; use the HTTP API for headless setups.
 The package version is derived from Git tags by `hatch-vcs`; do not edit a
 version literal. A `v1.0.0` tag produces `1.0.0`. Untagged commits produce
 development versions based on the nearest Git tag. The release
-candidate tag `v1.0.0-rc.1` produces `1.0.0rc1`. When version metadata is
+candidate tag `v1.0.0-rc.2` produces `1.0.0rc2`. When version metadata is
 unavailable, Hatch uses the fallback version configured in `pyproject.toml`. The generated `lumabadger_server/_version.py` is ignored
 and is not committed.
 
