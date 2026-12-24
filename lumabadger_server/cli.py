@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import signal
 import sqlite3
@@ -511,18 +512,27 @@ def _admin_pairing_pin(config_path: Path) -> PairingPin | None:
     if not client.socket_path.exists():
         return None
     try:
-        active_path = client.status().get("config_path")
+        status = client.status()
+        active_path = status.get("config_path") if isinstance(status, dict) else None
     except AdminError:
         return None
     if (
         not isinstance(active_path, str)
+        or not Path(active_path).is_absolute()
         or Path(active_path).resolve() != config_path.resolve()
     ):
         return None
 
     # Never retry issuance after a lost response. A second PIN invalidates the first.
     try:
-        response = PinResponse.model_validate(client.create_pin())
+        response = PinResponse.model_validate(client.create_pin(), strict=True)
+        if not (
+            response.pin.isascii()
+            and response.pin.isdigit()
+            and len(response.pin) == 6
+            and math.isfinite(response.expires_at)
+        ):
+            raise ValueError("Invalid PIN response")
     except AdminError as exc:
         raise click.ClickException(str(exc)) from exc
     except ValueError as exc:

@@ -1153,3 +1153,50 @@ def test_ffmpeg_install_explains_a_platform_without_a_managed_build(
 
     assert result.exit_code == 1
     assert "No managed ffmpeg build is available for x86_64 on linux" in result.output
+
+
+@pytest.mark.parametrize(
+    "failure", ["stale", "invalid-status", "lost", "malformed", "invalid-pin"]
+)
+def test_pair_retries_only_before_issuance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    monkeypatch.setenv("LUMABADGER_HOME", str(tmp_path))
+    cli.runtime.admin_socket_path().touch()
+    config = tmp_path / "alternate.yaml"
+    config.write_text("server:\n  port: 8123\n")
+    calls: list[str] = []
+
+    def status(self: cli.AdminClient) -> object:
+        if failure == "stale":
+            raise cli.AdminError("Connection refused")
+        return None if failure == "invalid-status" else {"config_path": str(config)}
+
+    def issue(self: cli.AdminClient) -> object:
+        calls.append("socket")
+        if failure == "lost":
+            raise cli.AdminError("Connection lost")
+        if failure == "invalid-pin":
+            return {"pin": "bad", "expires_at": 1000}
+        return {}
+
+    def post(request: urllib.request.Request, timeout: float) -> _FakeUrlResponse:
+        calls.append("http")
+        return _FakeUrlResponse(
+            b'{"pin":"123456","expires_at":1200,"expires_in_seconds":200}'
+        )
+
+    monkeypatch.setattr(cli.AdminClient, "status", status)
+    monkeypatch.setattr(cli.AdminClient, "create_pin", issue)
+    monkeypatch.setattr(cli.urllib.request, "urlopen", post)
+    result = click.testing.CliRunner().invoke(
+        cli.main, ["--config", str(config), "pair"]
+    )
+    if failure in {"stale", "invalid-status"}:
+        assert calls == ["http"]
+        assert result.exit_code == 0
+    else:
+        assert calls == ["socket"]
+        assert result.exit_code == 1
+        assert "Error:" in result.output
+        assert "Pairing PIN:" not in result.output

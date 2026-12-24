@@ -79,7 +79,7 @@ class AdminClient:
             connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
             data = response.read()
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
             raise AdminError(f"Could not reach the admin service: {exc}") from exc
         finally:
             if connection is not None:
@@ -88,7 +88,10 @@ class AdminClient:
             raise AdminError(_error_detail(data), status=response.status)
         if not data:
             return None
-        return json.loads(data)
+        try:
+            return json.loads(data)
+        except ValueError as exc:
+            raise AdminError("The admin service returned invalid JSON.") from exc
 
     def _connect(self) -> http.client.HTTPConnection:
         if self._connection_factory is not None:
